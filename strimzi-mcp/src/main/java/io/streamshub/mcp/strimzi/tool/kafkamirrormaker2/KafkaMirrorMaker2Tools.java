@@ -70,8 +70,8 @@ public class KafkaMirrorMaker2Tools {
     @Tool(
         name = "list_kafka_mirror_makers",
         structuredContent = true,
-        description = "List KafkaMirrorMaker2 instances with status,"
-            + " replicas, and source/target cluster pairs."
+        description = "List KafkaMirrorMaker2 instances with status, replicas,"
+            + " source/target cluster aliases and each cluster's bootstrap servers."
             + " Optionally filter by namespace.",
         annotations = @Tool.Annotations(
             readOnlyHint = true,

@@ -12,6 +12,7 @@ import io.fabric8.kubernetes.api.model.SecretBuilder;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.api.model.apps.DeploymentList;
 import io.fabric8.kubernetes.client.KubernetesClient;
+import io.fabric8.kubernetes.client.KubernetesClientException;
 import io.fabric8.kubernetes.client.dsl.AppsAPIGroupDSL;
 import io.fabric8.kubernetes.client.dsl.MixedOperation;
 import io.fabric8.kubernetes.client.dsl.NonNamespaceOperation;
@@ -24,8 +25,13 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaCertificateResponse;
 import io.streamshub.mcp.strimzi.service.kafka.KafkaCertificateService;
 import io.strimzi.api.ResourceLabels;
+import io.strimzi.api.kafka.model.common.CertificateAuthority;
+import io.strimzi.api.kafka.model.common.CertificateAuthorityBuilder;
+import io.strimzi.api.kafka.model.common.CertificateExpirationPolicy;
 import io.strimzi.api.kafka.model.kafka.Kafka;
 import io.strimzi.api.kafka.model.kafka.KafkaBuilder;
+import io.strimzi.api.kafka.model.kafka.listener.GenericKafkaListener;
+import io.strimzi.api.kafka.model.kafka.listener.GenericKafkaListenerBuilder;
 import io.strimzi.api.kafka.model.kafka.listener.KafkaListenerAuthenticationScramSha512;
 import io.strimzi.api.kafka.model.kafka.listener.KafkaListenerAuthenticationTls;
 import io.strimzi.api.kafka.model.kafka.listener.KafkaListenerType;
@@ -37,6 +43,7 @@ import org.mockito.Mockito;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -53,6 +60,12 @@ class KafkaCertificateServiceTest {
 
     private static final String NAMESPACE = "kafka-prod";
     private static final String CLUSTER_NAME = "my-cluster";
+    private static final List<GenericKafkaListener> TLS_LISTENERS = List.of(new GenericKafkaListenerBuilder()
+        .withName("tls")
+        .withPort(9093)
+        .withType(KafkaListenerType.INTERNAL)
+        .withTls(true)
+        .build());
 
     /** Valid self-signed test certificate (CN=test-ca, O=StreamsHub), expires 2036-04-04. */
     private static final String VALID_CERT_PEM = """
@@ -298,7 +311,7 @@ class KafkaCertificateServiceTest {
 
     @Test
     void testGetCertificatesComputesCaPolicyRenewalAndValidityDays() {
-        Kafka kafka = buildKafkaWithCertificateAuthorities(true, 30, true, 90);
+        Kafka kafka = kafkaWithCas(ca(365, 30, null), ca(730, 90, null), TLS_LISTENERS);
         mockKafkaResource(kafka);
         mockSecret(CLUSTER_NAME + "-cluster-ca-cert", VALID_CERT_PEM, true);
         mockSecret(CLUSTER_NAME + "-clients-ca-cert", VALID_CERT_PEM, true);
@@ -314,6 +327,8 @@ class KafkaCertificateServiceTest {
         assertTrue(clusterCaPolicy.generateCertificateAuthority());
         assertEquals(90, clientsCaPolicy.renewalDays());
         assertEquals(730, clientsCaPolicy.validityDays());
+        assertEquals(List.of("certificate_expiration_policy"), clusterCaPolicy.defaultedFields());
+        assertEquals(List.of("certificate_expiration_policy"), clientsCaPolicy.defaultedFields());
 
         Instant clusterNotAfter = certificateNotAfter(response, "cluster-ca");
         Instant clientsNotAfter = certificateNotAfter(response, "clients-ca");
@@ -325,7 +340,7 @@ class KafkaCertificateServiceTest {
     void testGetCertificatesCaPolicyRenewalDateAlreadyPastDueForLongRenewalWindow() {
         // renewalDays configured far larger than the cert's remaining validity, so the
         // computed renewal date has already elapsed even though the cert itself is not expired.
-        Kafka kafka = buildKafkaWithCertificateAuthorities(true, 5000, false, null);
+        Kafka kafka = kafkaWithCas(ca(365, 5000, null), null, TLS_LISTENERS);
         mockKafkaResource(kafka);
         mockSecret(CLUSTER_NAME + "-cluster-ca-cert", VALID_CERT_PEM, true);
         mockMissingSecret(CLUSTER_NAME + "-clients-ca-cert");
@@ -344,13 +359,10 @@ class KafkaCertificateServiceTest {
     }
 
     @Test
-    void testGetCertificatesCaPolicyRenewalDaysDefaultToZeroWhenUnsetOnCr() {
-        // Strimzi's CertificateAuthority#getRenewalDays()/getValidityDays() are primitive ints
-        // (default 0 when not explicitly set on the CR). The commonly cited "default 30 days"
-        // is applied by the Kubernetes API server via CRD schema defaulting, not by this POJO,
-        // so a bare (non-defaulted) CR object reports 0, and the calculated renewal date collapses
-        // to the certificate's own expiry (a zero-day renewal window).
-        Kafka kafka = buildKafkaWithCertificateAuthorities(true, null, false, null);
+    void testCaPolicyAppliesStrimziDefaultsWhenDaysUnset() {
+        // CertificateAuthority#getRenewalDays()/getValidityDays() are primitive ints (0 when unset)
+        // and the CRD has no default, so the operator's defaults (30/365) are applied here.
+        Kafka kafka = kafkaWithCas(ca(0, 0, null), null, TLS_LISTENERS);
         mockKafkaResource(kafka);
         mockSecret(CLUSTER_NAME + "-cluster-ca-cert", VALID_CERT_PEM, true);
         mockMissingSecret(CLUSTER_NAME + "-clients-ca-cert");
@@ -359,13 +371,128 @@ class KafkaCertificateServiceTest {
 
         KafkaCertificateResponse.CaPolicyInfo clusterCaPolicy = response.clusterCaPolicy();
         assertNotNull(clusterCaPolicy);
-        assertEquals(0, clusterCaPolicy.renewalDays());
-        assertEquals(certificateNotAfter(response, "cluster-ca"), clusterCaPolicy.calculatedRenewalDate());
+        assertEquals(30, clusterCaPolicy.renewalDays());
+        assertEquals(365, clusterCaPolicy.validityDays());
+        assertEquals(certificateNotAfter(response, "cluster-ca").minus(Duration.ofDays(30)),
+            clusterCaPolicy.calculatedRenewalDate());
+        assertTrue(clusterCaPolicy.defaultedFields().contains("renewal_days"));
+        assertTrue(clusterCaPolicy.defaultedFields().contains("validity_days"));
+    }
+
+    @Test
+    void testCaPolicyReportedWhenSpecCaAbsent() {
+        Kafka kafka = buildKafkaWithListeners();
+        mockKafkaResource(kafka);
+        mockMissingSecret(CLUSTER_NAME + "-cluster-ca-cert");
+        mockMissingSecret(CLUSTER_NAME + "-clients-ca-cert");
+
+        KafkaCertificateResponse response = kafkaCertificateService.getCertificates(NAMESPACE, CLUSTER_NAME, null);
+
+        for (KafkaCertificateResponse.CaPolicyInfo policy
+            : List.of(response.clusterCaPolicy(), response.clientsCaPolicy())) {
+            assertNotNull(policy);
+            assertEquals(365, policy.validityDays());
+            assertEquals(30, policy.renewalDays());
+            assertTrue(policy.generateCertificateAuthority());
+            assertEquals("renew-certificate", policy.certificateExpirationPolicy());
+            assertEquals(List.of("validity_days", "renewal_days", "generate_certificate_authority",
+                "certificate_expiration_policy"), policy.defaultedFields());
+        }
+    }
+
+    @Test
+    void testCaPolicyUsesCrdValueForExpirationPolicy() {
+        Kafka kafka = kafkaWithCas(ca(365, 30, CertificateExpirationPolicy.REPLACE_KEY), null, TLS_LISTENERS);
+        mockKafkaResource(kafka);
+        mockMissingSecret(CLUSTER_NAME + "-cluster-ca-cert");
+        mockMissingSecret(CLUSTER_NAME + "-clients-ca-cert");
+
+        KafkaCertificateResponse response = kafkaCertificateService.getCertificates(NAMESPACE, CLUSTER_NAME, null);
+
+        assertEquals("replace-key", response.clusterCaPolicy().certificateExpirationPolicy());
+        assertNull(response.clusterCaPolicy().defaultedFields());
+    }
+
+    @Test
+    void testOnlyValidityDaysSetDefaultsTheRest() {
+        mockKafkaResource(kafkaWithCas(ca(500, 0, null), null, TLS_LISTENERS));
+        mockMissingSecret(CLUSTER_NAME + "-cluster-ca-cert");
+        mockMissingSecret(CLUSTER_NAME + "-clients-ca-cert");
+
+        KafkaCertificateResponse.CaPolicyInfo policy =
+            kafkaCertificateService.getCertificates(NAMESPACE, CLUSTER_NAME, null).clusterCaPolicy();
+
+        assertEquals(500, policy.validityDays());
+        assertEquals(30, policy.renewalDays());
+        assertEquals(List.of("renewal_days", "certificate_expiration_policy"), policy.defaultedFields());
+    }
+
+    @Test
+    void testOnlyRenewalDaysSetDefaultsTheRest() {
+        mockKafkaResource(kafkaWithCas(ca(0, 10, null), null, TLS_LISTENERS));
+        mockMissingSecret(CLUSTER_NAME + "-cluster-ca-cert");
+        mockMissingSecret(CLUSTER_NAME + "-clients-ca-cert");
+
+        KafkaCertificateResponse.CaPolicyInfo policy =
+            kafkaCertificateService.getCertificates(NAMESPACE, CLUSTER_NAME, null).clusterCaPolicy();
+
+        assertEquals(365, policy.validityDays());
+        assertEquals(10, policy.renewalDays());
+        assertEquals(List.of("validity_days", "certificate_expiration_policy"), policy.defaultedFields());
+    }
+
+    @Test
+    void testGenerateCertificateAuthorityFalseIsReported() {
+        CertificateAuthority userManaged = new CertificateAuthorityBuilder()
+            .withGenerateCertificateAuthority(false)
+            .withValidityDays(365)
+            .withRenewalDays(30)
+            .withCertificateExpirationPolicy(CertificateExpirationPolicy.RENEW_CERTIFICATE)
+            .build();
+        mockKafkaResource(kafkaWithCas(userManaged, null, TLS_LISTENERS));
+        mockMissingSecret(CLUSTER_NAME + "-cluster-ca-cert");
+        mockMissingSecret(CLUSTER_NAME + "-clients-ca-cert");
+
+        KafkaCertificateResponse.CaPolicyInfo policy =
+            kafkaCertificateService.getCertificates(NAMESPACE, CLUSTER_NAME, null).clusterCaPolicy();
+
+        assertEquals(Boolean.FALSE, policy.generateCertificateAuthority());
+        assertEquals("renew-certificate", policy.certificateExpirationPolicy());
+        assertNull(policy.defaultedFields());
+    }
+
+    @Test
+    void testClientsCaDefaultedWhenOnlyClusterCaSet() {
+        mockKafkaResource(kafkaWithCas(ca(400, 20, CertificateExpirationPolicy.REPLACE_KEY), null, TLS_LISTENERS));
+        mockMissingSecret(CLUSTER_NAME + "-cluster-ca-cert");
+        mockMissingSecret(CLUSTER_NAME + "-clients-ca-cert");
+
+        KafkaCertificateResponse response = kafkaCertificateService.getCertificates(NAMESPACE, CLUSTER_NAME, null);
+
+        assertNull(response.clusterCaPolicy().defaultedFields());
+        assertEquals("replace-key", response.clusterCaPolicy().certificateExpirationPolicy());
+        assertEquals(400, response.clusterCaPolicy().validityDays());
+        assertEquals(List.of("validity_days", "renewal_days", "generate_certificate_authority",
+            "certificate_expiration_policy"), response.clientsCaPolicy().defaultedFields());
+    }
+
+    @Test
+    void testNoListenersAndNoSecretsStillReportsPoliciesAndErrors() {
+        mockKafkaResource(kafkaWithCas(null, null, List.of()));
+        mockForbiddenSecret(CLUSTER_NAME + "-cluster-ca-cert");
+        mockForbiddenSecret(CLUSTER_NAME + "-clients-ca-cert");
+
+        KafkaCertificateResponse response = kafkaCertificateService.getCertificates(NAMESPACE, CLUSTER_NAME, null);
+
+        assertNotNull(response.clusterCaPolicy());
+        assertNotNull(response.clientsCaPolicy());
+        assertEquals(2, response.errors().size());
+        assertTrue(response.errors().getFirst().contains("403"), response.errors().getFirst());
     }
 
     @Test
     void testGetCertificatesCaPolicyRenewalDateNullWhenOnlyExpiredCertificateAvailable() {
-        Kafka kafka = buildKafkaWithCertificateAuthorities(true, 30, false, null);
+        Kafka kafka = kafkaWithCas(ca(365, 30, null), null, TLS_LISTENERS);
         mockKafkaResource(kafka);
         mockSecret(CLUSTER_NAME + "-cluster-ca-cert", EXPIRED_CERT_PEM, true);
         mockMissingSecret(CLUSTER_NAME + "-clients-ca-cert");
@@ -380,21 +507,8 @@ class KafkaCertificateServiceTest {
     }
 
     @Test
-    void testGetCertificatesCaPolicyNullWhenNotConfiguredOnCluster() {
-        Kafka kafka = buildKafkaWithListeners();
-        mockKafkaResource(kafka);
-        mockMissingSecret(CLUSTER_NAME + "-cluster-ca-cert");
-        mockMissingSecret(CLUSTER_NAME + "-clients-ca-cert");
-
-        KafkaCertificateResponse response = kafkaCertificateService.getCertificates(NAMESPACE, CLUSTER_NAME, null);
-
-        assertNull(response.clusterCaPolicy());
-        assertNull(response.clientsCaPolicy());
-    }
-
-    @Test
     void testGetCertificatesCaPolicyRenewalDateNullWhenNoCertificateSecretsPresent() {
-        Kafka kafka = buildKafkaWithCertificateAuthorities(true, 30, true, 30);
+        Kafka kafka = kafkaWithCas(ca(365, 30, null), ca(730, 30, null), TLS_LISTENERS);
         mockKafkaResource(kafka);
         mockMissingSecret(CLUSTER_NAME + "-cluster-ca-cert");
         mockMissingSecret(CLUSTER_NAME + "-clients-ca-cert");
@@ -479,29 +593,40 @@ class KafkaCertificateServiceTest {
             .build();
     }
 
-    private Kafka buildKafkaWithCertificateAuthorities(final boolean withClusterCa, final Integer clusterRenewalDays,
-                                                        final boolean withClientsCa, final Integer clientsRenewalDays) {
-        KafkaBuilder builder = new KafkaBuilder()
+    private static CertificateAuthority ca(final int validityDays, final int renewalDays,
+                                           final CertificateExpirationPolicy expirationPolicy) {
+        return new CertificateAuthorityBuilder()
+            .withValidityDays(validityDays)
+            .withRenewalDays(renewalDays)
+            .withCertificateExpirationPolicy(expirationPolicy)
+            .build();
+    }
+
+    /**
+     * A Kafka with the given CA blocks (null omits the block) and listeners; each argument is independent.
+     */
+    private static Kafka kafkaWithCas(final CertificateAuthority clusterCa, final CertificateAuthority clientsCa,
+                                      final List<GenericKafkaListener> listeners) {
+        return new KafkaBuilder()
             .withMetadata(new ObjectMetaBuilder()
                 .withName(CLUSTER_NAME)
                 .withNamespace(NAMESPACE)
                 .build())
             .withNewSpec()
-            .endSpec();
+                .withNewKafka()
+                    .withListeners(listeners)
+                .endKafka()
+                .withClusterCa(clusterCa)
+                .withClientsCa(clientsCa)
+            .endSpec()
+            .build();
+    }
 
-        if (withClusterCa) {
-            builder.editSpec().withNewClusterCa()
-                .withValidityDays(365)
-                .withRenewalDays(clusterRenewalDays != null ? clusterRenewalDays : 0)
-                .endClusterCa().endSpec();
-        }
-        if (withClientsCa) {
-            builder.editSpec().withNewClientsCa()
-                .withValidityDays(730)
-                .withRenewalDays(clientsRenewalDays != null ? clientsRenewalDays : 0)
-                .endClientsCa().endSpec();
-        }
-        return builder.build();
+    @SuppressWarnings("unchecked")
+    private void mockForbiddenSecret(final String secretName) {
+        Resource<Secret> resource = Mockito.mock(Resource.class);
+        Mockito.lenient().when(secretNsOp.withName(secretName)).thenReturn(resource);
+        Mockito.lenient().when(resource.get()).thenThrow(new KubernetesClientException("Forbidden", 403, null));
     }
 
     private Instant certificateNotAfter(final KafkaCertificateResponse response, final String certType) {

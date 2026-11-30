@@ -4,6 +4,8 @@
  */
 package io.streamshub.mcp.strimzi.service.draincleaner;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.fabric8.kubernetes.api.model.Container;
 import io.fabric8.kubernetes.api.model.ContainerBuilder;
 import io.fabric8.kubernetes.api.model.EnvVar;
@@ -13,6 +15,7 @@ import io.fabric8.kubernetes.api.model.admissionregistration.v1.ValidatingWebhoo
 import io.fabric8.kubernetes.api.model.admissionregistration.v1.ValidatingWebhookConfigurationBuilder;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.api.model.apps.DeploymentBuilder;
+import io.fabric8.kubernetes.client.KubernetesClientException;
 import io.quarkiverse.mcp.server.McpException;
 import io.quarkiverse.mcp.server.ToolCallException;
 import io.quarkus.test.InjectMock;
@@ -26,9 +29,14 @@ import io.streamshub.mcp.strimzi.dto.draincleaner.DrainCleanerResponse;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
+import java.net.SocketTimeoutException;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -183,6 +191,7 @@ class DrainCleanerServiceTest {
         assertNotNull(result.certificateDaysUntilExpiry());
         assertTrue(result.certificateDaysUntilExpiry() > 30);
         assertTrue(result.overallReady());
+        assertNull(result.unverifiedChecks());
     }
 
     @Test
@@ -288,6 +297,7 @@ class DrainCleanerServiceTest {
         DrainCleanerReadinessResponse result = service.checkReadiness(NS);
 
         assertFalse(result.certificateValid());
+        assertNull(result.unverifiedChecks());
         assertTrue(check(result, "TLS certificate").detail().contains("expired"));
         assertFalse(result.overallReady());
     }
@@ -300,7 +310,9 @@ class DrainCleanerServiceTest {
         DrainCleanerReadinessResponse result = service.checkReadiness(NS);
 
         assertFalse(result.certificateValid());
+        assertNull(result.unverifiedChecks());
         assertTrue(check(result, "TLS certificate").detail().contains("not found"));
+        assertFalse(check(result, "TLS certificate").detail().contains("RBAC"));
         assertFalse(result.overallReady());
     }
 
@@ -312,6 +324,7 @@ class DrainCleanerServiceTest {
         DrainCleanerReadinessResponse result = service.checkReadiness(NS);
 
         assertFalse(result.certificateValid());
+        assertNull(result.unverifiedChecks());
         assertTrue(check(result, "TLS certificate").detail().contains("tls.crt"));
     }
 
@@ -323,22 +336,84 @@ class DrainCleanerServiceTest {
         DrainCleanerReadinessResponse result = service.checkReadiness(NS);
 
         assertFalse(result.certificateValid());
+        assertNull(result.unverifiedChecks());
         assertTrue(check(result, "TLS certificate").detail().contains("No certificates"));
     }
 
     @Test
-    void testUnreadableSecretMentionsRbac() {
+    void testForbiddenSecretIsUnverifiedNotInvalid() {
         givenDeployment(readyDeployment());
-        when(k8sService.getClusterScopedResource(eq(ValidatingWebhookConfiguration.class), anyString()))
-            .thenReturn(webhook());
-        when(k8sService.getResource(eq(Secret.class), eq(NS), anyString()))
-            .thenThrow(new KubernetesQueryException("forbidden", new RuntimeException("403")));
+        givenSecretReadFails(forbidden());
 
         DrainCleanerReadinessResponse result = service.checkReadiness(NS);
 
-        assertFalse(result.certificateValid());
-        assertTrue(check(result, "TLS certificate").detail().contains("RBAC"));
+        assertNull(result.certificateValid());
+        assertNull(check(result, "TLS certificate").passed());
+        assertTrue(check(result, "TLS certificate").detail().startsWith("Could not verify the TLS certificate"));
+        assertTrue(result.overallReady());
+        assertEquals(List.of("TLS certificate"), result.unverifiedChecks());
+    }
+
+    @Test
+    void testForbiddenSecretWithLegacyModeIsNotReady() {
+        givenDeployment(deployment(NS, 1, 1, "false"));
+        givenSecretReadFails(forbidden());
+
+        DrainCleanerReadinessResponse result = service.checkReadiness(NS);
+
+        assertNull(result.certificateValid());
         assertFalse(result.overallReady());
+    }
+
+    static Stream<Throwable> nonForbiddenReadFailures() {
+        return Stream.of(new KubernetesClientException("down", 503, null),
+            new KubernetesClientException("boom", 500, null),
+            new KubernetesClientException("unauth", 401, null),
+            new SocketTimeoutException("timeout"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("nonForbiddenReadFailures")
+    void testSecretReadFailureOtherThanForbiddenFailsCertificateCheck(final Throwable cause) {
+        givenDeployment(readyDeployment());
+        givenSecretReadFails(cause);
+
+        DrainCleanerReadinessResponse result = service.checkReadiness(NS);
+
+        assertEquals(Boolean.FALSE, result.certificateValid());
+        assertEquals(Boolean.FALSE, check(result, "TLS certificate").passed());
+        assertTrue(check(result, "TLS certificate").detail().startsWith("Unable to read TLS secret"));
+        assertFalse(check(result, "TLS certificate").detail().contains("RBAC"));
+        assertFalse(result.overallReady());
+        assertNull(result.unverifiedChecks());
+    }
+
+    @Test
+    void testUnverifiedCertificateIsOmittedFromJson() {
+        givenDeployment(readyDeployment());
+        givenSecretReadFails(forbidden());
+
+        JsonNode json = new ObjectMapper().valueToTree(service.checkReadiness(NS));
+
+        assertFalse(json.has("certificate_valid"));
+        JsonNode tls = StreamSupport.stream(json.get("checks").spliterator(), false)
+            .filter(c -> "TLS certificate".equals(c.get("name").asText()))
+            .findFirst()
+            .orElseThrow();
+        assertFalse(tls.has("passed"));
+        assertEquals("TLS certificate", json.get("unverified_checks").get(0).asText());
+    }
+
+    private static KubernetesClientException forbidden() {
+        return new KubernetesClientException("Forbidden", 403, null);
+    }
+
+    private void givenSecretReadFails(final Throwable cause) {
+        when(k8sService.getClusterScopedResource(eq(ValidatingWebhookConfiguration.class), anyString()))
+            .thenReturn(webhook());
+        when(k8sService.getResource(eq(Secret.class), eq(NS), anyString()))
+            .thenThrow(new KubernetesQueryException("Failed to get Secret 'strimzi-drain-cleaner' in namespace '"
+                + NS + "'", cause));
     }
 
     @Test

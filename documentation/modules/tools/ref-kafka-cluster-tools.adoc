@@ -25,6 +25,8 @@ List all Kafka clusters
 
 Get aggregated health overview across all Kafka clusters in a single call. Shows status distribution, total broker count, per-cluster summaries, and warnings for clusters that need attention. Designed for fleet-level triage without inspecting each cluster individually.
 
+KafkaConnect, KafkaBridge and KafkaMirrorMaker2 resources are matched to clusters by the same rules as `get_strimzi_kafka_cluster_overview`.
+
 *Parameters:*
 
 * `namespace` (optional) -- Limit to a specific namespace
@@ -33,9 +35,10 @@ Get aggregated health overview across all Kafka clusters in a single call. Shows
 
 * *Total clusters and brokers* -- aggregate counts
 * *Status distribution* -- count of clusters by readiness (ready, not_ready, error, unknown)
-* *Clusters* -- per-cluster summary with name, namespace, readiness, Kafka version, broker counts, age, and relationship counts (topics, users, active rebalances, connected KafkaConnect/Bridge/MirrorMaker2 instances)
+* *Clusters* -- per-cluster summary with name, namespace, readiness, Kafka version, broker counts, age, and relationship counts (topics, users, active rebalances, connected KafkaConnect/Bridge/MirrorMaker2 instances in any namespace that point at the cluster)
 * *Warnings* -- clusters with health issues: NotReady, Error, or broker replica mismatch (capped at 20)
 * *Resource errors* -- resource types that failed to load (fleet-level and per-cluster), distinguishing "0 found" from "failed to read"
+* *Namespace-local resources* (`namespace_local_resources`) -- with a `namespace` filter, the related resource types (`KafkaConnect`, `KafkaBridge`, `KafkaMirrorMaker2`) that were counted only in the filtered namespace, because listing them in all namespaces was forbidden (403), for example with namespace-scoped RBAC. Resources of these types in other namespaces that use the clusters are not counted. Any other listing failure is reported in `resource_errors` instead.
 
 .Example
 ----
@@ -73,7 +76,13 @@ Get details for mcp-cluster
 
 Get a full overview of a Kafka cluster and all related Strimzi resources in a single call. Shows the dependency graph: which operator manages the cluster, its node pools, topic/user counts with readiness breakdown, active rebalances, connected KafkaConnect clusters and KafkaBridge instances, and Drain Cleaner status.
 
-KafkaConnect and KafkaBridge resources are matched by comparing their `spec.bootstrapServers` against the cluster's listener addresses.
+KafkaConnect, KafkaBridge and KafkaMirrorMaker2 resources in any namespace are matched to the cluster by resolving their bootstrap servers the way cluster DNS does. For a KafkaMirrorMaker2, the bootstrap servers of its target and source clusters are used; cluster aliases are only labels and are not used.
+
+* An unqualified Service name, such as `my-cluster-kafka-bootstrap:9092`, points at the cluster in the resource's own namespace.
+* `<service>.<namespace>`, `<service>.<namespace>.svc` and `<service>.<namespace>.svc.<cluster-domain>` point at that namespace.
+* Any other host, such as a route, load balancer or node address, must equal one of the cluster's listener addresses, including the port when both give one.
+
+Service names are compared whole, so same-named clusters in different namespaces, or names that only share a suffix, are not confused. Connector counts are read from each KafkaConnect's own namespace.
 
 *Parameters:*
 
@@ -142,7 +151,7 @@ Get TLS certificate information for a Kafka cluster.
 
 *Returns:* Certificate details including:
 
-* *CA policies* -- `cluster_ca_policy` and `clients_ca_policy` objects, each with `renewal_days`, `validity_days`, `generate_certificate_authority`, `certificate_expiration_policy`, and a pre-calculated `calculated_renewal_date`
+* *CA policies* -- `cluster_ca_policy` and `clients_ca_policy` objects, each with `renewal_days`, `validity_days`, `generate_certificate_authority`, `certificate_expiration_policy`, a pre-calculated `calculated_renewal_date`, and `defaulted_fields`. The policies are effective values: Strimzi defaults (365 validity days, 30 renewal days, generate CA, `renew-certificate`) are applied for anything not set in the spec, and `defaulted_fields` names the fields that were defaulted (omitted when none). `generate_certificate_authority` is listed only when the whole CA block is omitted, because otherwise the setting cannot be told apart from its default. Policies are present even when `spec.clusterCa` or `spec.clientsCa` is omitted
 * *Certificates* -- metadata per Strimzi-managed secret (`secret_name`, `type`, `subject`, `issuer`, `not_before`, `not_after`, `days_until_expiry`, `expired`, and `san` Subject Alternative Names)
 * *Listener authentication* -- per-listener auth config (`listener_name`, `listener_type`, `tls_enabled`, `authentication_type`; `none` for a listener without authentication)
 * *Errors* -- list of any secrets that could not be read (requires sensitive RBAC permissions)

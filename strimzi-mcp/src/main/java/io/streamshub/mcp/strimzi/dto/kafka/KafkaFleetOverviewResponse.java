@@ -22,6 +22,9 @@ import java.util.List;
  * @param timestamp          when this overview was generated
  * @param namespaceFilter    the namespace filter applied, or null for all namespaces
  * @param resourceErrors     resource types that failed to load (null if all succeeded)
+ * @param namespaceLocalResources related resource types (KafkaConnect, KafkaBridge, KafkaMirrorMaker2) counted
+ *                           only in {@code namespaceFilter}, because listing them in all namespaces was forbidden;
+ *                           resources of these types in other namespaces are not counted (null when none)
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record KafkaFleetOverviewResponse(
@@ -32,7 +35,8 @@ public record KafkaFleetOverviewResponse(
     @JsonProperty("warnings") List<ClusterWarning> warnings,
     @JsonProperty("timestamp") Instant timestamp,
     @JsonProperty("namespace_filter") String namespaceFilter,
-    @JsonProperty("resource_errors") List<String> resourceErrors
+    @JsonProperty("resource_errors") List<String> resourceErrors,
+    @JsonProperty("namespace_local_resources") List<String> namespaceLocalResources
 ) {
 
     /**

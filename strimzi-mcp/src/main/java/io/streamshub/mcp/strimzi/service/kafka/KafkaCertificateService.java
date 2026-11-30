@@ -14,6 +14,7 @@ import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaCertificateResponse;
 import io.strimzi.api.ResourceLabels;
 import io.strimzi.api.kafka.model.common.CertificateAuthority;
+import io.strimzi.api.kafka.model.common.CertificateExpirationPolicy;
 import io.strimzi.api.kafka.model.kafka.Kafka;
 import io.strimzi.api.kafka.model.kafka.listener.GenericKafkaListener;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -26,6 +27,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 /**
  * Service for reading TLS certificate metadata and listener authentication
@@ -35,6 +37,8 @@ import java.util.Map;
 public class KafkaCertificateService {
 
     private static final Logger LOG = Logger.getLogger(KafkaCertificateService.class);
+    private static final CertificateExpirationPolicy DEFAULT_EXPIRATION_POLICY =
+        CertificateExpirationPolicy.RENEW_CERTIFICATE;
 
     private static final String CLUSTER_CA_TYPE = "cluster-ca";
     private static final String CLIENTS_CA_TYPE = "clients-ca";
@@ -89,46 +93,69 @@ public class KafkaCertificateService {
         List<KafkaCertificateResponse.CertificateInfo> certificates =
             fetchCertificateMetadata(resolvedNs, normalizedName, errors);
 
-        KafkaCertificateResponse.CaPolicyInfo clusterCaPolicy = extractClusterCaPolicy(kafka, certificates);
-        KafkaCertificateResponse.CaPolicyInfo clientsCaPolicy = extractClientsCaPolicy(kafka, certificates);
-
-        if (certificates.isEmpty() && listenerAuth.isEmpty() && clusterCaPolicy == null && clientsCaPolicy == null) {
-            return KafkaCertificateResponse.empty(normalizedName, resolvedNs,
-                "No certificate secrets found. Ensure the sensitive RBAC Role is configured.");
-        }
+        CertificateAuthority clusterCa = kafka.getSpec() != null ? kafka.getSpec().getClusterCa() : null;
+        CertificateAuthority clientsCa = kafka.getSpec() != null ? kafka.getSpec().getClientsCa() : null;
+        KafkaCertificateResponse.CaPolicyInfo clusterCaPolicy = caPolicy(clusterCa, certificates, CLUSTER_CA_TYPE);
+        KafkaCertificateResponse.CaPolicyInfo clientsCaPolicy = caPolicy(clientsCa, certificates, CLIENTS_CA_TYPE);
 
         return KafkaCertificateResponse.of(normalizedName, resolvedNs,
             clusterCaPolicy, clientsCaPolicy, certificates, listenerAuth, errors);
     }
 
-    private KafkaCertificateResponse.CaPolicyInfo extractClusterCaPolicy(
-            final Kafka kafka, final List<KafkaCertificateResponse.CertificateInfo> certificates) {
-        if (kafka.getSpec() == null || kafka.getSpec().getClusterCa() == null) {
-            return null;
-        }
-        CertificateAuthority ca = kafka.getSpec().getClusterCa();
-        Integer renewalDays = ca.getRenewalDays();
-        Integer validityDays = ca.getValidityDays();
-        Boolean generateCa = ca.isGenerateCertificateAuthority();
-        String policy = ca.getCertificateExpirationPolicy() != null ? ca.getCertificateExpirationPolicy().name() : null;
+    /**
+     * Builds the effective CA policy, applying Strimzi defaults for values that are not set in the spec.
+     * Unset values are listed in {@code defaulted_fields}.
+     *
+     * @param caOrNull     the CA configuration from the Kafka spec, or null when omitted
+     * @param certificates the certificates already fetched, used to project the renewal date
+     * @param certType     the certificate type ({@code cluster-ca} or {@code clients-ca})
+     * @return the effective CA policy, never null
+     */
+    private KafkaCertificateResponse.CaPolicyInfo caPolicy(
+            final CertificateAuthority caOrNull,
+            final List<KafkaCertificateResponse.CertificateInfo> certificates, final String certType) {
+        List<String> defaulted = new ArrayList<>();
 
-        Instant calculatedRenewal = calculateRenewalDate(certificates, CLUSTER_CA_TYPE, renewalDays != null ? renewalDays : 30);
-        return new KafkaCertificateResponse.CaPolicyInfo(renewalDays, validityDays, generateCa, policy, calculatedRenewal);
+        int validityDays = CertificateAuthority.DEFAULT_CERTS_VALIDITY_DAYS;
+        if (caOrNull != null && caOrNull.getValidityDays() > 0) {
+            validityDays = caOrNull.getValidityDays();
+        } else {
+            defaulted.add("validity_days");
+        }
+
+        int renewalDays = CertificateAuthority.DEFAULT_CERTS_RENEWAL_DAYS;
+        if (caOrNull != null && caOrNull.getRenewalDays() > 0) {
+            renewalDays = caOrNull.getRenewalDays();
+        } else {
+            defaulted.add("renewal_days");
+        }
+
+        boolean generateCa = caOrNull == null || caOrNull.isGenerateCertificateAuthority();
+        if (caOrNull == null) {
+            defaulted.add("generate_certificate_authority");
+        }
+
+        CertificateExpirationPolicy policy = DEFAULT_EXPIRATION_POLICY;
+        if (caOrNull != null && caOrNull.getCertificateExpirationPolicy() != null) {
+            policy = caOrNull.getCertificateExpirationPolicy();
+        } else {
+            defaulted.add("certificate_expiration_policy");
+        }
+
+        Instant calculatedRenewal = calculateRenewalDate(certificates, certType, renewalDays);
+        return new KafkaCertificateResponse.CaPolicyInfo(renewalDays, validityDays, generateCa, crdValue(policy),
+            calculatedRenewal, defaulted.isEmpty() ? null : defaulted);
     }
 
-    private KafkaCertificateResponse.CaPolicyInfo extractClientsCaPolicy(
-            final Kafka kafka, final List<KafkaCertificateResponse.CertificateInfo> certificates) {
-        if (kafka.getSpec() == null || kafka.getSpec().getClientsCa() == null) {
-            return null;
-        }
-        CertificateAuthority ca = kafka.getSpec().getClientsCa();
-        Integer renewalDays = ca.getRenewalDays();
-        Integer validityDays = ca.getValidityDays();
-        Boolean generateCa = ca.isGenerateCertificateAuthority();
-        String policy = ca.getCertificateExpirationPolicy() != null ? ca.getCertificateExpirationPolicy().name() : null;
-
-        Instant calculatedRenewal = calculateRenewalDate(certificates, CLIENTS_CA_TYPE, renewalDays != null ? renewalDays : 30);
-        return new KafkaCertificateResponse.CaPolicyInfo(renewalDays, validityDays, generateCa, policy, calculatedRenewal);
+    /**
+     * The value the Kafka CRD uses for a certificate expiration policy ({@code renew-certificate},
+     * {@code replace-key}); the Strimzi API enum has no accessor for it.
+     *
+     * @param policy the policy
+     * @return the CRD value
+     */
+    private static String crdValue(final CertificateExpirationPolicy policy) {
+        return policy.name().toLowerCase(Locale.ROOT).replace('_', '-');
     }
 
     private Instant calculateRenewalDate(

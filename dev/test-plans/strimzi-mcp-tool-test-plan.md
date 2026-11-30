@@ -35,7 +35,7 @@ for ns in strimzi-kafka strimzi-kafka-mirror strimzi-drain-cleaner; do
 done
 ```
 
-Without it, these checks return `403 Forbidden` entries in `errors` and the Drain Cleaner TLS check cannot pass.
+Without it, these checks return `403 Forbidden` entries in `errors` and the Drain Cleaner TLS check is reported as unverified (`unverified_checks`) and does not fail `overall_ready`.
 
 ### Namespaces
 
@@ -158,6 +158,9 @@ Parameters: { "namespace": "strimzi-kafka" }
 **Expected:**
 - [ ] Returns only `mcp-cluster`
 - [ ] `mcp-cluster-mirror` is NOT listed (it is in `strimzi-kafka-mirror`)
+- [ ] If `--mirror-maker`: `mcp-cluster` has `mirror_maker_count: 1` (the MM2 lives in `strimzi-mirror-maker`), the same as in T1.1
+- [ ] With the default cluster-wide RBAC: no `namespace_local_resources` and no `resource_errors`
+- [ ] *(Only with namespace-scoped RBAC, as set up by `NamespaceScopedRbacST`)* `namespace_local_resources` is `["KafkaConnect", "KafkaBridge", "KafkaMirrorMaker2"]`, and the counts include only resources in `strimzi-kafka`
 
 ### T1.3 - List Kafka Clusters (all)
 
@@ -300,8 +303,9 @@ Parameters: { "clusterName": "mcp-cluster" }
 - [ ] Certificate is not expired
 - [ ] No private key material exposed
 - [ ] TLS listeners (`tls`, `route`, `console`) have certificate data
-- [ ] `cluster_ca_policy` present: `renewal_days`, `validity_days`, `generate_certificate_authority`, `certificate_expiration_policy`, `calculated_renewal_date` all populated
-- [ ] `clients_ca_policy` present: same sub-fields as `cluster_ca_policy`
+- [ ] `cluster_ca_policy` present: `renewal_days`, `validity_days`, `generate_certificate_authority`, `certificate_expiration_policy`, `calculated_renewal_date` all populated (effective values with Strimzi defaults applied; `defaulted_fields` lists the ones not set in the spec)
+- [ ] `clients_ca_policy` present: same sub-fields as `cluster_ca_policy` (present even when `spec.clientsCa` is omitted)
+- [ ] The dev Kafka manifests set neither `spec.clusterCa` nor `spec.clientsCa`, so both policies report the Strimzi defaults (`validity_days: 365`, `renewal_days: 30`, `generate_certificate_authority: true`, `certificate_expiration_policy: renew-certificate`) and `defaulted_fields` is `["validity_days", "renewal_days", "generate_certificate_authority", "certificate_expiration_policy"]`
 
 ### T2.7 - Get Cluster Certificates (specific listener)
 
@@ -1165,9 +1169,28 @@ Parameters: {}
 **Expected:**
 - [ ] Deployment: healthy
 - [ ] Webhook: configured
-- [ ] Certificates: valid
+- [ ] Certificates: valid (`certificate_valid` true, no `unverified_checks`)
 - [ ] Overall verdict: ready
+- [ ] *(Only without the sensitive Role bound)* See T9.3b
 - [ ] *(Only with `valueFrom`/`envFrom` env, SKIP on the dev manifests)* When `STRIMZI_DENY_EVICTION` comes from `valueFrom` or a matching `envFrom` source, the Operating mode check fails with a recommendation naming the source; the `envFrom` case also notes that an unset variable means the default (standard mode)
+
+### T9.3b - Check Drain Cleaner Readiness without the sensitive Role (manual)
+
+```
+Tool: check_drain_cleaner_readiness
+Parameters: {}
+```
+
+> Manual: remove the sensitive RoleBinding in `strimzi-drain-cleaner` first
+> (`kubectl -n strimzi-drain-cleaner delete rolebinding streamshub-mcp-strimzi-sensitive`), and re-grant it afterwards
+> (`dev/scripts/dev-deploy.sh <image> --sensitive`). Reading the Drain Cleaner TLS Secret now returns `403 Forbidden`.
+
+**Expected:**
+- [ ] `certificate_valid` is omitted and the `TLS certificate` check has no `passed` value; its detail says the Secret is forbidden and names the optional sensitive RBAC Role
+- [ ] `unverified_checks` is `["TLS certificate"]`
+- [ ] Overall verdict: ready (`overall_ready` true) when every other check passes
+- [ ] `assess_upgrade_readiness` and `diagnose_kafka_cluster` report the Drain Cleaner TLS check as unverified, not NO-GO, and their progress reads `ready, unverified: TLS certificate`
+- [ ] After re-granting the Role, T9.3 passes again (`certificate_valid` true, no `unverified_checks`)
 
 ### T9.4 - Get Drain Cleaner Logs
 
@@ -1477,6 +1500,7 @@ Parameters: {}
 **Expected:**
 - [ ] Returns 1 entry: `mcp-mirror-maker` in namespace `strimzi-mirror-maker`
 - [ ] Replicas: 1
+- [ ] `clusters` lists the target `mcp-cluster-mirror` (`mcp-cluster-mirror-kafka-bootstrap.strimzi-kafka-mirror.svc:9092`) first, then the source `mcp-cluster` (`mcp-cluster-kafka-bootstrap.strimzi-kafka.svc:9777`, `authentication_type: scram-sha-512`, `tls_enabled: true`)
 
 ### T13.2 - Get MirrorMaker
 
@@ -2157,7 +2181,7 @@ sequentially and verify cross-tool consistency.
 1. `get_kafka_cluster` for `mcp-cluster` - note version 4.3.1
 2. `get_kafka_cluster_pods` for `mcp-cluster` - verify all 12 pods healthy
 3. `get_kafka_metrics` with category `replication` - verify 0 offline partitions
-4. If `--drain-cleaner`: `check_drain_cleaner_readiness` - verify ready (requires the sensitive RBAC prerequisite)
+4. If `--drain-cleaner`: `check_drain_cleaner_readiness` - verify ready (without the sensitive Role the TLS check is listed in `unverified_checks` and does not fail `overall_ready`)
 5. `get_kafka_cluster_certificates` for `mcp-cluster` - verify certs not expired (requires the sensitive RBAC prerequisite)
 6. `assess_upgrade_readiness` for `mcp-cluster` - comprehensive assessment
 
@@ -2444,6 +2468,7 @@ This phase tests all three server-side error handling patterns under RBAC restri
 | 9     | T9.1    | list_drain_cleaners | --drain-cleaner | | |
 | 9     | T9.2    | get_drain_cleaner | --drain-cleaner | | |
 | 9     | T9.3    | check_drain_cleaner_readiness | --drain-cleaner | | |
+| 9     | T9.3b   | check_drain_cleaner_readiness (no sensitive Role, manual) | --drain-cleaner | | |
 | 9     | T9.4    | get_drain_cleaner_logs | --drain-cleaner | | |
 | 9     | T9.4b   | get_drain_cleaner_logs (filter, no time range) | --drain-cleaner | | |
 | 9     | T9.5    | get_strimzi_events (DrainCleaner) | --drain-cleaner | | |

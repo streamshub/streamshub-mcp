@@ -249,6 +249,7 @@ public class KafkaMirrorMaker2Service {
             extractReplicas(mm2),
             extractTargetCluster(mm2),
             extractSourceClusterAliases(mm2),
+            extractClusters(mm2),
             extractConditions(mm2),
             reconciliation);
     }

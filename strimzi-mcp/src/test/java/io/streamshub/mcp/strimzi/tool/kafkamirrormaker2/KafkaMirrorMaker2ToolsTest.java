@@ -69,7 +69,7 @@ class KafkaMirrorMaker2ToolsTest {
         when(mirrorMakerService.listMirrorMakers(null)).thenReturn(List.of(
             KafkaMirrorMaker2Response.summary("my-mm2", "kafka", "Ready",
                 ReplicasInfo.of(2, 2), "target-cluster",
-                List.of("source-cluster"),
+                List.of("source-cluster"), null,
                 List.of(ConditionInfo.of("Ready", "True", null, null, null)), null)
         ));
 
