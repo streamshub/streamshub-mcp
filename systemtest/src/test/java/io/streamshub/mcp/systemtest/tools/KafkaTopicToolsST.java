@@ -313,13 +313,18 @@ class KafkaTopicToolsST extends AbstractST {
                 assertEquals("mcp-cluster", root.path("topic").path("cluster").asText(), "Topic cluster should match");
                 assertEquals(4, root.path("related_topics").path("total").asInt(), "Should have 4 related topics");
                 assertEquals("Ready", root.path("cluster").path("readiness").asText(), "Cluster readiness should be Ready");
-                // Events cover the KafkaTopic and the Entity Operator, not the broker pods.
+                // Events cover the KafkaTopic and the Entity Operator, not the broker pods. Resources
+                // without events are left out, so the loop can be empty on a quiet cluster.
+                assertFalse(root.path("events").isMissingNode(), "Should have events section");
                 for (JsonNode resource : root.path("events").path("resources")) {
                     String kind = resource.path("resource_kind").asText();
                     String resourceName = resource.path("resource_name").asText();
                     assertTrue("KafkaTopic".equals(kind) || resourceName.contains("entity-operator"),
                         "Unexpected event resource " + kind + "/" + resourceName);
                 }
+                // This cluster (KafkaTemplates.kafka) runs no Kafka Exporter and no consumer groups, so both
+                // sections are present but may hold no series: the label checks below cover series when any exist.
+                assertFalse(root.path("exporter_metrics").isMissingNode(), "Should have exporter_metrics section");
                 assertFalse(root.path("consumer_lag").isMissingNode(), "Should have consumer_lag section");
                 // A label shared by every series is moved to common_labels.
                 String commonTopic = root.path("exporter_metrics").path("common_labels").path("topic")

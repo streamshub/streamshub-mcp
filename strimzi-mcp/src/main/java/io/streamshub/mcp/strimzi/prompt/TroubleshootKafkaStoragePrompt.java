@@ -112,8 +112,9 @@ public class TroubleshootKafkaStoragePrompt {
             aggregation returns one series per topic partition).
             Key indicators:
             - **`kafka_log_log_size`** -- total bytes used by Kafka logs per broker \
-            (summed over its partitions); compare against PVC capacity to estimate free \
-            space. With the Prometheus provider, `diagnose_kafka_storage` also reports \
+            (summed over its partitions, across all of the broker's log dirs); compare \
+            against the total capacity of that broker's PVCs (with JBOD a broker has \
+            several) to estimate free space. With the Prometheus provider, `diagnose_kafka_storage` also reports \
             each PVC's `usage_percent` from the kubelet volume stats
             - **Disk I/O throughput** -- Kafka does not expose disk read/write bytes \
             as JMX metrics; if your cluster has Prometheus Node Exporter, look for \

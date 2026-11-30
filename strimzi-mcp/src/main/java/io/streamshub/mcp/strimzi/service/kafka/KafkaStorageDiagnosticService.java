@@ -64,6 +64,8 @@ public class KafkaStorageDiagnosticService extends BaseDiagnosticService {
     private static final String STEP_METRICS = "storage_metrics";
     private static final String STEP_VOLUME_USAGE = "volume_usage";
     private static final String STEP_EVENTS = "events";
+    static final String TRUNCATED_SUM_REASON =
+        "truncated at mcp.metrics.max-samples, the per-broker sum is partial";
 
     private static final String SYSTEM_PROMPT = """
         You are a storage diagnostic expert for Apache Kafka on Kubernetes managed by Strimzi.
@@ -72,8 +74,9 @@ public class KafkaStorageDiagnosticService extends BaseDiagnosticService {
         1. PVC binding issues (stuck Pending, missing StorageClass, provisioner failure).
         2. Storage capacity pressure or approaching disk exhaustion. volume_usage gives each PVC's
            used bytes, capacity and usage_percent: above 80% is a warning, above 90% is critical.
-           storage_metrics gives kafka_log_log_size summed per broker (log data on disk); when
-           volume_usage has no volumes, compare that total with the PVC capacity instead.
+           storage_metrics gives kafka_log_log_size summed per broker (log data on disk, across all
+           of the broker's log dirs); when volume_usage has no volumes, compare that total with the
+           total capacity of that broker's PVCs (with JBOD a broker has several).
         3. Volume expansion capability (whether allowVolumeExpansion is true).
         4. Storage layout mismatch between NodePool storage declarations and actual PVCs.
         Provide a concise diagnosis and actionable remediation steps.
@@ -171,13 +174,18 @@ public class KafkaStorageDiagnosticService extends BaseDiagnosticService {
         DiagnosticHelper.checkCancellation(cancellation);
 
         // Phase 2: Metrics
-        KafkaMetricsResponse storageMetrics = gatherStorageMetrics(resolvedNs, name, sinceMinutes, completed, failed);
+        KafkaMetricsResponse storageMetrics = gatherStorageMetrics(resolvedNs, name, sinceMinutes,
+            completed, degraded, failed);
         DiagnosticHelper.sendProgress(progress, ++stepIndex, maxSteps,
             "Collected Kafka storage metrics");
         DiagnosticHelper.checkCancellation(cancellation);
 
         // Phase 2: Volume usage against capacity
-        VolumeUsageResponse volumeUsage = gatherVolumeUsage(resolvedNs, pvcs, completed, degraded, failed);
+        // Without the PVC list there is nothing to look up, which must not read as "the cluster has no PVCs".
+        boolean pvcsFailed = failed.stream().anyMatch(f -> f.startsWith(STEP_PVCS + ":"));
+        VolumeUsageResponse volumeUsage = pvcsFailed
+            ? skipVolumeUsage(failed)
+            : gatherVolumeUsage(resolvedNs, pvcs, completed, degraded, failed);
         DiagnosticHelper.sendProgress(progress, ++stepIndex, maxSteps,
             volumeUsage != null ? volumeUsage.message() : "Failed to check volume usage");
         DiagnosticHelper.checkCancellation(cancellation);
@@ -294,6 +302,7 @@ public class KafkaStorageDiagnosticService extends BaseDiagnosticService {
                                               final String name,
                                               final Integer sinceMinutes,
                                               final List<String> completed,
+                                              final List<String> degraded,
                                               final List<String> failed) {
         try {
             // Per broker: the log size is summed over the broker's partitions. The PARTITION default
@@ -301,13 +310,23 @@ public class KafkaStorageDiagnosticService extends BaseDiagnosticService {
             KafkaMetricsResponse result = metricsService.getKafkaMetrics(
                 ns, name, KafkaMetricCategories.STORAGE, null, sinceMinutes, null, null, null,
                 AggregationLevel.BROKER.name(), null);
-            completed.add(STEP_METRICS);
+            if (result != null && Boolean.TRUE.equals(result.truncated())) {
+                // The per-broker sum is computed from the samples that fit under the cap, so it is too low.
+                degraded.add(STEP_METRICS + ": " + TRUNCATED_SUM_REASON);
+            } else {
+                completed.add(STEP_METRICS);
+            }
             return result;
         } catch (Exception e) {
             LOG.warnf("Failed to gather storage metrics for cluster %s in ns %s: %s", name, ns, e.getMessage());
             failed.add(STEP_METRICS + ": " + e.getMessage());
             return null;
         }
+    }
+
+    private static VolumeUsageResponse skipVolumeUsage(final List<String> failed) {
+        failed.add(STEP_VOLUME_USAGE + ": PVC list unavailable, see the " + STEP_PVCS + " step");
+        return null;
     }
 
     @WithSpan("diagnose.storage.volume_usage")

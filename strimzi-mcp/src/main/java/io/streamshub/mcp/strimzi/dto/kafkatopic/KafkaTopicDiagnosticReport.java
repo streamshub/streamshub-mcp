@@ -29,6 +29,7 @@ import java.util.List;
  *                        (a single point-in-time sample without a Prometheus backend)
  * @param analysis        LLM-generated root cause analysis (null if Sampling not supported)
  * @param stepsCompleted  the list of successfully completed diagnostic steps
+ * @param stepsDegraded   the steps that returned data with gaps, with the reason
  * @param stepsFailed     the list of failed diagnostic steps with error messages
  * @param timestamp       the time this report was generated
  * @param message         a human-readable summary
@@ -44,6 +45,7 @@ public record KafkaTopicDiagnosticReport(
     @JsonProperty("consumer_lag") KafkaExporterMetricsResponse consumerLag,
     @JsonProperty("analysis") String analysis,
     @JsonProperty("steps_completed") List<String> stepsCompleted,
+    @JsonProperty("steps_degraded") List<String> stepsDegraded,
     @JsonProperty("steps_failed") List<String> stepsFailed,
     @JsonProperty("timestamp") Instant timestamp,
     @JsonProperty("message") String message
@@ -61,7 +63,8 @@ public record KafkaTopicDiagnosticReport(
      * @param consumerLag     the consumer group lag on the topic
      * @param analysis        the LLM analysis
      * @param stepsCompleted  the completed steps
-     * @param stepsFailed     the failed steps (null if none)
+     * @param stepsDegraded   the steps that returned data with gaps
+     * @param stepsFailed     the failed steps
      * @return a new diagnostic report
      */
     @SuppressWarnings("checkstyle:ParameterNumber")
@@ -74,11 +77,13 @@ public record KafkaTopicDiagnosticReport(
                                                  final KafkaExporterMetricsResponse consumerLag,
                                                  final String analysis,
                                                  final List<String> stepsCompleted,
+                                                 final List<String> stepsDegraded,
                                                  final List<String> stepsFailed) {
         String msg = "Diagnostic completed: "
-            + DiagnosticSteps.summary(stepsCompleted, null, stepsFailed);
+            + DiagnosticSteps.summary(stepsCompleted, stepsDegraded, stepsFailed);
         return new KafkaTopicDiagnosticReport(topic, relatedTopics, cluster, operatorLogs,
             events, exporterMetrics, consumerLag, analysis, stepsCompleted,
-            DiagnosticSteps.nonEmptyOrNull(stepsFailed), Instant.now(), msg);
+            DiagnosticSteps.nonEmptyOrNull(stepsDegraded), DiagnosticSteps.nonEmptyOrNull(stepsFailed),
+            Instant.now(), msg);
     }
 }

@@ -67,6 +67,8 @@ public class KafkaTopicDiagnosticService extends BaseDiagnosticService {
     private static final String STEP_EVENTS = "events";
     private static final String STEP_EXPORTER_METRICS = "exporter_metrics";
     private static final String STEP_CONSUMER_LAG = "consumer_lag";
+    static final String TRUNCATED_SUM_REASON =
+        "truncated at mcp.metrics.max-samples, the per-group sum is partial";
 
     @Inject
     KafkaTopicService topicService;
@@ -135,6 +137,7 @@ public class KafkaTopicDiagnosticService extends BaseDiagnosticService {
         DiagnosticHelper.registerCancellationCallback(cancellation, cancelled);
 
         List<String> completed = new ArrayList<>();
+        List<String> degraded = new ArrayList<>();
         List<String> failed = new ArrayList<>();
         int stepIndex = 0;
 
@@ -163,8 +166,9 @@ public class KafkaTopicDiagnosticService extends BaseDiagnosticService {
         DiagnosticHelper.checkCancellation(cancellation);
 
         String resolvedNs = clusterStatus != null ? clusterStatus.namespace() : ns;
-        // The Kafka topic name, which the exporter's topic label and the operator logs use; it can
-        // differ from the KafkaTopic resource name (spec.topicName).
+        // The Kafka topic name (status.topicName), which the exporter's topic label and the operator
+        // logs use; it can differ from the KafkaTopic resource name. Before the first reconciliation
+        // there is no status, and the topic does not exist in Kafka yet, so the resource name is used.
         String kafkaTopicName = topic.topicName() != null ? topic.topicName() : topic.name();
         String topicNs = topic.namespace() != null ? topic.namespace() : resolvedNs;
 
@@ -203,7 +207,7 @@ public class KafkaTopicDiagnosticService extends BaseDiagnosticService {
             DiagnosticHelper.checkCancellation(cancellation);
 
             consumerLag = gatherConsumerLag(
-                resolvedNs, resolvedCluster, kafkaTopicName, completed, failed);
+                resolvedNs, resolvedCluster, kafkaTopicName, completed, degraded, failed);
             DiagnosticHelper.sendProgress(progress, ++stepIndex, totalSteps,
                 consumerLag != null ? "Collected consumer group lag for the topic" : "Failed to gather consumer group lag");
             DiagnosticHelper.checkCancellation(cancellation);
@@ -215,7 +219,7 @@ public class KafkaTopicDiagnosticService extends BaseDiagnosticService {
         DiagnosticHelper.checkAsyncCancellation(cancelled);
 
         return KafkaTopicDiagnosticReport.of(topic, relatedTopics, clusterStatus, operatorLogs,
-            events, exporterMetrics, consumerLag, analysis, completed, failed.isEmpty() ? null : failed);
+            events, exporterMetrics, consumerLag, analysis, completed, degraded, failed);
     }
 
     // ---- Phase 1: Initial data gathering ----
@@ -364,6 +368,7 @@ public class KafkaTopicDiagnosticService extends BaseDiagnosticService {
                                                     final String clusterName,
                                                     final String kafkaTopicName,
                                                     final List<String> completed,
+                                                    final List<String> degraded,
                                                     final List<String> failed) {
         try {
             // Per consumer group, summed across the topic's partitions, over a window that shows the trend.
@@ -372,7 +377,12 @@ public class KafkaTopicDiagnosticService extends BaseDiagnosticService {
                 namespace, clusterName, null, CONSUMER_GROUP_LAG,
                 CONSUMER_LAG_RANGE_MINUTES, null, null, null, AggregationLevel.TOPIC.name(),
                 Map.of(TOPIC_LABEL, kafkaTopicName));
-            completed.add(STEP_CONSUMER_LAG);
+            if (result != null && Boolean.TRUE.equals(result.truncated())) {
+                // The per-group sum is computed from the samples that fit under the cap, so it is too low.
+                degraded.add(STEP_CONSUMER_LAG + ": " + TRUNCATED_SUM_REASON);
+            } else {
+                completed.add(STEP_CONSUMER_LAG);
+            }
             return result;
         } catch (Exception e) {
             LOG.warnf("Failed to gather consumer group lag: %s", e.getMessage());

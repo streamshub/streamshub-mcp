@@ -45,8 +45,10 @@ Cross-checks PersistentVolumeClaims, storage capacity, volume expansion capabili
 
 `volume_usage` lists each PVC's `used_bytes`, `capacity_bytes` and `usage_percent`, from the kubelet's `kubelet_volume_stats_used_bytes` and `kubelet_volume_stats_capacity_bytes`.
 These metrics come from the kubelet, so they need the Prometheus metrics provider with a Prometheus that scrapes the kubelet.
-With the pod-scraping provider, `volume_usage` has only a message saying so; compare the per-broker `kafka_log_log_size` with the PVC capacity instead.
 PVCs without volume stats are listed in `volume_usage.missing_pvcs`, and the `volume_usage` step is then listed in `steps_degraded` instead of `steps_completed`.
+With the pod-scraping provider that is every PVC, and the message says that Prometheus is needed; compare the per-broker `kafka_log_log_size` with the total capacity of that broker's PVCs instead (it covers all of the broker's log dirs, so with JBOD all of its volumes).
+When the PVC list cannot be read, `volume_usage` is listed in `steps_failed`.
+When the storage metrics reach `mcp.metrics.max-samples`, the per-broker sums are partial, and `storage_metrics` is listed in `steps_degraded`.
 
 *Parameters:*
 
@@ -193,7 +195,7 @@ Gathers topic status, related topics (scope detection), cluster health, operator
 *3-phase workflow:*
 
 . *Phase 1 -- Initial data gathering*: Topic status, related topics for scope detection (topic-wide vs cluster-wide), parent cluster health gate.
-. *Phase 2 -- Deep investigation*: Operator logs (filtered for topic name), Kubernetes events for the KafkaTopic resource and the Entity Operator pods (not the broker pods), the Kafka Exporter partition metrics of this topic only, and its consumer group lag (`consumer_lag`: `kafka_consumergroup_lag` per consumer group, summed across the topic's partitions, over the last 15 minutes; without a Prometheus backend only a point-in-time sample is returned). The metrics are matched on the Kafka topic name (`spec.topicName` when set). A Ready topic on a Ready cluster is not treated as healthy by itself: when you pass a `symptom`, when a replication-factor change is in flight, or when the topic or cluster is not Ready, all areas that can explain it are always investigated, whatever the triage answers.
+. *Phase 2 -- Deep investigation*: Operator logs (filtered for topic name), Kubernetes events for the KafkaTopic resource and the Entity Operator pods (not the broker pods), the Kafka Exporter partition metrics of this topic only, and its consumer group lag (`consumer_lag`: `kafka_consumergroup_lag` per consumer group, summed across the topic's partitions, over the last 15 minutes; without a Prometheus backend only a point-in-time sample is returned). The metrics are matched on the Kafka topic name from `status.topicName` (the resource name before the topic is first reconciled). When the consumer lag reaches `mcp.metrics.max-samples`, the per-group sums are partial, and `consumer_lag` is listed in `steps_degraded`. A Ready topic on a Ready cluster is not treated as healthy by itself: when you pass a `symptom`, when a replication-factor change is in flight, or when the topic or cluster is not Ready, all areas that can explain it are always investigated, whatever the triage answers.
 . *Phase 3 -- Analysis*: Root cause analysis distinguishing topic config issues, Topic Operator issues, and cluster-wide problems.
 
 *Parameters:*
