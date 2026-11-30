@@ -54,7 +54,7 @@ class StrimziKafkaTopicEventsTest {
             .withNamespace("kafka").endMetadata().build();
         when(k8sService.queryResourcesByLabels(eq(Pod.class), eq("kafka"), any())).thenReturn(List.of(eo));
 
-        StrimziEventsResponse response = service.getKafkaTopicEvents("kafka", "orders", "my-cluster", null);
+        StrimziEventsResponse response = service.getKafkaTopicEvents("kafka", "orders", "kafka", "my-cluster", null);
 
         assertEquals(List.of("KafkaTopic/orders", "Pod/my-cluster-entity-operator-abc-123"),
             response.resources().stream().map(r -> r.resourceKind() + "/" + r.resourceName()).toList());
@@ -64,10 +64,26 @@ class StrimziKafkaTopicEventsTest {
 
     @Test
     void testWithoutClusterSkipsTheOperatorPods() {
-        StrimziEventsResponse response = service.getKafkaTopicEvents("kafka", "orders", null, null);
+        StrimziEventsResponse response = service.getKafkaTopicEvents("kafka", "orders", "kafka", null, null);
 
         assertEquals(1, response.resources().size());
         verify(k8sService, never()).queryResourcesByLabels(eq(Pod.class), anyString(), any());
         verify(eventsService).getEventsForResource(eq("kafka"), eq("orders"), eq("KafkaTopic"), isNull());
+    }
+
+    @Test
+    void testTopicInAWatchedNamespaceKeepsTheOperatorPodsInTheClusterNamespace() {
+        // topicOperator.watchedNamespace: the KafkaTopic lives in "topics", the Entity Operator in "kafka".
+        Pod eo = new PodBuilder().withNewMetadata().withName("my-cluster-entity-operator-abc-123")
+            .withNamespace("kafka").endMetadata().build();
+        when(k8sService.queryResourcesByLabels(eq(Pod.class), eq("kafka"), any())).thenReturn(List.of(eo));
+
+        StrimziEventsResponse response = service.getKafkaTopicEvents("topics", "orders", "kafka", "my-cluster", null);
+
+        verify(eventsService).getEventsForResource(eq("topics"), eq("orders"), eq("KafkaTopic"), isNull());
+        verify(k8sService).queryResourcesByLabels(Pod.class, "kafka",
+            Map.of("app.kubernetes.io/name", "entity-operator", "strimzi.io/cluster", "my-cluster"));
+        assertEquals(List.of("KafkaTopic/orders", "Pod/my-cluster-entity-operator-abc-123"),
+            response.resources().stream().map(r -> r.resourceKind() + "/" + r.resourceName()).toList());
     }
 }

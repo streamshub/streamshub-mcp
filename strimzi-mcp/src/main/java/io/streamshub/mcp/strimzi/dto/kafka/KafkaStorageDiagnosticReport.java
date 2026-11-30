@@ -6,7 +6,8 @@ package io.streamshub.mcp.strimzi.dto.kafka;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.streamshub.mcp.common.service.DiagnosticSteps;
+import io.streamshub.mcp.common.dto.metrics.VolumeUsageResponse;
+import io.streamshub.mcp.common.util.DiagnosticSteps;
 import io.streamshub.mcp.strimzi.dto.kafkanodepool.KafkaNodePoolResponse;
 import io.streamshub.mcp.strimzi.dto.metrics.KafkaMetricsResponse;
 import io.streamshub.mcp.strimzi.dto.operator.StrimziEventsResponse;
@@ -26,6 +27,7 @@ import java.util.List;
  * @param events         Kubernetes events relevant to storage and pods
  * @param analysis       LLM-generated root cause analysis (null if Sampling not supported)
  * @param stepsCompleted the list of successfully completed diagnostic steps
+ * @param stepsDegraded  the steps that returned data with gaps, with the reason
  * @param stepsFailed    the list of failed diagnostic steps with error messages
  * @param timestamp      the time this report was generated
  * @param message        a human-readable summary
@@ -37,10 +39,11 @@ public record KafkaStorageDiagnosticReport(
     @JsonProperty("pvcs") KafkaPvcResponse pvcs,
     @JsonProperty("pods") KafkaClusterPodsResponse pods,
     @JsonProperty("storage_metrics") KafkaMetricsResponse storageMetrics,
-    @JsonProperty("volume_usage") KafkaVolumeUsageResponse volumeUsage,
+    @JsonProperty("volume_usage") VolumeUsageResponse volumeUsage,
     @JsonProperty("events") StrimziEventsResponse events,
     @JsonProperty("analysis") String analysis,
     @JsonProperty("steps_completed") List<String> stepsCompleted,
+    @JsonProperty("steps_degraded") List<String> stepsDegraded,
     @JsonProperty("steps_failed") List<String> stepsFailed,
     @JsonProperty("timestamp") Instant timestamp,
     @JsonProperty("message") String message
@@ -58,6 +61,7 @@ public record KafkaStorageDiagnosticReport(
      * @param events         the Kubernetes events
      * @param analysis       the LLM analysis
      * @param stepsCompleted the completed steps
+     * @param stepsDegraded  the steps that returned data with gaps
      * @param stepsFailed    the failed steps
      * @return a new report record
      */
@@ -68,13 +72,14 @@ public record KafkaStorageDiagnosticReport(
             final KafkaPvcResponse pvcs,
             final KafkaClusterPodsResponse pods,
             final KafkaMetricsResponse storageMetrics,
-            final KafkaVolumeUsageResponse volumeUsage,
+            final VolumeUsageResponse volumeUsage,
             final StrimziEventsResponse events,
             final String analysis,
             final List<String> stepsCompleted,
+            final List<String> stepsDegraded,
             final List<String> stepsFailed) {
         String msg = "Kafka storage diagnostic completed: "
-            + DiagnosticSteps.summary(stepsCompleted, null, stepsFailed);
+            + DiagnosticSteps.summary(stepsCompleted, stepsDegraded, stepsFailed);
         return new KafkaStorageDiagnosticReport(
             cluster,
             nodePools,
@@ -85,6 +90,7 @@ public record KafkaStorageDiagnosticReport(
             events,
             analysis,
             stepsCompleted,
+            DiagnosticSteps.nonEmptyOrNull(stepsDegraded),
             DiagnosticSteps.nonEmptyOrNull(stepsFailed),
             Instant.now(),
             msg);

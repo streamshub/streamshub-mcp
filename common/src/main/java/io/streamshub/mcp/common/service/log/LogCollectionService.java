@@ -61,6 +61,17 @@ public class LogCollectionService {
     }
 
     /**
+     * Whether the active provider matches a custom {@code filter} regex against whole log lines.
+     * See {@link LogCollectorProvider#matchesFilterOnWholeLines()}.
+     *
+     * @return true when a custom filter regex is applied to whole lines, false when the provider
+     *         matches it against single words or no provider is configured
+     */
+    public boolean matchesFilterOnWholeLines() {
+        return !logProvider.isUnsatisfied() && logProvider.get().matchesFilterOnWholeLines();
+    }
+
+    /**
      * Collect logs from a list of pods with error counting, deduplication,
      * pagination, and lifecycle callbacks.
      *

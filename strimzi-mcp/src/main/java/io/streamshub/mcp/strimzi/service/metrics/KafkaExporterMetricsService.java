@@ -13,6 +13,7 @@ import io.streamshub.mcp.common.service.metrics.MetricsQueryService;
 import io.streamshub.mcp.common.util.InputUtils;
 import io.streamshub.mcp.common.util.McpErrors;
 import io.streamshub.mcp.common.util.TimeRangeValidator;
+import io.streamshub.mcp.common.util.metrics.LabelValueRegex;
 import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.config.metrics.KafkaExporterMetricCategories;
 import io.streamshub.mcp.strimzi.dto.metrics.KafkaExporterMetricsResponse;
@@ -178,7 +179,7 @@ public class KafkaExporterMetricsService {
             "strimzi_io_component_type", StrimziConstants.ComponentTypes.KAFKA_EXPORTER);
         // Regex matchers, not exact ones: the pod-scraping provider applies only regex matchers.
         if (labelFilters != null) {
-            labelFilters.forEach((label, value) -> regexMatchers.put(label, ComponentScope.quote(value)));
+            labelFilters.forEach((label, value) -> regexMatchers.put(label, LabelValueRegex.quote(value)));
         }
 
         // Query metrics via general service

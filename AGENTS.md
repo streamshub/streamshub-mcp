@@ -93,6 +93,7 @@ io.streamshub.mcp.common.
 │                       build status and inspection result),
 │                     PaginatedResponse (generic paginated list wrapper)
 │   └── metrics/    → MetricSample, PodTarget, MetricsQueryParams, AggregatedTimeSeries,
+│                     VolumeUsageResponse (PVC used/capacity bytes and PVCs without stats),
 │                     AggregationLevel (PARTITION→TOPIC→BROKER→CLUSTER hierarchy),
 │                     MetricTimeSeries (labeled metric series with sample list),
 │                     TimeSeriesSummary (min/max/avg/latest summary over a series)
@@ -129,9 +130,14 @@ io.streamshub.mcp.common.
 │   │                 provider applied (e.g. Loki's filter-lookback), added once to warnings;
 │   │                 LogCollectorProvider.emptyContainerHint (default null) explains an empty
 │   │                 container-filtered result (Loki: label mapping, with a limit-1 probe
-│   │                 over max-lookback; OpenSearch: field mapping, with a size-1 probe).
+│   │                 over max-lookback; OpenSearch: field mapping, with a size-1 probe);
+│   │                 LogCollectorProvider.matchesFilterOnWholeLines (default true; OpenSearch
+│   │                 false, it matches filters per analyzed word) tells callers whether a
+│   │                 filter that spans words, like a listener's TLS-9093, can match at all.
 │   └── metrics/    → MetricsProvider (interface), PodScrapingMetricsProvider, MetricsQueryService,
-│                     MetricsQueryException (typed exception for metrics query failures)
+│                     MetricsQueryException (typed exception for metrics query failures),
+│                     VolumeUsageService (PVC usage from kubelet_volume_stats_*; needs a provider
+│                       that supportsQueriesWithoutPodTargets(), i.e. not pod scraping)
 └── util/           → InputUtils,
 │                     NamespaceElicitationHelper (namespace disambiguation via MCP Elicitation),
 │                     TimeRangeValidator (validates rangeMinutes vs absolute startTime/endTime),
@@ -140,11 +146,14 @@ io.streamshub.mcp.common.
 │                     EnvVarUtils (describe a valueFrom env var source, e.g. secretKeyRef:name/key, and envFrom sources that could supply a variable),
 │                     GlobMatcher (prefix/glob name matching: '*'/'?', case-sensitive),
 │                     PaginationUtils (offset/limit helpers for paginated list responses),
+│                     DiagnosticSteps (step-list convention for diagnostic reports: completed /
+│                       degraded / failed lists, empty lists omitted, shared summary message),
 │                     QueryLiteralSanitizer (label-name check and string-literal escaping shared
 │                       by PromQLSanitizer and LogQLSanitizer)
     └── metrics/    → PrometheusTextParser, MetricLabelFilter,
                       CommonLabelExtractor (extracts shared labels from a set of metric samples),
-                      TimeSeriesCompressor (compresses constant-value runs in time series)
+                      TimeSeriesCompressor (compresses constant-value runs in time series),
+                      LabelValueRegex (escapes literal label values for regex matchers, RE2 and Java)
 ```
 
 ### Prometheus metrics module (`metrics-prometheus/`)
@@ -518,7 +527,13 @@ public class DiagnosticTools {
 ### Key behaviors
 
 - **Graceful degradation**: Works without Sampling/Elicitation support (gathers everything, returns raw data)
-- **Step failure resilience**: Individual step failures are recorded in `stepsFailed`, workflow continues
+- **Step reporting**: Each step lands in exactly one list, and the workflow continues after a failure:
+  - `stepsCompleted` (`steps_completed`): the step gathered all its data.
+  - `stepsDegraded` (`steps_degraded`): the step returned data but with gaps (some Secrets unreadable,
+    some PVCs without stats, a filter the provider cannot apply), recorded as `"step: reason"`.
+  - `stepsFailed` (`steps_failed`): the step returned no data, recorded as `"step: reason"`.
+  Reports pass the lists through `DiagnosticSteps.nonEmptyOrNull()` so empty lists are omitted, and
+  build the message with `DiagnosticSteps.summary(completed, degraded, failed)` (common `util/`).
 - **Progress tracking**: Reports progress via `DiagnosticHelper.sendProgress()`
 - **Cancellation**: Supports both poll-based (`checkCancellation()` between steps) and push-based (`registerCancellationCallback()` for async operations)
 - **No duplication**: Calls existing domain services (KafkaService, StrimziOperatorService, etc.)

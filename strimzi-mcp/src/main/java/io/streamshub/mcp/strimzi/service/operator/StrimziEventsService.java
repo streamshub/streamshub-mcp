@@ -135,28 +135,33 @@ public class StrimziEventsService {
      * <p>Unlike {@link #getEvents} for a Kafka cluster, this leaves out the broker pods, PVCs and
      * node pools, whose scheduling and image-pull events say nothing about one topic.</p>
      *
-     * @param namespace         the namespace of the KafkaTopic (and of its cluster's Entity Operator)
+     * <p>The two namespaces can differ: with {@code topicOperator.watchedNamespace} the KafkaTopic lives
+     * outside the cluster's namespace, while the Entity Operator always runs in the cluster's.</p>
+     *
+     * @param topicNamespace    the namespace of the KafkaTopic
      * @param topicResourceName the KafkaTopic resource name
+     * @param clusterNamespace  the namespace of the Kafka cluster and its Entity Operator
      * @param clusterName       the Kafka cluster the topic belongs to, or null to skip the operator pods
      * @param sinceMinutes      only return events last observed within this many minutes, or null for all
      * @return events grouped by resource
      */
-    public StrimziEventsResponse getKafkaTopicEvents(final String namespace, final String topicResourceName,
-                                                     final String clusterName, final Integer sinceMinutes) {
+    public StrimziEventsResponse getKafkaTopicEvents(final String topicNamespace, final String topicResourceName,
+                                                     final String clusterNamespace, final String clusterName,
+                                                     final Integer sinceMinutes) {
         Instant sinceTime = sinceMinutes != null
             ? Instant.now().minusSeconds((long) sinceMinutes * SECONDS_PER_MINUTE)
             : null;
 
         List<ResourceEventsResult> results = new ArrayList<>();
-        results.add(eventsService.getEventsForResource(namespace, topicResourceName,
+        results.add(eventsService.getEventsForResource(topicNamespace, topicResourceName,
             StrimziConstants.KindValues.KAFKA_TOPIC, sinceTime));
         if (clusterName != null) {
-            collectPods(namespace,
+            collectPods(clusterNamespace != null ? clusterNamespace : topicNamespace,
                 Map.of(KubernetesConstants.Labels.APP_NAME, StrimziConstants.EntityOperator.APP_NAME_VALUE,
                     ResourceLabels.STRIMZI_CLUSTER_LABEL, clusterName),
                 results, sinceTime);
         }
-        return buildResponse(topicResourceName, namespace, results);
+        return buildResponse(topicResourceName, topicNamespace, results);
     }
 
     /**

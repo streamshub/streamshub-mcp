@@ -64,8 +64,8 @@ class KafkaTopicDiagnosticScopingTest {
 
     @Test
     void testEventsCoverTheKafkaTopicResource() {
-        diagnosticService.gatherEvents("kafka", "orders", "my-cluster", new ArrayList<>(), new ArrayList<>());
+        diagnosticService.gatherEvents("topics", "orders", "kafka", "my-cluster", new ArrayList<>(), new ArrayList<>());
 
-        verify(eventsService).getKafkaTopicEvents(eq("kafka"), eq("orders"), eq("my-cluster"), isNull());
+        verify(eventsService).getKafkaTopicEvents(eq("topics"), eq("orders"), eq("kafka"), eq("my-cluster"), isNull());
     }
 }

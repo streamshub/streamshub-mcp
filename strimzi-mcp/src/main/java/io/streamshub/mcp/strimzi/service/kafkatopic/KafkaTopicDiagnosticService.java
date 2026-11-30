@@ -187,7 +187,7 @@ public class KafkaTopicDiagnosticService extends BaseDiagnosticService {
         StrimziEventsResponse events = null;
         if (areas.events) {
             events = gatherEvents(
-                topicNs, topic.name(), resolvedCluster, completed, failed);
+                topicNs, topic.name(), resolvedNs, resolvedCluster, completed, failed);
             DiagnosticHelper.sendProgress(progress, ++stepIndex, totalSteps,
                 events != null ? String.format("Found %d KafkaTopic related events", events.totalEvents()) : "Failed to gather events");
             DiagnosticHelper.checkCancellation(cancellation);
@@ -321,15 +321,16 @@ public class KafkaTopicDiagnosticService extends BaseDiagnosticService {
     }
 
     @WithSpan("diagnose.topic.events")
-    StrimziEventsResponse gatherEvents(final String namespace,
+    StrimziEventsResponse gatherEvents(final String topicNamespace,
                                         final String topicResourceName,
+                                        final String clusterNamespace,
                                         final String clusterName,
                                         final List<String> completed,
                                         final List<String> failed) {
         try {
             // The KafkaTopic and the Entity Operator that reconciles it, not the whole cluster.
             StrimziEventsResponse result = eventsService.getKafkaTopicEvents(
-                namespace, topicResourceName, clusterName, null);
+                topicNamespace, topicResourceName, clusterNamespace, clusterName, null);
             completed.add(STEP_EVENTS);
             return result;
         } catch (Exception e) {
@@ -573,7 +574,8 @@ public class KafkaTopicDiagnosticService extends BaseDiagnosticService {
         3. Cluster-wide issues (CRITICAL): cluster NotReady, insufficient brokers, storage exhausted
         4. Replication issues (HIGH): under-replicated partitions, offline replicas, ISR shrinkage
         5. Consumer issues (MEDIUM): consumer group lag on this topic that grows over the \
-        15-minute consumer_lag window (steady lag is often normal)
+        15-minute consumer_lag window (steady lag is often normal; without a Prometheus backend \
+        only a point-in-time sample is returned, so a single value shows the current lag, not a trend)
 
         Structure your response as:
         - Root cause (single most likely cause)

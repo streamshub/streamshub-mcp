@@ -4,9 +4,10 @@
  */
 package io.streamshub.mcp.strimzi.service.metrics;
 
+import io.streamshub.mcp.common.util.metrics.LabelValueRegex;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 /**
  * Builds the label matcher that limits a metrics query to one Strimzi component.
@@ -23,8 +24,6 @@ import java.util.regex.Pattern;
  */
 final class ComponentScope {
 
-    private static final Pattern REGEX_META = Pattern.compile("[.\\\\+*?\\[\\]^$(){}|]");
-
     private ComponentScope() {
     }
 
@@ -37,19 +36,7 @@ final class ComponentScope {
      */
     static Map<String, String> matchers(final String label, final String value) {
         Map<String, String> matchers = new LinkedHashMap<>();
-        matchers.put(label, quote(value) + "|");
+        matchers.put(label, LabelValueRegex.quote(value) + "|");
         return matchers;
-    }
-
-    /**
-     * Escapes the regex metacharacters in a label value, so a regex matcher matches the value
-     * exactly. Uses only escapes that both Java regex and PromQL (RE2) accept, unlike
-     * {@link Pattern#quote}.
-     *
-     * @param value the literal label value, for example a topic name such as {@code orders.v1}
-     * @return the value with each metacharacter escaped
-     */
-    static String quote(final String value) {
-        return REGEX_META.matcher(value).replaceAll("\\\\$0");
     }
 }

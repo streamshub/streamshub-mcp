@@ -11,8 +11,10 @@ import io.quarkiverse.mcp.server.McpException;
 import io.quarkiverse.mcp.server.Progress;
 import io.quarkiverse.mcp.server.Sampling;
 import io.streamshub.mcp.common.dto.metrics.AggregationLevel;
+import io.streamshub.mcp.common.dto.metrics.VolumeUsageResponse;
 import io.streamshub.mcp.common.service.BaseDiagnosticService;
 import io.streamshub.mcp.common.service.DiagnosticHelper;
+import io.streamshub.mcp.common.service.metrics.VolumeUsageService;
 import io.streamshub.mcp.common.util.InputUtils;
 import io.streamshub.mcp.common.util.McpErrors;
 import io.streamshub.mcp.common.util.NamespaceElicitationHelper;
@@ -23,7 +25,6 @@ import io.streamshub.mcp.strimzi.dto.kafka.KafkaClusterResponse;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaPvcInfo;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaPvcResponse;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaStorageDiagnosticReport;
-import io.streamshub.mcp.strimzi.dto.kafka.KafkaVolumeUsageResponse;
 import io.streamshub.mcp.strimzi.dto.kafkanodepool.KafkaNodePoolResponse;
 import io.streamshub.mcp.strimzi.dto.metrics.KafkaMetricsResponse;
 import io.streamshub.mcp.strimzi.dto.operator.StrimziEventsResponse;
@@ -88,6 +89,9 @@ public class KafkaStorageDiagnosticService extends BaseDiagnosticService {
     KafkaMetricsService metricsService;
 
     @Inject
+    VolumeUsageService volumeUsageService;
+
+    @Inject
     StrimziEventsService eventsService;
 
     @Override
@@ -135,6 +139,7 @@ public class KafkaStorageDiagnosticService extends BaseDiagnosticService {
         DiagnosticHelper.registerCancellationCallback(cancellation, cancelled);
 
         List<String> completed = new ArrayList<>();
+        List<String> degraded = new ArrayList<>();
         List<String> failed = new ArrayList<>();
         int stepIndex = 0;
         int maxSteps = PHASE1_STEPS + MAX_PHASE2_STEPS;
@@ -172,7 +177,7 @@ public class KafkaStorageDiagnosticService extends BaseDiagnosticService {
         DiagnosticHelper.checkCancellation(cancellation);
 
         // Phase 2: Volume usage against capacity
-        KafkaVolumeUsageResponse volumeUsage = gatherVolumeUsage(resolvedNs, pvcs, completed, failed);
+        VolumeUsageResponse volumeUsage = gatherVolumeUsage(resolvedNs, pvcs, completed, degraded, failed);
         DiagnosticHelper.sendProgress(progress, ++stepIndex, maxSteps,
             volumeUsage != null ? volumeUsage.message() : "Failed to check volume usage");
         DiagnosticHelper.checkCancellation(cancellation);
@@ -213,6 +218,7 @@ public class KafkaStorageDiagnosticService extends BaseDiagnosticService {
             events,
             analysis,
             completed,
+            degraded,
             failed);
     }
 
@@ -305,15 +311,22 @@ public class KafkaStorageDiagnosticService extends BaseDiagnosticService {
     }
 
     @WithSpan("diagnose.storage.volume_usage")
-    KafkaVolumeUsageResponse gatherVolumeUsage(final String ns,
-                                               final KafkaPvcResponse pvcs,
-                                               final List<String> completed,
-                                               final List<String> failed) {
+    VolumeUsageResponse gatherVolumeUsage(final String ns,
+                                          final KafkaPvcResponse pvcs,
+                                          final List<String> completed,
+                                          final List<String> degraded,
+                                          final List<String> failed) {
         try {
             List<String> pvcNames = pvcs != null && pvcs.pvcs() != null
                 ? pvcs.pvcs().stream().map(KafkaPvcInfo::name).toList() : List.of();
-            KafkaVolumeUsageResponse result = metricsService.getVolumeUsage(ns, pvcNames);
-            completed.add(STEP_VOLUME_USAGE);
+            VolumeUsageResponse result = volumeUsageService.getVolumeUsage(ns, pvcNames);
+            if (result.hasMissingPvcs()) {
+                // No stats for some or all PVCs (for example under pod scraping): the step has gaps.
+                degraded.add(String.format("%s: no volume stats for %d of %d PVCs, see volume_usage.message",
+                    STEP_VOLUME_USAGE, result.missingPvcs().size(), pvcNames.size()));
+            } else {
+                completed.add(STEP_VOLUME_USAGE);
+            }
             return result;
         } catch (Exception e) {
             LOG.warnf("Failed to gather volume usage in ns %s: %s", ns, e.getMessage());

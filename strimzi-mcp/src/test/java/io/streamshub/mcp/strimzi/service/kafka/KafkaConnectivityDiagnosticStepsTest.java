@@ -7,10 +7,16 @@ package io.streamshub.mcp.strimzi.service.kafka;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
+import io.streamshub.mcp.common.dto.LogCollectionParams;
+import io.streamshub.mcp.common.service.log.LogCollectionService;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaCertificateResponse;
+import io.streamshub.mcp.strimzi.dto.kafka.KafkaClusterLogsResponse;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaConnectivityDiagnosticReport;
+import io.strimzi.api.kafka.model.kafka.listener.GenericKafkaListener;
+import io.strimzi.api.kafka.model.kafka.listener.GenericKafkaListenerBuilder;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,6 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -34,6 +42,12 @@ class KafkaConnectivityDiagnosticStepsTest {
 
     @InjectMock
     KafkaCertificateService certificateService;
+
+    @InjectMock
+    KafkaService kafkaService;
+
+    @InjectMock
+    LogCollectionService logCollectionService;
 
     @Inject
     KafkaConnectivityDiagnosticService connectivityService;
@@ -87,5 +101,48 @@ class KafkaConnectivityDiagnosticStepsTest {
             + "2 steps succeeded, 1 steps degraded", report.message());
         assertEquals(1, report.stepsDegraded().size());
         assertNull(report.stepsFailed(), "An empty steps_failed is left out");
+    }
+
+    @Test
+    void testListenerLogsAreFilteredWhenTheProviderMatchesWholeLines() {
+        when(logCollectionService.matchesFilterOnWholeLines()).thenReturn(true);
+        List<String> completed = new ArrayList<>();
+        List<String> degraded = new ArrayList<>();
+
+        LogCollectionParams params = gatherListenerLogs(completed, degraded);
+
+        assertEquals("TLS-9093|:9093-", params.filter());
+        assertEquals(List.of("cluster_logs"), completed);
+        assertTrue(degraded.isEmpty());
+    }
+
+    @Test
+    void testListenerLogsAreDegradedWhenTheProviderMatchesSingleWords() {
+        // OpenSearch: TLS-9093 is indexed as "tls" and "9093", so the listener filter would match nothing.
+        when(logCollectionService.matchesFilterOnWholeLines()).thenReturn(false);
+        List<String> completed = new ArrayList<>();
+        List<String> degraded = new ArrayList<>();
+
+        LogCollectionParams params = gatherListenerLogs(completed, degraded);
+
+        assertNull(params.filter(), "The keyword-only logs are collected instead of an empty result");
+        assertTrue(completed.isEmpty());
+        assertEquals(1, degraded.size());
+        assertTrue(degraded.getFirst().startsWith("cluster_logs: not narrowed to listener 'tls'"), degraded.getFirst());
+    }
+
+    private LogCollectionParams gatherListenerLogs(final List<String> completed, final List<String> degraded) {
+        GenericKafkaListener listener = new GenericKafkaListenerBuilder().withName("tls").withPort(9093).build();
+        when(kafkaService.getClusterLogs(eq("kafka"), eq("my-cluster"), any(LogCollectionParams.class)))
+            .thenReturn(KafkaClusterLogsResponse.empty("my-cluster", "kafka"));
+        List<String> failed = new ArrayList<>();
+
+        assertNotNull(connectivityService.gatherConnectivityLogs("kafka", "my-cluster", listener,
+            completed, degraded, failed));
+
+        ArgumentCaptor<LogCollectionParams> params = ArgumentCaptor.forClass(LogCollectionParams.class);
+        verify(kafkaService).getClusterLogs(eq("kafka"), eq("my-cluster"), params.capture());
+        assertTrue(failed.isEmpty());
+        return params.getValue();
     }
 }

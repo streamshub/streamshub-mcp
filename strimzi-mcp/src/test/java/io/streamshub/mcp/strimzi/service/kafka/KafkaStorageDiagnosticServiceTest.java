@@ -8,6 +8,8 @@ import io.quarkiverse.mcp.server.McpException;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.streamshub.mcp.common.dto.PodSummaryResponse;
+import io.streamshub.mcp.common.dto.metrics.VolumeUsageResponse;
+import io.streamshub.mcp.common.service.metrics.VolumeUsageService;
 import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.config.metrics.KafkaMetricCategories;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaClusterPodsResponse;
@@ -15,7 +17,6 @@ import io.streamshub.mcp.strimzi.dto.kafka.KafkaClusterResponse;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaPvcInfo;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaPvcResponse;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaStorageDiagnosticReport;
-import io.streamshub.mcp.strimzi.dto.kafka.KafkaVolumeUsageResponse;
 import io.streamshub.mcp.strimzi.dto.metrics.KafkaMetricsResponse;
 import io.streamshub.mcp.strimzi.dto.operator.StrimziEventsResponse;
 import io.streamshub.mcp.strimzi.service.kafkanodepool.KafkaNodePoolService;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -54,6 +56,9 @@ class KafkaStorageDiagnosticServiceTest {
 
     @InjectMock
     KafkaMetricsService metricsService;
+
+    @InjectMock
+    VolumeUsageService volumeUsageService;
 
     @InjectMock
     StrimziEventsService eventsService;
@@ -86,8 +91,8 @@ class KafkaStorageDiagnosticServiceTest {
         when(eventsService.getEvents(eq(NAMESPACE), eq(CLUSTER_NAME), eq(StrimziConstants.KindValues.KAFKA), any())).thenReturn(
             StrimziEventsResponse.empty(CLUSTER_NAME, NAMESPACE)
         );
-        when(metricsService.getVolumeUsage(NAMESPACE, List.of("data-0"))).thenReturn(
-            KafkaVolumeUsageResponse.of(List.of(KafkaVolumeUsageResponse.VolumeUsage.of("data-0", 90L, 100L)),
+        when(volumeUsageService.getVolumeUsage(NAMESPACE, List.of("data-0"))).thenReturn(
+            VolumeUsageResponse.of(List.of(VolumeUsageResponse.VolumeUsage.of("data-0", 90L, 100L)), null,
                 "Volume usage for 1 PVCs"));
     }
 
@@ -130,9 +135,26 @@ class KafkaStorageDiagnosticServiceTest {
         assertTrue(report.stepsCompleted().contains("volume_usage"));
         assertEquals(90.0, report.volumeUsage().volumes().getFirst().usagePercent());
         assertNull(report.stepsFailed(), "An empty steps_failed is left out, as in the other diagnostics");
+        assertNull(report.stepsDegraded(), "An empty steps_degraded is left out");
         assertEquals("Kafka storage diagnostic completed: 7 steps succeeded", report.message());
         // Log size per broker (summed over partitions), not one series per topic partition.
         verify(metricsService).getKafkaMetrics(NAMESPACE, CLUSTER_NAME, KafkaMetricCategories.STORAGE,
             null, null, null, null, null, "BROKER", null);
+    }
+
+    @Test
+    void testVolumeUsageWithoutStatsIsDegraded() {
+        when(volumeUsageService.getVolumeUsage(NAMESPACE, List.of("data-0"))).thenReturn(
+            VolumeUsageResponse.of(null, List.of("data-0"), "Volume usage needs a metrics provider that can query"
+                + " the kubelet"));
+
+        KafkaStorageDiagnosticReport report = diagnosticService.diagnose(
+            NAMESPACE, CLUSTER_NAME, null, null, null, null, null, null);
+
+        assertFalse(report.stepsCompleted().contains("volume_usage"),
+            "A step that returned only part of its data is not listed as completed");
+        assertEquals(List.of("volume_usage: no volume stats for 1 of 1 PVCs, see volume_usage.message"),
+            report.stepsDegraded());
+        assertEquals("Kafka storage diagnostic completed: 6 steps succeeded, 1 steps degraded", report.message());
     }
 }

@@ -13,6 +13,7 @@ import io.quarkiverse.mcp.server.Sampling;
 import io.streamshub.mcp.common.dto.LogCollectionParams;
 import io.streamshub.mcp.common.service.BaseDiagnosticService;
 import io.streamshub.mcp.common.service.DiagnosticHelper;
+import io.streamshub.mcp.common.service.log.LogCollectionService;
 import io.streamshub.mcp.common.util.InputUtils;
 import io.streamshub.mcp.common.util.McpErrors;
 import io.streamshub.mcp.common.util.NamespaceElicitationHelper;
@@ -71,6 +72,9 @@ public class KafkaConnectivityDiagnosticService extends BaseDiagnosticService {
 
     @Inject
     KafkaUserService kafkaUserService;
+
+    @Inject
+    LogCollectionService logCollectionService;
 
     @Override
     protected Logger getLogger() {
@@ -176,7 +180,7 @@ public class KafkaConnectivityDiagnosticService extends BaseDiagnosticService {
         KafkaClusterLogsResponse clusterLogs = null;
         if (areas.clusterLogs) {
             clusterLogs = gatherConnectivityLogs(
-                resolvedNs, name, listenerSpec, completed, failed);
+                resolvedNs, name, listenerSpec, completed, degraded, failed);
             DiagnosticHelper.sendProgress(progress, ++stepIndex, totalSteps, clusterLogs != null ? "Collected connectivity-related logs" : "Failed to collect connectivity logs");
             DiagnosticHelper.checkCancellation(cancellation);
         }
@@ -288,18 +292,28 @@ public class KafkaConnectivityDiagnosticService extends BaseDiagnosticService {
                                                     final String clusterName,
                                                     final GenericKafkaListener listener,
                                                     final List<String> completed,
+                                                    final List<String> degraded,
                                                     final List<String> failed) {
         try {
             LogCollectionParams.Builder builder = LogCollectionParams.builder(defaultTailLines)
                 .keywords(CONNECTIVITY_KEYWORDS);
-            if (listener != null) {
+            // The listener filter spans words (TLS-9093), so a provider that matches filters against
+            // single words (OpenSearch) would return no lines at all: collect keyword-only logs there.
+            boolean narrowToListener = listener != null && logCollectionService.matchesFilterOnWholeLines();
+            if (narrowToListener) {
                 // Lines must name the listener (or its port) and contain a connectivity keyword.
                 builder.filter(ListenerScope.logFilter(listener));
             }
             LogCollectionParams params = builder.build();
             KafkaClusterLogsResponse result = kafkaService.getClusterLogs(
                 namespace, clusterName, params);
-            completed.add(STEP_CLUSTER_LOGS);
+            if (listener != null && !narrowToListener) {
+                degraded.add(String.format("%s: not narrowed to listener '%s', the log provider matches filters"
+                    + " against single words and cannot apply the listener filter", STEP_CLUSTER_LOGS,
+                    listener.getName()));
+            } else {
+                completed.add(STEP_CLUSTER_LOGS);
+            }
             return result;
         } catch (Exception e) {
             LOG.warnf("Failed to gather Kafka connectivity logs: %s", e.getMessage());

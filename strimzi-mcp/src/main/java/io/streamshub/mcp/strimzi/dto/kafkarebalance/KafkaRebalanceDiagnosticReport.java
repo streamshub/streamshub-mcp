@@ -7,7 +7,7 @@ package io.streamshub.mcp.strimzi.dto.kafkarebalance;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.streamshub.mcp.common.dto.PodLogsResult;
-import io.streamshub.mcp.common.service.DiagnosticSteps;
+import io.streamshub.mcp.common.util.DiagnosticSteps;
 import io.streamshub.mcp.strimzi.dto.operator.StrimziEventsResponse;
 
 import java.time.Instant;

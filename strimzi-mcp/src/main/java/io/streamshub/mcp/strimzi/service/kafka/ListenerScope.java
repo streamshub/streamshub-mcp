@@ -122,7 +122,9 @@ final class ListenerScope {
      * port is never a prefix of another in these forms.</p>
      *
      * <p>The OpenSearch provider matches a custom filter against analyzed terms, which split on
-     * {@code -} and {@code :}, so there the filter finds no lines.</p>
+     * {@code -} and {@code :}, so there the filter would find no lines. Callers check
+     * {@code LogCollectionService.matchesFilterOnWholeLines()} and leave the filter out for such a
+     * provider.</p>
      *
      * @param listener the listener
      * @return a regex for the listener's log lines

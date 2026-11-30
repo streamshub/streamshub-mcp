@@ -6,7 +6,7 @@ package io.streamshub.mcp.strimzi.dto.kafkabridge;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.streamshub.mcp.common.service.DiagnosticSteps;
+import io.streamshub.mcp.common.util.DiagnosticSteps;
 import io.streamshub.mcp.strimzi.dto.metrics.KafkaBridgeMetricsResponse;
 import io.streamshub.mcp.strimzi.dto.operator.StrimziEventsResponse;
 

@@ -661,7 +661,7 @@ public class DiagnosticTools {
             + " Gathers topic status, related topics, cluster health,"
             + " operator logs, events for the topic and its Entity Operator,"
             + " the topic's Kafka Exporter partition metrics and its consumer group lag"
-            + " (last 15 minutes) in a single call."
+            + " (last 15 minutes; without a Prometheus backend only a point-in-time sample is returned) in a single call."
             + " Uses Sampling for LLM analysis and Elicitation for disambiguation."
             + " Falls back to gathering all data when Sampling is not supported.",
         structuredContent = true,
