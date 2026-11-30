@@ -93,29 +93,6 @@ public record KafkaCertificateResponse(
     }
 
     /**
-     * Creates an empty response when no certificate data is available.
-     *
-     * @param clusterName the Kafka cluster name
-     * @param namespace   the Kubernetes namespace
-     * @param message     explanation of why no data was returned
-     * @return an empty KafkaCertificateResponse
-     */
-    public static KafkaCertificateResponse empty(final String clusterName, final String namespace,
-                                                 final String message) {
-        return new KafkaCertificateResponse(
-            clusterName,
-            namespace,
-            null,
-            null,
-            List.of(),
-            List.of(),
-            null,
-            message,
-            Instant.now()
-        );
-    }
-
-    /**
      * TLS certificate metadata extracted from a Strimzi-managed secret.
      * Contains only metadata — never private keys or raw certificate bodies.
      *

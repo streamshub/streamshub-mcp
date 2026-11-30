@@ -14,6 +14,7 @@ import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaCertificateResponse;
 import io.strimzi.api.ResourceLabels;
 import io.strimzi.api.kafka.model.common.CertificateAuthority;
+import io.strimzi.api.kafka.model.common.CertificateExpirationPolicy;
 import io.strimzi.api.kafka.model.kafka.Kafka;
 import io.strimzi.api.kafka.model.kafka.listener.GenericKafkaListener;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -36,6 +37,8 @@ import java.util.Map;
 public class KafkaCertificateService {
 
     private static final Logger LOG = Logger.getLogger(KafkaCertificateService.class);
+    private static final CertificateExpirationPolicy DEFAULT_EXPIRATION_POLICY =
+        CertificateExpirationPolicy.RENEW_CERTIFICATE;
 
     private static final String CLUSTER_CA_TYPE = "cluster-ca";
     private static final String CLIENTS_CA_TYPE = "clients-ca";
@@ -95,11 +98,6 @@ public class KafkaCertificateService {
         KafkaCertificateResponse.CaPolicyInfo clusterCaPolicy = caPolicy(clusterCa, certificates, CLUSTER_CA_TYPE);
         KafkaCertificateResponse.CaPolicyInfo clientsCaPolicy = caPolicy(clientsCa, certificates, CLIENTS_CA_TYPE);
 
-        if (certificates.isEmpty() && listenerAuth.isEmpty()) {
-            return KafkaCertificateResponse.empty(normalizedName, resolvedNs,
-                "No certificate secrets found. Ensure the sensitive RBAC Role is configured.");
-        }
-
         return KafkaCertificateResponse.of(normalizedName, resolvedNs,
             clusterCaPolicy, clientsCaPolicy, certificates, listenerAuth, errors);
     }
@@ -137,16 +135,27 @@ public class KafkaCertificateService {
             defaulted.add("generate_certificate_authority");
         }
 
-        String policy = "renew-certificate";
+        CertificateExpirationPolicy policy = DEFAULT_EXPIRATION_POLICY;
         if (caOrNull != null && caOrNull.getCertificateExpirationPolicy() != null) {
-            policy = caOrNull.getCertificateExpirationPolicy().name().toLowerCase(Locale.ROOT).replace('_', '-');
+            policy = caOrNull.getCertificateExpirationPolicy();
         } else {
             defaulted.add("certificate_expiration_policy");
         }
 
         Instant calculatedRenewal = calculateRenewalDate(certificates, certType, renewalDays);
-        return new KafkaCertificateResponse.CaPolicyInfo(renewalDays, validityDays, generateCa, policy,
+        return new KafkaCertificateResponse.CaPolicyInfo(renewalDays, validityDays, generateCa, crdValue(policy),
             calculatedRenewal, defaulted.isEmpty() ? null : defaulted);
+    }
+
+    /**
+     * The value the Kafka CRD uses for a certificate expiration policy ({@code renew-certificate},
+     * {@code replace-key}); the Strimzi API enum has no accessor for it.
+     *
+     * @param policy the policy
+     * @return the CRD value
+     */
+    private static String crdValue(final CertificateExpirationPolicy policy) {
+        return policy.name().toLowerCase(Locale.ROOT).replace('_', '-');
     }
 
     private Instant calculateRenewalDate(

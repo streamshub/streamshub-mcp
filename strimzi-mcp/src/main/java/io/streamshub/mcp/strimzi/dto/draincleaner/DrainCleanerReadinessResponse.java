@@ -79,6 +79,25 @@ public record DrainCleanerReadinessResponse(
     }
 
     /**
+     * Short readiness label for progress messages and summaries: {@code not deployed}, {@code ready},
+     * {@code ready, unverified: <checks>} when ready with unverified checks, or {@code not ready}.
+     * Not a bean getter, so it is not serialized.
+     *
+     * @return the readiness label
+     */
+    public String readinessLabel() {
+        if (!deployed) {
+            return "not deployed";
+        }
+        if (!overallReady) {
+            return "not ready";
+        }
+        return unverifiedChecks == null || unverifiedChecks.isEmpty()
+            ? "ready"
+            : "ready, unverified: " + String.join(", ", unverifiedChecks);
+    }
+
+    /**
      * Creates a not-deployed readiness response.
      *
      * @return a readiness response indicating drain cleaner is not deployed

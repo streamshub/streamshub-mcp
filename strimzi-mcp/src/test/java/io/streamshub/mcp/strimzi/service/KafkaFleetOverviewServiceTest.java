@@ -4,6 +4,7 @@
  */
 package io.streamshub.mcp.strimzi.service;
 
+import io.fabric8.kubernetes.client.KubernetesClientException;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.streamshub.mcp.common.service.KubernetesQueryException;
@@ -16,6 +17,7 @@ import io.streamshub.mcp.strimzi.dto.kafka.RoleReplicasInfo;
 import io.streamshub.mcp.strimzi.dto.kafkabridge.KafkaBridgeResponse;
 import io.streamshub.mcp.strimzi.dto.kafkaconnect.KafkaConnectResponse;
 import io.streamshub.mcp.strimzi.dto.kafkamirrormaker2.KafkaMirrorMaker2Response;
+import io.streamshub.mcp.strimzi.dto.kafkamirrormaker2.KafkaMirrorMaker2Response.ClusterInfo;
 import io.streamshub.mcp.strimzi.dto.kafkarebalance.KafkaRebalanceResponse;
 import io.streamshub.mcp.strimzi.service.kafka.KafkaFleetOverviewService;
 import io.streamshub.mcp.strimzi.service.kafka.KafkaService;
@@ -31,6 +33,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.IntStream;
 
@@ -42,6 +45,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 /**
  * Service-level tests for {@link KafkaFleetOverviewService}.
@@ -189,11 +195,11 @@ class KafkaFleetOverviewServiceTest {
             buildCluster("mcp-cluster", "strimzi-kafka", "Ready", "4.2.0", 3, 3)
         ));
         when(mirrorMakerService.listMirrorMakers(null)).thenReturn(List.of(
-            KafkaMirrorMaker2Response.of(
-                "mcp-mirror-maker", "strimzi-mirror-maker", "Ready", null,
-                null, null, null, null, null,
-                null, "mcp-cluster-kafka-bootstrap.strimzi-kafka.svc:9093",
-                null, null, null, null)
+            buildMirrorMaker("mcp-mirror-maker", "strimzi-mirror-maker",
+                new ClusterInfo("mcp-cluster-mirror",
+                    "mcp-cluster-mirror-kafka-bootstrap.strimzi-kafka-mirror.svc:9092", null, null),
+                new ClusterInfo("mcp-cluster", "mcp-cluster-kafka-bootstrap.strimzi-kafka.svc:9777",
+                    "scram-sha-512", true))
         ));
         when(mirrorMakerService.listMirrorMakers("strimzi-kafka")).thenReturn(List.of());
 
@@ -207,16 +213,33 @@ class KafkaFleetOverviewServiceTest {
         when(kafkaService.listClusters("strimzi-kafka")).thenReturn(List.of(
             buildCluster("mcp-cluster", "strimzi-kafka", "Ready", "4.2.0", 3, 3)
         ));
-        when(connectService.listConnects(null)).thenThrow(
-            new KubernetesQueryException("Failed to list KafkaConnect (403 Forbidden)", null));
+        when(connectService.listConnects(null)).thenThrow(forbidden("KafkaConnect"));
         when(connectService.listConnects("strimzi-kafka")).thenReturn(List.of(
-            buildConnect("connect", "mcp-cluster-kafka-bootstrap.strimzi-kafka.svc:9093")
+            buildConnect("connect", "strimzi-kafka", "mcp-cluster-kafka-bootstrap.strimzi-kafka.svc:9093")
         ));
 
         KafkaFleetOverviewResponse response = fleetOverviewService.getFleetOverview("strimzi-kafka");
 
-        assertEquals(1, response.clusters().get(0).connectCount());
+        assertEquals(1, response.clusters().getFirst().connectCount());
         assertNull(response.resourceErrors());
+        assertEquals(List.of("KafkaConnect"), response.namespaceLocalResources());
+        verify(connectService).listConnects(null);
+        verify(connectService).listConnects("strimzi-kafka");
+    }
+
+    @Test
+    void testNamespaceFilterDoesNotFallBackOnServerError() {
+        when(kafkaService.listClusters("strimzi-kafka")).thenReturn(List.of(
+            buildCluster("mcp-cluster", "strimzi-kafka", "Ready", "4.2.0", 3, 3)
+        ));
+        when(connectService.listConnects(null)).thenThrow(serverError("KafkaConnect"));
+
+        KafkaFleetOverviewResponse response = fleetOverviewService.getFleetOverview("strimzi-kafka");
+
+        assertNull(response.clusters().getFirst().connectCount());
+        assertEquals(List.of("KafkaConnect"), response.resourceErrors());
+        assertNull(response.namespaceLocalResources());
+        verify(connectService, never()).listConnects("strimzi-kafka");
     }
 
     @Test
@@ -224,13 +247,49 @@ class KafkaFleetOverviewServiceTest {
         when(kafkaService.listClusters("strimzi-kafka")).thenReturn(List.of(
             buildCluster("mcp-cluster", "strimzi-kafka", "Ready", "4.2.0", 3, 3)
         ));
-        when(connectService.listConnects(any())).thenThrow(
-            new KubernetesQueryException("Failed to list KafkaConnect (403 Forbidden)", null));
+        when(connectService.listConnects(null)).thenThrow(forbidden("KafkaConnect"));
+        when(connectService.listConnects("strimzi-kafka")).thenThrow(forbidden("KafkaConnect"));
 
         KafkaFleetOverviewResponse response = fleetOverviewService.getFleetOverview("strimzi-kafka");
 
-        assertNotNull(response.resourceErrors());
-        assertTrue(response.resourceErrors().contains("KafkaConnect"));
+        assertNull(response.clusters().getFirst().connectCount());
+        assertEquals(List.of("KafkaConnect"), response.resourceErrors());
+        assertNull(response.namespaceLocalResources());
+        verify(connectService).listConnects(null);
+        verify(connectService).listConnects("strimzi-kafka");
+    }
+
+    @Test
+    void testNoNamespaceFilterRecordsForbiddenListAsErrorWithoutFallback() {
+        when(kafkaService.listClusters(null)).thenReturn(List.of(
+            buildCluster("mcp-cluster", "strimzi-kafka", "Ready", "4.2.0", 3, 3)
+        ));
+        when(connectService.listConnects(null)).thenThrow(forbidden("KafkaConnect"));
+
+        KafkaFleetOverviewResponse response = fleetOverviewService.getFleetOverview(null);
+
+        assertEquals(List.of("KafkaConnect"), response.resourceErrors());
+        assertNull(response.namespaceLocalResources());
+        verify(connectService, times(1)).listConnects(any());
+    }
+
+    @Test
+    void testBridgeAndMirrorMakerFallBackToo() {
+        when(kafkaService.listClusters("strimzi-kafka")).thenReturn(List.of(
+            buildCluster("mcp-cluster", "strimzi-kafka", "Ready", "4.2.0", 3, 3)
+        ));
+        when(connectService.listConnects(null)).thenThrow(forbidden("KafkaConnect"));
+        when(bridgeService.listBridges(null)).thenThrow(forbidden("KafkaBridge"));
+        when(mirrorMakerService.listMirrorMakers(null)).thenThrow(forbidden("KafkaMirrorMaker2"));
+
+        KafkaFleetOverviewResponse response = fleetOverviewService.getFleetOverview("strimzi-kafka");
+
+        assertEquals(List.of("KafkaConnect", "KafkaBridge", "KafkaMirrorMaker2"), response.namespaceLocalResources());
+        assertNull(response.resourceErrors());
+        assertEquals(0, response.clusters().getFirst().bridgeCount());
+        assertEquals(0, response.clusters().getFirst().mirrorMakerCount());
+        verify(bridgeService).listBridges("strimzi-kafka");
+        verify(mirrorMakerService).listMirrorMakers("strimzi-kafka");
     }
 
     @Test
@@ -317,8 +376,8 @@ class KafkaFleetOverviewServiceTest {
             buildCluster("prod", "kafka", "Ready", "4.2.0", 3, 3)
         ));
         when(connectService.listConnects(null)).thenReturn(List.of(
-            buildConnect("my-connect", "prod-kafka-bootstrap:9092"),
-            buildConnect("other-connect", "other-cluster-kafka-bootstrap:9092")
+            buildConnect("my-connect", "kafka", "prod-kafka-bootstrap:9092"),
+            buildConnect("other-connect", "kafka", "other-cluster-kafka-bootstrap:9092")
         ));
 
         KafkaFleetOverviewResponse response = fleetOverviewService.getFleetOverview(null);
@@ -327,12 +386,28 @@ class KafkaFleetOverviewServiceTest {
     }
 
     @Test
+    void testSameNamedClustersInDifferentNamespacesAreCountedSeparately() {
+        when(kafkaService.listClusters(null)).thenReturn(List.of(
+            buildCluster("my-cluster", "team-a", "Ready", "4.2.0", 3, 3),
+            buildCluster("my-cluster", "team-b", "Ready", "4.2.0", 3, 3)
+        ));
+        when(connectService.listConnects(null)).thenReturn(List.of(
+            buildConnect("connect", "team-b", "my-cluster-kafka-bootstrap:9092")
+        ));
+
+        KafkaFleetOverviewResponse response = fleetOverviewService.getFleetOverview(null);
+
+        assertEquals(0, summaryIn(response, "team-a").connectCount());
+        assertEquals(1, summaryIn(response, "team-b").connectCount());
+    }
+
+    @Test
     void testConnectedBridgeCount() {
         when(kafkaService.listClusters(null)).thenReturn(List.of(
             buildCluster("prod", "kafka", "Ready", "4.2.0", 3, 3)
         ));
         when(bridgeService.listBridges(null)).thenReturn(List.of(
-            buildBridge("my-bridge", "prod-kafka-bootstrap:9092")
+            buildBridge("my-bridge", "kafka", "prod-kafka-bootstrap:9092")
         ));
 
         KafkaFleetOverviewResponse response = fleetOverviewService.getFleetOverview(null);
@@ -346,8 +421,9 @@ class KafkaFleetOverviewServiceTest {
             buildCluster("prod", "kafka", "Ready", "4.2.0", 3, 3)
         ));
         when(mirrorMakerService.listMirrorMakers(null)).thenReturn(List.of(
-            buildMirrorMaker("my-mm2", "prod-kafka-bootstrap:9092",
-                "prod", List.of("source-cluster"))
+            buildMirrorMaker("my-mm2", "kafka",
+                new ClusterInfo("prod", "prod-kafka-bootstrap:9092", null, null),
+                new ClusterInfo("source-cluster", "source-kafka-bootstrap.other.svc:9092", null, null))
         ));
 
         KafkaFleetOverviewResponse response = fleetOverviewService.getFleetOverview(null);
@@ -434,26 +510,43 @@ class KafkaFleetOverviewServiceTest {
             name, "kafka", "prod", state, null, null, null, null, null, null, null, null);
     }
 
-    private static KafkaConnectResponse buildConnect(String name, String bootstrapServers) {
+    private static KafkaConnectResponse buildConnect(String name, String namespace, String bootstrapServers) {
         return KafkaConnectResponse.of(
-            name, "kafka", "Ready", null, null, bootstrapServers,
+            name, namespace, "Ready", null, null, bootstrapServers,
             null, null, null, null, null, null, null, null);
     }
 
-    private static KafkaBridgeResponse buildBridge(String name, String bootstrapServers) {
+    private static KafkaBridgeResponse buildBridge(String name, String namespace, String bootstrapServers) {
         return KafkaBridgeResponse.of(
-            name, "kafka", "Ready", null, bootstrapServers,
+            name, namespace, "Ready", null, bootstrapServers,
             null, null, null, null, null,
             null, null, null, null, null, null, null, null, null);
     }
 
-    private static KafkaMirrorMaker2Response buildMirrorMaker(String name,
-                                                               String bootstrapServers,
-                                                               String targetCluster,
-                                                               List<String> sourceAliases) {
-        return KafkaMirrorMaker2Response.of(
-            name, "kafka", "Ready", null,
-            targetCluster, sourceAliases, null, null, null,
-            null, bootstrapServers, null, null, null, null);
+    /** A list-shaped MirrorMaker2 summary: target first in {@code clusters}, then each mirror source. */
+    private static KafkaMirrorMaker2Response buildMirrorMaker(String name, String namespace,
+                                                               ClusterInfo target, ClusterInfo... sources) {
+        List<ClusterInfo> clusters = new ArrayList<>();
+        clusters.add(target);
+        clusters.addAll(List.of(sources));
+        return KafkaMirrorMaker2Response.summary(name, namespace, "Ready", null, target.alias(),
+            Arrays.stream(sources).map(ClusterInfo::alias).toList(), clusters, null, null);
+    }
+
+    private static KubernetesQueryException forbidden(String kind) {
+        return new KubernetesQueryException("Failed to query " + kind + " across all namespaces (403 Forbidden)",
+            new KubernetesClientException("Forbidden", 403, null));
+    }
+
+    private static KubernetesQueryException serverError(String kind) {
+        return new KubernetesQueryException("Failed to query " + kind + " across all namespaces (503 Unavailable)",
+            new KubernetesClientException("Unavailable", 503, null));
+    }
+
+    private static ClusterSummary summaryIn(KafkaFleetOverviewResponse response, String namespace) {
+        return response.clusters().stream()
+            .filter(c -> namespace.equals(c.namespace()))
+            .findFirst()
+            .orElseThrow();
     }
 }

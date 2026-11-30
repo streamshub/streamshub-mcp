@@ -435,12 +435,18 @@ public class DrainCleanerService {
         try {
             secret = k8sService.getResource(Secret.class, namespace, secretName);
         } catch (KubernetesQueryException e) {
+            if (e.isForbidden()) {
+                LOG.debugf("Reading the Drain Cleaner TLS secret in namespace %s is forbidden: %s",
+                    namespace, e.getMessage());
+                return new CertificateInfo(null, null,
+                    ("Could not verify the TLS certificate: reading Secret '%s' in namespace '%s' is forbidden."
+                        + " Bind the optional sensitive RBAC Role to verify it.").formatted(secretName, namespace));
+            }
             LOG.warnf("Unable to check TLS certificate for Drain Cleaner in namespace %s: %s",
                 namespace, e.getMessage());
-            return new CertificateInfo(null, null,
-                "Could not verify the TLS certificate: unable to read Secret '" + secretName
-                    + "' in namespace '" + namespace + "': " + e.getMessage()
-                    + ". Bind the optional sensitive RBAC Role to verify it.");
+            return new CertificateInfo(false, null,
+                "Unable to read TLS secret '%s' in namespace '%s': %s"
+                    .formatted(secretName, namespace, e.getMessage()));
         }
 
         if (secret == null) {

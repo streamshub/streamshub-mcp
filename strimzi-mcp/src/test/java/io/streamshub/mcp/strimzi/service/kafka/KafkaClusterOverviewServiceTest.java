@@ -40,6 +40,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -137,6 +138,37 @@ class KafkaClusterOverviewServiceTest {
         assertEquals(1, response.kafkaConnects().size(),
             "Only the KafkaConnect pointing at this cluster's bootstrap should be included");
         assertEquals("connect-a", response.kafkaConnects().getFirst().name());
+    }
+
+    @Test
+    void testOverviewIgnoresConnectInOtherNamespaceWithUnqualifiedAddress() {
+        KafkaConnectResponse local = KafkaConnectResponse.of(
+            "local", NS, "Ready", ReplicasInfo.of(1, 1), "4.2.0",
+            CLUSTER + "-kafka-bootstrap:9092", null, null, List.of(), List.of(),
+            null, null, null, null);
+        KafkaConnectResponse foreign = KafkaConnectResponse.of(
+            "foreign", "other", "Ready", ReplicasInfo.of(1, 1), "4.2.0",
+            CLUSTER + "-kafka-bootstrap:9092", null, null, List.of(), List.of(),
+            null, null, null, null);
+        when(connectService.listConnects(any())).thenReturn(List.of(local, foreign));
+
+        KafkaClusterOverviewResponse response = overviewService.getOverview(NS, CLUSTER);
+
+        assertEquals(List.of("local"), response.kafkaConnects().stream().map(c -> c.name()).toList(),
+            "An unqualified bootstrap address resolves in the Connect's own namespace");
+    }
+
+    @Test
+    void testConnectorCountUsesConnectNamespace() {
+        KafkaConnectResponse connect = KafkaConnectResponse.of(
+            "my-connect", "team-b", "Ready", ReplicasInfo.of(1, 1), "4.2.0",
+            CLUSTER + "-kafka-bootstrap." + NS + ".svc:9092", null, null, List.of(), List.of(),
+            null, null, null, null);
+        when(connectService.listConnects(any())).thenReturn(List.of(connect));
+
+        overviewService.getOverview(NS, CLUSTER);
+
+        verify(connectorService).listConnectors("team-b", "my-connect");
     }
 
     @Test

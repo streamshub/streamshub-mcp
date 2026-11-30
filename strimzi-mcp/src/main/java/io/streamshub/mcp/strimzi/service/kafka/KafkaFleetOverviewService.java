@@ -5,6 +5,7 @@
 package io.streamshub.mcp.strimzi.service.kafka;
 
 import io.streamshub.mcp.common.config.KubernetesConstants;
+import io.streamshub.mcp.common.service.KubernetesQueryException;
 import io.streamshub.mcp.common.service.KubernetesResourceService;
 import io.streamshub.mcp.common.util.InputUtils;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaClusterResponse;
@@ -30,8 +31,8 @@ import org.jboss.logging.Logger;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 /**
  * Service that aggregates health information across all Kafka clusters
  * into a single fleet-level overview with cross-resource relationship counts.
@@ -42,6 +43,9 @@ public class KafkaFleetOverviewService {
     private static final Logger LOG = Logger.getLogger(KafkaFleetOverviewService.class);
 
     private static final int MAX_WARNINGS = 20;
+    private static final String KIND_CONNECT = "KafkaConnect";
+    private static final String KIND_BRIDGE = "KafkaBridge";
+    private static final String KIND_MIRROR_MAKER = "KafkaMirrorMaker2";
 
     @Inject
     KafkaService kafkaService;
@@ -76,13 +80,13 @@ public class KafkaFleetOverviewService {
 
         List<KafkaClusterResponse> clusters = kafkaService.listClusters(ns);
 
-        List<String> fleetResourceErrors = new ArrayList<>();
-        List<KafkaConnectResponse> allConnects = bulkFetch(
-            connectService::listConnects, ns, "KafkaConnect", fleetResourceErrors);
-        List<KafkaBridgeResponse> allBridges = bulkFetch(
-            bridgeService::listBridges, ns, "KafkaBridge", fleetResourceErrors);
-        List<KafkaMirrorMaker2Response> allMirrorMakers = bulkFetch(
-            mirrorMakerService::listMirrorMakers, ns, "KafkaMirrorMaker2", fleetResourceErrors);
+        Related<KafkaConnectResponse> connects = listRelated(KIND_CONNECT, connectService::listConnects, ns);
+        Related<KafkaBridgeResponse> bridges = listRelated(KIND_BRIDGE, bridgeService::listBridges, ns);
+        Related<KafkaMirrorMaker2Response> mirrorMakers =
+            listRelated(KIND_MIRROR_MAKER, mirrorMakerService::listMirrorMakers, ns);
+        List<Related<?>> related = List.of(connects, bridges, mirrorMakers);
+        List<String> fleetResourceErrors = kindsWith(related, Coverage.UNAVAILABLE);
+        List<String> namespaceLocalResources = kindsWith(related, Coverage.NAMESPACE_ONLY);
 
         int totalBrokers = 0;
         int[] statusCounts = new int[4];
@@ -97,7 +101,7 @@ public class KafkaFleetOverviewService {
 
             summaries.add(buildClusterSummary(
                 cluster, brokers, readyBrokers,
-                allConnects, allBridges, allMirrorMakers, fleetResourceErrors));
+                connects, bridges, mirrorMakers, fleetResourceErrors));
             accumulateStatus(cluster, statusCounts, warnings);
             checkReplicaMismatch(cluster, brokers, readyBrokers, warnings);
         }
@@ -110,7 +114,8 @@ public class KafkaFleetOverviewService {
             warnings,
             Instant.now(),
             ns,
-            fleetResourceErrors.isEmpty() ? null : fleetResourceErrors);
+            fleetResourceErrors.isEmpty() ? null : fleetResourceErrors,
+            namespaceLocalResources.isEmpty() ? null : namespaceLocalResources);
     }
 
     private int extractBrokerCount(final KafkaClusterResponse cluster, final boolean expected) {
@@ -125,13 +130,12 @@ public class KafkaFleetOverviewService {
     private ClusterSummary buildClusterSummary(
             final KafkaClusterResponse cluster,
             final int brokers, final int readyBrokers,
-            final List<KafkaConnectResponse> allConnects,
-            final List<KafkaBridgeResponse> allBridges,
-            final List<KafkaMirrorMaker2Response> allMirrorMakers,
+            final Related<KafkaConnectResponse> connects,
+            final Related<KafkaBridgeResponse> bridges,
+            final Related<KafkaMirrorMaker2Response> mirrorMakers,
             final List<String> fleetErrors) {
 
-        Set<String> bootstrapAddresses = BootstrapMatcher.extractBootstrapAddresses(
-            cluster, cluster.name());
+        BootstrapMatcher matcher = BootstrapMatcher.forCluster(cluster);
 
         List<String> clusterErrors = new ArrayList<>(fleetErrors);
         Integer topicCount = countTopics(cluster.namespace(), cluster.name());
@@ -151,12 +155,9 @@ public class KafkaFleetOverviewService {
             cluster.name(), cluster.namespace(), cluster.readiness(),
             cluster.kafkaVersion(), brokers, readyBrokers, cluster.ageMinutes(),
             topicCount, userCount, activeRebalances,
-            fleetErrors.contains("KafkaConnect")
-                ? null : countIfPresent(allConnects, bootstrapAddresses),
-            fleetErrors.contains("KafkaBridge")
-                ? null : countMatchingBridges(allBridges, bootstrapAddresses),
-            fleetErrors.contains("KafkaMirrorMaker2")
-                ? null : countMatchingMirrorMakers(allMirrorMakers, bootstrapAddresses),
+            countMatching(connects, c -> matcher.matches(c.namespace(), c.bootstrapServers())),
+            countMatching(bridges, b -> matcher.matches(b.namespace(), b.bootstrapServers())),
+            countMatching(mirrorMakers, matcher::matches),
             clusterErrors.isEmpty() ? null : clusterErrors);
     }
 
@@ -231,56 +232,52 @@ public class KafkaFleetOverviewService {
     // ---- Bulk-fetched infrastructure (one query total, matched per cluster) ----
 
     /**
-     * Lists related resources from every namespace, because they can point at a cluster
-     * in another namespace. When the all-namespace list fails and a namespace filter is
-     * set (for example namespace-scoped RBAC), falls back to the namespace-local list.
+     * Lists one kind of related resource from every namespace, because a KafkaConnect, KafkaBridge or
+     * KafkaMirrorMaker2 can use a Kafka cluster in another namespace. When listing all namespaces is forbidden
+     * (403) and a namespace filter is set, as with namespace-scoped RBAC, lists only the filtered namespace and
+     * marks the kind {@link Coverage#NAMESPACE_ONLY}. Any other failure marks the kind
+     * {@link Coverage#UNAVAILABLE}.
+     *
+     * @param kind            the resource kind, as reported in {@code resource_errors} and
+     *                        {@code namespace_local_resources}
+     * @param lister          lists the kind in one namespace, or in every namespace for {@code null}
+     * @param namespaceFilter the namespace filter of the overview, or null
+     * @param <T>             the response type
+     * @return the listed items and how much of the cluster they cover
      */
-    private <T> List<T> bulkFetch(final Function<String, List<T>> lister,
-                                   final String ns,
-                                   final String resourceType,
-                                   final List<String> errors) {
+    private <T> Related<T> listRelated(final String kind, final Function<String, List<T>> lister,
+                                       final String namespaceFilter) {
         try {
-            return lister.apply(null);
+            return new Related<>(kind, lister.apply(null), Coverage.ALL_NAMESPACES);
         } catch (Exception e) {
-            if (ns != null) {
-                LOG.debugf("Cluster-wide %s listing failed (%s), falling back to namespace %s",
-                    resourceType, e.getMessage(), ns);
-                try {
-                    return lister.apply(ns);
-                } catch (Exception e2) {
-                    LOG.warnf("Could not list %s resources: %s", resourceType, e2.getMessage());
-                    errors.add(resourceType);
-                    return List.of();
-                }
+            if (namespaceFilter == null || !(e instanceof KubernetesQueryException kqe && kqe.isForbidden())) {
+                LOG.warnf("Could not list %s resources: %s", kind, e.getMessage());
+                return new Related<>(kind, List.of(), Coverage.UNAVAILABLE);
             }
-            LOG.warnf("Could not list %s resources: %s", resourceType, e.getMessage());
-            errors.add(resourceType);
-            return List.of();
+            LOG.debugf("Listing %s in all namespaces is forbidden, counting namespace %s only",
+                kind, namespaceFilter);
+            try {
+                return new Related<>(kind, lister.apply(namespaceFilter), Coverage.NAMESPACE_ONLY);
+            } catch (Exception e2) {
+                LOG.warnf("Could not list %s resources in namespace %s: %s", kind, namespaceFilter, e2.getMessage());
+                return new Related<>(kind, List.of(), Coverage.UNAVAILABLE);
+            }
         }
     }
 
-    private Integer countIfPresent(final List<KafkaConnectResponse> connects,
-                                   final Set<String> bootstrapAddresses) {
-        if (connects.isEmpty()) {
-            return 0;
+    private static List<String> kindsWith(final List<Related<?>> related, final Coverage coverage) {
+        return related.stream()
+            .filter(r -> r.coverage() == coverage)
+            .map(Related::kind)
+            .toList();
+    }
+
+    /** Number of related resources that use the cluster, or null when the kind could not be listed. */
+    private static <T> Integer countMatching(final Related<T> related, final Predicate<T> usesCluster) {
+        if (related.coverage() == Coverage.UNAVAILABLE) {
+            return null;
         }
-        return (int) connects.stream()
-            .filter(c -> BootstrapMatcher.matchesBootstrap(c.bootstrapServers(), bootstrapAddresses))
-            .count();
-    }
-
-    private Integer countMatchingBridges(final List<KafkaBridgeResponse> bridges,
-                                         final Set<String> bootstrapAddresses) {
-        return (int) bridges.stream()
-            .filter(b -> BootstrapMatcher.matchesBootstrap(b.bootstrapServers(), bootstrapAddresses))
-            .count();
-    }
-
-    private Integer countMatchingMirrorMakers(final List<KafkaMirrorMaker2Response> mirrorMakers,
-                                              final Set<String> bootstrapAddresses) {
-        return (int) mirrorMakers.stream()
-            .filter(m -> BootstrapMatcher.mm2ConnectsToCluster(m, bootstrapAddresses))
-            .count();
+        return (int) related.items().stream().filter(usesCluster).count();
     }
 
     private void addWarning(final List<ClusterWarning> warnings,
@@ -289,5 +286,26 @@ public class KafkaFleetOverviewService {
         if (warnings.size() < MAX_WARNINGS) {
             warnings.add(new ClusterWarning(clusterName, namespace, warningType, message));
         }
+    }
+
+    /** How much of the Kubernetes cluster a list of related resources covers. */
+    private enum Coverage {
+        /** Listed in every namespace. */
+        ALL_NAMESPACES,
+        /** Listed only in the namespace filter, because listing every namespace was forbidden. */
+        NAMESPACE_ONLY,
+        /** Could not be listed. */
+        UNAVAILABLE
+    }
+
+    /**
+     * One kind of related resource, as listed for the whole fleet.
+     *
+     * @param kind     the resource kind
+     * @param items    the listed resources (empty when unavailable)
+     * @param coverage how much of the Kubernetes cluster the list covers
+     * @param <T>      the response type
+     */
+    private record Related<T>(String kind, List<T> items, Coverage coverage) {
     }
 }

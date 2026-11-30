@@ -24,7 +24,7 @@ import java.util.Map;
  * @param targetCluster        the target cluster alias
  * @param sourceClusterAliases the list of source cluster aliases
  * @param mirrors              the mirror configurations (null for list)
- * @param clusters             the cluster configurations (null for list)
+ * @param clusters             the clusters (target first, then each mirror source) with their bootstrap servers
  * @param connectorStatuses    the connector status maps from CR status (null for list)
  * @param version              the Kafka Connect version (null for list)
  * @param bootstrapServers     the target cluster bootstrap servers (null for list)
@@ -118,17 +118,20 @@ public record KafkaMirrorMaker2Response(
      * @param replicas             the replica counts
      * @param targetCluster        the target cluster alias
      * @param sourceClusterAliases the source cluster aliases
+     * @param clusters             the clusters with their bootstrap servers (target first, then each mirror source)
      * @param conditions           the status conditions
+     * @param reconciliation       reconciliation status tracking
      * @return a summary response
      */
     public static KafkaMirrorMaker2Response summary(final String name, final String namespace,
                                                      final String readiness, final ReplicasInfo replicas,
                                                      final String targetCluster,
                                                      final List<String> sourceClusterAliases,
+                                                     final List<ClusterInfo> clusters,
                                                      final List<ConditionInfo> conditions,
                                                      final ReconciliationInfo reconciliation) {
         return new KafkaMirrorMaker2Response(name, namespace, readiness, replicas,
-            targetCluster, sourceClusterAliases, null, null, null, null, null,
+            targetCluster, sourceClusterAliases, null, clusters, null, null, null,
             conditions, null, null, reconciliation);
     }
 
