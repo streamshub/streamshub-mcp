@@ -43,6 +43,7 @@ class KafkaFleetOverviewResponseTest {
             List.of(new ClusterWarning("staging", "kafka-staging", "NotReady", "Cluster is not ready")),
             Instant.parse("2026-06-05T10:00:00Z"),
             null,
+            null,
             null
         );
 
@@ -65,6 +66,7 @@ class KafkaFleetOverviewResponseTest {
             new StatusDistribution(0, 0, 0, 0),
             List.of(), List.of(),
             Instant.now(),
+            null,
             null,
             null
         );
@@ -154,7 +156,8 @@ class KafkaFleetOverviewResponseTest {
             List.of(),
             Instant.now(),
             null,
-            List.of("KafkaBridge")
+            List.of("KafkaBridge"),
+            null
         );
 
         String json = MAPPER.writeValueAsString(response);
@@ -176,6 +179,7 @@ class KafkaFleetOverviewResponseTest {
             List.of(), List.of(),
             Instant.now(),
             null,
+            null,
             null
         );
 
@@ -191,6 +195,7 @@ class KafkaFleetOverviewResponseTest {
             List.of(), List.of(),
             Instant.now(),
             "kafka-prod",
+            null,
             null
         );
 
@@ -199,5 +204,40 @@ class KafkaFleetOverviewResponseTest {
         Map<String, Object> map = MAPPER.readValue(json, Map.class);
 
         assertEquals("kafka-prod", map.get("namespace_filter"));
+    }
+
+    @Test
+    void namespaceLocalResourcesSerializedAsSnakeCase() throws Exception {
+        KafkaFleetOverviewResponse response = new KafkaFleetOverviewResponse(
+            1, 3,
+            new StatusDistribution(1, 0, 0, 0),
+            List.of(), List.of(),
+            Instant.now(),
+            "kafka-prod",
+            null,
+            List.of("KafkaConnect")
+        );
+
+        String json = MAPPER.writeValueAsString(response);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> map = MAPPER.readValue(json, Map.class);
+
+        assertEquals(List.of("KafkaConnect"), map.get("namespace_local_resources"));
+        assertFalse(map.containsKey("namespaceLocalResources"));
+    }
+
+    @Test
+    void namespaceLocalResourcesExcludedWhenNull() throws Exception {
+        KafkaFleetOverviewResponse response = new KafkaFleetOverviewResponse(
+            0, 0,
+            new StatusDistribution(0, 0, 0, 0),
+            List.of(), List.of(),
+            Instant.now(),
+            null,
+            null,
+            null
+        );
+
+        assertFalse(MAPPER.writeValueAsString(response).contains("namespace_local_resources"));
     }
 }

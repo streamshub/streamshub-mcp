@@ -250,7 +250,7 @@ io.streamshub.mcp.strimzi.
 │   └── metrics/       → KafkaMetricCategories, KafkaExporterMetricCategories,
 │                        KafkaBridgeMetricCategories, KafkaConnectMetricCategories,
 │                        StrimziOperatorMetricCategories, CruiseControlMetricCategories (category constants + metric name mappings)
-└── util/              → MetricNameResolver, MetricsBackend
+└── util/              → MetricNameResolver, MetricsBackend, KafkaStorageUtils, KafkaClusterChecks
 ```
 
 ### Layer rules
@@ -264,6 +264,9 @@ io.streamshub.mcp.strimzi.
   `error.data`; see [Error handling](#error-handling). Use plain `ToolCallException` only for errors that should
   remain failed tool responses (rate-limit, cancellation).
 - **Common services** are generic Kubernetes helpers shared across modules.
+  Never call `genericKubernetesResources(apiVersion, kind)` for a group whose subresources reuse a kind
+  (OpenShift `build.openshift.io`). fabric8 picks the first discovery match. Pass a `ResourceDefinitionContext`
+  with the plural.
 - **DTOs** are immutable `record` types. Use static factory methods (`of()`, `empty()`) not constructors directly.
 - **Metrics providers** implement `MetricsProvider` interface. Selected via `@LookupIfProperty` on `mcp.metrics.provider`.
   Domain services use `MetricsQueryService` (in common/) to query metrics — it handles provider lookup,
@@ -816,7 +819,7 @@ Errors fall into two client-visible shapes:
   (`DiagnosticHelper`). `@WrapBusinessError` also wraps any uncaught infrastructure exception into this shape —
   notably `KubernetesResourceService` wraps Kubernetes failures (including **RBAC/403**) in `KubernetesQueryException`
   with a contextual message, which surfaces as a failed tool response and lets tools do graceful degradation.
-- **Empty list results**: return an empty list (not an error).
+- **Empty list results**: return an empty list (not an error). The exception is four tools (`list_kafka_topics`, `list_kafka_node_pools`, `list_kafka_users` with `clusterName`, `get_kafka_user_acls_matrix`): when their `clusterName` names no Kafka cluster, `McpErrors.notFound("Kafka cluster", ...)` via `KafkaClusterChecks.requireClusterExists` (checked only when the list is empty, best-effort: an unreadable Kafka CR keeps the empty list; a name in several namespaces is not AMBIGUOUS).
 - Never return error objects; always throw or return typed responses.
 
 `McpErrorData` (JSON-RPC `error.data`, snake_case, nulls omitted): `category`, `resource_kind`, `resource_name`,
@@ -842,6 +845,7 @@ public record XxxResponse(
 - Use `@JsonInclude(JsonInclude.Include.NON_NULL)` to omit null fields
 - Provide static factory methods (`of()`, `empty()`) for construction
 - Record javadoc uses `@param` tags for each component
+- Do not add public `getX()`/`isX()` helpers to serialized records. Jackson serializes them as camelCase properties. Use a non-bean name, or `@JsonIgnore` if it must exist
 
 ## Constants
 

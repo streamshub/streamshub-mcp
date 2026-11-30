@@ -129,7 +129,9 @@ public class KafkaTools {
         structuredContent = true,
         description = "Get aggregated health overview across all Kafka clusters."
             + " Shows status distribution, total broker count, and clusters with warnings."
-            + " Optionally filter by namespace.",
+            + " Optionally filter clusters by namespace; KafkaConnect, KafkaBridge and KafkaMirrorMaker2"
+            + " that use those clusters are counted from every namespace, or only from the filtered"
+            + " namespace when listing all namespaces is forbidden (see namespace_local_resources).",
         annotations = @Tool.Annotations(
             readOnlyHint = true,
             destructiveHint = false,

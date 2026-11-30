@@ -187,8 +187,7 @@ public class KafkaClusterDiagnosticService extends BaseDiagnosticService {
         DrainCleanerReadinessResponse drainCleaner = gatherDrainCleanerStatus(
             completed, failed);
         DiagnosticHelper.sendProgress(progress, ++stepIndex, maxSteps,
-            "Checked Strimzi Drain Cleaner readiness: "
-                + (drainCleaner.deployed() ? (drainCleaner.overallReady() ? "ready" : "not ready") : "not deployed"));
+            "Checked Strimzi Drain Cleaner readiness: " + drainCleaner.readinessLabel());
         DiagnosticHelper.checkCancellation(cancellation);
 
         // === Phase 2: Deep investigation ===
@@ -730,11 +729,11 @@ public class KafkaClusterDiagnosticService extends BaseDiagnosticService {
         }
     }
 
-    private Map<String, Object> buildPhase1Summary(final KafkaClusterResponse cluster,
-                                                   final List<KafkaNodePoolResponse> nodePools,
-                                                   final KafkaClusterPodsResponse pods,
-                                                   final DrainCleanerReadinessResponse drainCleaner,
-                                                   final String symptom) {
+    Map<String, Object> buildPhase1Summary(final KafkaClusterResponse cluster,
+                                           final List<KafkaNodePoolResponse> nodePools,
+                                           final KafkaClusterPodsResponse pods,
+                                           final DrainCleanerReadinessResponse drainCleaner,
+                                           final String symptom) {
         Map<String, Object> summary = new LinkedHashMap<>();
         if (symptom != null) {
             summary.put("symptom", symptom);
@@ -755,6 +754,7 @@ public class KafkaClusterDiagnosticService extends BaseDiagnosticService {
         if (drainCleaner != null) {
             summary.put("drain_cleaner_deployed", drainCleaner.deployed());
             summary.put("drain_cleaner_ready", drainCleaner.overallReady());
+            DiagnosticHelper.putIfNotNull(summary, "drain_cleaner_unverified_checks", drainCleaner.unverifiedChecks());
         }
         summary.put("current_time_utc", Instant.now().toString());
         return summary;

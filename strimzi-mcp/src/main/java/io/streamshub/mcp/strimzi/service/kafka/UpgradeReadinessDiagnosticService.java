@@ -243,7 +243,7 @@ public class UpgradeReadinessDiagnosticService extends BaseDiagnosticService {
                 completed, failed);
             DiagnosticHelper.sendProgress(progress, ++stepIndex, totalSteps,
                 drainCleaner != null
-                    ? "Checked Drain Cleaner readiness: " + (drainCleaner.overallReady() ? "ready" : "not ready")
+                    ? "Checked Drain Cleaner readiness: " + drainCleaner.readinessLabel()
                     : "Failed to check Drain Cleaner readiness");
             DiagnosticHelper.checkCancellation(cancellation);
         }

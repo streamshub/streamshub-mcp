@@ -17,7 +17,7 @@ Gathers cluster status, node pools, pods, Drain Cleaner readiness, operator logs
 
 *3-phase workflow:*
 
-. *Phase 1 -- Initial data gathering*: Always runs. Gathers cluster status, node pools, pods, and Drain Cleaner readiness. If namespace is ambiguous and Elicitation is supported, asks the user to choose.
+. *Phase 1 -- Initial data gathering*: Always runs. Gathers cluster status, node pools, pods, and Drain Cleaner readiness. If reading the Drain Cleaner TLS Secret is forbidden (the optional sensitive Role is not bound), the check is listed in `unverified_checks`, does not block readiness, and is reported as unverified rather than NO-GO. If namespace is ambiguous and Elicitation is supported, asks the user to choose.
 . *Phase 2 -- Deep investigation*: If Sampling is supported, sends Phase 1 results to the LLM and asks which areas need deeper investigation and recommends a time window for log/event/metrics collection. If not supported, investigates all areas with a default 30-minute window.
 ** *Smart pod filtering*: Logs are collected only from problematic pods (not Running, not ready, or high restart count) when unhealthy pods are detected. If all pods are healthy, logs are collected from all pods. The restart threshold is configurable via `mcp.diagnostic.restart-threshold` (default: 3).
 ** *Smart time window*: The triage LLM recommends a time window based on the symptom -- relative (last N minutes) for active issues, or absolute (start/end ISO 8601) for past incidents. The same time window is applied to logs, events, and metrics. If no errors are found, the window auto-escalates once, then uses Elicitation to ask if the user wants to expand further.
@@ -217,7 +217,7 @@ Checks cluster health, operator status, pod health, replication, topic durabilit
 *3-phase workflow:*
 
 . *Phase 1 -- Pre-flight checks*: Cluster health, operator status, node pools and pods, replication metrics over the last 15 minutes (so lag is judged as a trend; the pod-scraping provider returns a single point instead), active rebalance check (hard blocker), and deterministic `preflight_findings` (see below).
-. *Phase 2 -- Safety checks*: Performance metrics (headroom), resource metrics, Drain Cleaner readiness, certificate expiry, events. Certificates and Drain Cleaner are always checked, whatever the triage answers; events are also always gathered when the cluster is not Ready.
+. *Phase 2 -- Safety checks*: Performance metrics (headroom), resource metrics, Drain Cleaner readiness, certificate expiry, events. Certificates and Drain Cleaner are always checked, whatever the triage answers; events are also always gathered when the cluster is not Ready. If reading the Drain Cleaner TLS Secret is forbidden (the optional sensitive Role is not bound), the check is listed in `unverified_checks`, does not block readiness, and is reported as unverified rather than NO-GO.
 . *Phase 3 -- Verdict*: GO/NO-GO/CONDITIONAL verdict with pre-flight checklist and maintenance window estimate. The estimate states its assumptions; no fixed per-broker restart time is assumed.
 
 *Pre-flight findings* are computed by the server without the LLM and returned in `preflight_findings` (each with `severity` `BLOCKER` or `WARNING`, a `check` name, and a `message`):

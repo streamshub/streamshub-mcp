@@ -8,13 +8,13 @@ Tools for listing and inspecting KafkaMirrorMaker2 instances, which manage cross
 
 == list_kafka_mirror_makers
 
-List KafkaMirrorMaker2 instances with status, replicas, and source/target cluster pairs. Optionally filter by namespace.
+List KafkaMirrorMaker2 instances with status, replicas, source/target cluster aliases and each cluster's bootstrap servers. Optionally filter by namespace.
 
 *Parameters:*
 
 * `namespace` (optional) -- Kubernetes namespace
 
-*Returns:* List of MM2 instances with name, namespace, readiness, replicas, target cluster, and source cluster aliases
+*Returns:* List of MM2 instances with name, namespace, readiness, replicas, target cluster, source cluster aliases, and `clusters` (the target first, then each mirror source, with `alias`, `bootstrap_servers`, `authentication_type` and `tls_enabled`)
 
 .Example
 ----

@@ -13,8 +13,10 @@ import io.quarkiverse.mcp.server.McpException;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.streamshub.mcp.strimzi.dto.kafkamirrormaker2.KafkaMirrorMaker2Response;
+import io.streamshub.mcp.strimzi.dto.kafkamirrormaker2.KafkaMirrorMaker2Response.ClusterInfo;
 import io.streamshub.mcp.strimzi.service.KubernetesMockHelper;
 import io.strimzi.api.kafka.model.mirrormaker2.KafkaMirrorMaker2;
+import io.strimzi.api.kafka.model.mirrormaker2.KafkaMirrorMaker2Builder;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,6 +26,7 @@ import org.mockito.Mockito;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -64,6 +67,35 @@ class KafkaMirrorMaker2ServiceTest {
 
         assertNotNull(result);
         assertTrue(result.isEmpty());
+    }
+
+    /**
+     * Verify list summaries carry each cluster with its bootstrap servers (target first, then the mirror sources),
+     * which the overview tools use to link a MirrorMaker2 to Kafka clusters.
+     */
+    @Test
+    void testListMirrorMakersIncludesClusterBootstrapServers() {
+        KafkaMirrorMaker2 mm2 = new KafkaMirrorMaker2Builder()
+            .withNewMetadata().withName("mcp-mirror-maker").withNamespace("strimzi-mirror-maker").endMetadata()
+            .withNewSpec()
+                .withNewTarget().withAlias("target").withBootstrapServers("target-kafka-bootstrap:9092").endTarget()
+                .addNewMirror()
+                    .withNewSource()
+                        .withAlias("source")
+                        .withBootstrapServers("mcp-cluster-kafka-bootstrap.strimzi-kafka.svc:9093")
+                        .withNewTls().endTls()
+                    .endSource()
+                .endMirror()
+            .endSpec()
+            .build();
+        KubernetesMockHelper.setupResourceQuery(kubernetesClient, KafkaMirrorMaker2.class, List.of(mm2));
+
+        List<ClusterInfo> clusters = mirrorMakerService.listMirrorMakers("strimzi-mirror-maker").getFirst().clusters();
+
+        assertEquals(List.of(
+            new ClusterInfo("target", "target-kafka-bootstrap:9092", null, null),
+            new ClusterInfo("source", "mcp-cluster-kafka-bootstrap.strimzi-kafka.svc:9093", null, true)),
+            clusters);
     }
 
     /**

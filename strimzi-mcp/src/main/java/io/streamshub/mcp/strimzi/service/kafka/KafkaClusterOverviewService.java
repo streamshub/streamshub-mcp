@@ -45,7 +45,6 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 /**
  * Service that builds a full overview of a Kafka cluster and all related resources.
  *
@@ -117,7 +116,7 @@ public class KafkaClusterOverviewService {
         KafkaClusterResponse cluster = kafkaService.getCluster(ns, name);
         String resolvedNs = cluster.namespace();
 
-        Set<String> bootstrapAddresses = BootstrapMatcher.extractBootstrapAddresses(cluster, name);
+        BootstrapMatcher matcher = BootstrapMatcher.forCluster(cluster);
 
         return new KafkaClusterOverviewResponse(
             buildClusterSummary(cluster),
@@ -126,9 +125,9 @@ public class KafkaClusterOverviewService {
             countTopics(resolvedNs, name),
             countUsers(resolvedNs, name),
             gatherRebalances(resolvedNs, name),
-            findConnectedConnects(null, bootstrapAddresses),
-            findConnectedMirrorMakers(null, bootstrapAddresses),
-            findConnectedBridges(null, bootstrapAddresses),
+            findConnectedConnects(null, matcher),
+            findConnectedMirrorMakers(null, matcher),
+            findConnectedBridges(null, matcher),
             gatherDrainCleaner(),
             Instant.now());
     }
@@ -222,13 +221,13 @@ public class KafkaClusterOverviewService {
     }
 
     private List<ConnectSummary> findConnectedConnects(final String namespace,
-                                                       final Set<String> bootstrapAddresses) {
+                                                       final BootstrapMatcher matcher) {
         try {
             List<KafkaConnectResponse> allConnects = connectService.listConnects(namespace);
             return allConnects.stream()
-                .filter(c -> BootstrapMatcher.matchesBootstrap(c.bootstrapServers(), bootstrapAddresses))
+                .filter(c -> matcher.matches(c.namespace(), c.bootstrapServers()))
                 .map(c -> {
-                    int connectorCount = countConnectors(namespace, c.name());
+                    int connectorCount = countConnectors(c.namespace(), c.name());
                     Integer replicas = c.replicas() != null ? c.replicas().expected() : null;
                     return new ConnectSummary(c.name(), c.namespace(),
                         c.readiness(), replicas, connectorCount);
@@ -241,11 +240,11 @@ public class KafkaClusterOverviewService {
     }
 
     private List<MirrorMakerSummary> findConnectedMirrorMakers(final String namespace,
-                                                               final Set<String> bootstrapAddresses) {
+                                                               final BootstrapMatcher matcher) {
         try {
             List<KafkaMirrorMaker2Response> allMm2 = mirrorMakerService.listMirrorMakers(namespace);
             return allMm2.stream()
-                .filter(m -> BootstrapMatcher.mm2ConnectsToCluster(m, bootstrapAddresses))
+                .filter(matcher::matches)
                 .map(m -> {
                     Integer replicas = m.replicas() != null ? m.replicas().expected() : null;
                     int mirrorCount = m.sourceClusterAliases() != null
@@ -261,11 +260,11 @@ public class KafkaClusterOverviewService {
     }
 
     private List<BridgeSummary> findConnectedBridges(final String namespace,
-                                                     final Set<String> bootstrapAddresses) {
+                                                     final BootstrapMatcher matcher) {
         try {
             List<KafkaBridgeResponse> allBridges = bridgeService.listBridges(namespace);
             return allBridges.stream()
-                .filter(b -> BootstrapMatcher.matchesBootstrap(b.bootstrapServers(), bootstrapAddresses))
+                .filter(b -> matcher.matches(b.namespace(), b.bootstrapServers()))
                 .map(b -> {
                     Integer replicas = b.replicas() != null ? b.replicas().expected() : null;
                     return new BridgeSummary(b.name(), b.namespace(), b.readiness(), replicas);
