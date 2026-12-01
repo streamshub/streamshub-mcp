@@ -2442,6 +2442,7 @@ This phase tests all three server-side error handling patterns under RBAC restri
 
 ### T19.6 — list_kafka_node_pools (per cluster)
 - **Tool:** `list_kafka_node_pools`
+- **Args:** `clusterName: mcp-cluster` (add `namespace: strimzi-kafka` if the phase 20 fixture, a second `mcp-cluster` in `strimzi-kafka-2`, also exists; otherwise the call is AMBIGUOUS, see T20.10)
 - **Expected:** Each cluster has its own pools
 
 ### T19.7 — get_strimzi_kafka_cluster_overview (per cluster)
@@ -2505,6 +2506,33 @@ This phase tests all three server-side error handling patterns under RBAC restri
 - **Tool:** `diagnose_kafka_cluster`
 - **Args:** `clusterName: mcp-cluster, namespace: strimzi-kafka`
 - **Expected:** Success, targets correct cluster
+
+### T20.10 — list tools (ambiguous cluster name, no namespace)
+- **Tools:** `list_kafka_node_pools`, `list_kafka_topics`, `list_kafka_users`, `get_kafka_user_acls_matrix` (one call each)
+- **Args:** `clusterName: mcp-cluster`
+- **Expected:** each fails with `-32602`, `error.data.category = "AMBIGUOUS"`, `error.data.candidates` lists `strimzi-kafka` and `strimzi-kafka-2`; no merged list is returned
+
+### T20.11 — list_kafka_node_pools (resolved via namespace)
+- **Tool:** `list_kafka_node_pools`
+- **Args:** `clusterName: mcp-cluster, namespace: strimzi-kafka-2`
+- **Expected:** only the pools of the `strimzi-kafka-2` cluster, every item with `namespace: strimzi-kafka-2`
+
+### T20.12 — list tools (unique cluster name, no namespace)
+- **Tool:** `list_kafka_node_pools`
+- **Args:** `clusterName: mcp-cluster-2` (needs the phase 19 fixture)
+- **Expected:** success without a namespace; unchanged behaviour when only one cluster has the name
+
+### T20.13 — node pool tools (same pool name in both namespaces)
+- **Precondition:** create the same-named pool in both namespaces (see the fixture below).
+- **Tools:** `get_kafka_node_pool`, `get_kafka_node_pool_pods`, `diagnose_kafka_node_pool`
+- **Args:** `clusterName: mcp-cluster, nodePoolName: dup-pool` (no namespace)
+- **Expected:** `get_*` fail with `-32602` `AMBIGUOUS` and both namespaces as candidates; `diagnose_kafka_node_pool` asks which namespace to use (elicitation) or returns the same `AMBIGUOUS` error when the client cannot elicit. With `namespace: strimzi-kafka-2` each succeeds for that namespace's pool.
+- **Fixture:** `kubectl -n <ns> apply` of a `KafkaNodePool` named `dup-pool` with label `strimzi.io/cluster: mcp-cluster`, `replicas: 1`, `roles: [broker]` and `ephemeral` storage, in both `strimzi-kafka` and `strimzi-kafka-2`; delete both afterwards.
+
+### T20.14 — invalid names
+- **Tools:** `get_kafka_node_pool_pods`, `get_kafka_connect_pods`, `get_kafka_connect_logs`, `get_strimzi_operator_pod`
+- **Args:** a name or namespace with an uppercase letter or underscore (for example `Bad_Name`)
+- **Expected:** `-32602`, `error.data.category = "INVALID_PARAMS"`, no Kubernetes call
 
 ---
 
@@ -2689,3 +2717,8 @@ This phase tests all three server-side error handling patterns under RBAC restri
 | 20    | T20.7   | compare (cross-ns) | cross-ns | | |
 | 20    | T20.8   | bootstrap servers (per ns) | cross-ns | | |
 | 20    | T20.9   | diagnose (with ns) | cross-ns | | |
+| 20    | T20.10  | list tools (ambiguous) | cross-ns | | |
+| 20    | T20.11  | list node pools (resolved ns) | cross-ns | | |
+| 20    | T20.12  | list tools (unique name) | cross-ns, multi-cluster | | |
+| 20    | T20.13  | node pool tools (duplicate pool) | cross-ns | | |
+| 20    | T20.14  | invalid names | core | | |
