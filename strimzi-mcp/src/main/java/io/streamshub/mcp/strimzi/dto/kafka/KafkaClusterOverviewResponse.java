@@ -17,7 +17,7 @@ import java.util.Map;
  * which KafkaConnect/Bridge resources connect to it.
  *
  * @param cluster       the Kafka cluster identity and health
- * @param operator      the Strimzi operator managing this cluster (null if not found)
+ * @param operator      the Strimzi operator managing this cluster (null if not found or not readable)
  * @param nodePools     the node pools belonging to this cluster
  * @param topics        topic count and readiness breakdown
  * @param users         user count and readiness breakdown
@@ -25,7 +25,9 @@ import java.util.Map;
  * @param kafkaConnects    KafkaConnect clusters connected to this Kafka cluster
  * @param kafkaMirrorMakers KafkaMirrorMaker2 instances connected to this Kafka cluster
  * @param kafkaBridges     KafkaBridge instances connected to this Kafka cluster
- * @param drainCleaner     Drain Cleaner readiness (null if not deployed)
+ * @param drainCleaner     Drain Cleaner readiness (null if not deployed or not readable)
+ * @param warnings      sections that could not be read (lookup failed), as {@code "section: reason"};
+ *                      a section that is simply absent is omitted without a warning
  * @param timestamp     when this overview was generated
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -40,6 +42,7 @@ public record KafkaClusterOverviewResponse(
     @JsonProperty("kafka_mirror_makers") List<MirrorMakerSummary> kafkaMirrorMakers,
     @JsonProperty("kafka_bridges") List<BridgeSummary> kafkaBridges,
     @JsonProperty("drain_cleaner") DrainCleanerSummary drainCleaner,
+    @JsonProperty("warnings") @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> warnings,
     @JsonProperty("timestamp") Instant timestamp
 ) {
 
@@ -152,7 +155,7 @@ public record KafkaClusterOverviewResponse(
      * @param namespace      the namespace
      * @param readiness      the readiness status
      * @param replicas       the replica count
-     * @param connectorCount number of KafkaConnector resources deployed
+     * @param connectorCount number of KafkaConnector resources deployed (null if they could not be listed)
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record ConnectSummary(
@@ -160,7 +163,7 @@ public record KafkaClusterOverviewResponse(
         @JsonProperty("namespace") String namespace,
         @JsonProperty("readiness") String readiness,
         @JsonProperty("replicas") Integer replicas,
-        @JsonProperty("connector_count") int connectorCount
+        @JsonProperty("connector_count") Integer connectorCount
     ) {
     }
 

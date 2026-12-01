@@ -78,7 +78,7 @@ class KafkaClusterOverviewToolsTest {
                 List.of(),
                 List.of(),
                 new DrainCleanerSummary("strimzi-drain-cleaner", "strimzi-drain-cleaner", "Ready", 1),
-                Instant.now())
+                List.of(), Instant.now())
         );
 
         client.when()
@@ -119,7 +119,7 @@ class KafkaClusterOverviewToolsTest {
                 List.of(),
                 List.of(),
                 null,
-                Instant.now())
+                null, Instant.now())
         );
 
         client.when()
@@ -146,7 +146,7 @@ class KafkaClusterOverviewToolsTest {
                 ResourceCount.of(2, 2, 0),
                 new RebalanceSummary(0, 0, null),
                 List.of(), List.of(), List.of(), null,
-                Instant.now())
+                null, Instant.now())
         );
 
         client.when()

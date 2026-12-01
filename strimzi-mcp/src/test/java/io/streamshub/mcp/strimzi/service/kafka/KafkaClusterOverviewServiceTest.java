@@ -28,7 +28,10 @@ import io.strimzi.api.kafka.model.user.KafkaUser;
 import io.strimzi.api.kafka.model.user.KafkaUserBuilder;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 
@@ -36,6 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -222,8 +226,76 @@ class KafkaClusterOverviewServiceTest {
         KafkaClusterOverviewResponse response = overviewService.getOverview(NS, CLUSTER);
 
         assertNull(response.nodePools(), "A failing node-pool query degrades to null");
+        assertEquals(List.of("node_pools: lookup failed: boom"), response.warnings(),
+            "The failed section is reported, not silently dropped");
         assertNotNull(response.cluster(), "The rest of the overview is still built");
         assertEquals(CLUSTER, response.cluster().name());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"operator", "node_pools", "topics", "users", "rebalances",
+        "kafka_connects", "kafka_mirror_makers", "kafka_bridges", "drain_cleaner"})
+    @DisplayName("getOverview_sectionLookupFails_omitsSectionAndWarns")
+    void getOverview_sectionLookupFails_omitsSectionAndWarns(final String section) {
+        RuntimeException forbidden = new RuntimeException("403 Forbidden");
+        switch (section) {
+            case "operator" -> when(operatorService.listOperators(any())).thenThrow(forbidden);
+            case "node_pools" -> when(nodePoolService.listNodePools(any(), anyString())).thenThrow(forbidden);
+            case "topics" -> when(k8sService.queryResourcesByLabel(eq(KafkaTopic.class), any(), anyString(),
+                anyString())).thenThrow(forbidden);
+            case "users" -> when(k8sService.queryResourcesByLabel(eq(KafkaUser.class), any(), anyString(),
+                anyString())).thenThrow(forbidden);
+            case "rebalances" -> when(rebalanceService.listRebalances(any(), anyString())).thenThrow(forbidden);
+            case "kafka_connects" -> when(connectService.listConnects(any())).thenThrow(forbidden);
+            case "kafka_mirror_makers" -> when(mirrorMakerService.listMirrorMakers(any())).thenThrow(forbidden);
+            case "kafka_bridges" -> when(bridgeService.listBridges(any())).thenThrow(forbidden);
+            default -> when(drainCleanerService.listDrainCleaners(any())).thenThrow(forbidden);
+        }
+
+        KafkaClusterOverviewResponse response = overviewService.getOverview(NS, CLUSTER);
+
+        assertEquals(List.of(section + ": lookup failed: 403 Forbidden"), response.warnings());
+        Object value = switch (section) {
+            case "operator" -> response.operator();
+            case "node_pools" -> response.nodePools();
+            case "topics" -> response.topics();
+            case "users" -> response.users();
+            case "rebalances" -> response.rebalances();
+            case "kafka_connects" -> response.kafkaConnects();
+            case "kafka_mirror_makers" -> response.kafkaMirrorMakers();
+            case "kafka_bridges" -> response.kafkaBridges();
+            default -> response.drainCleaner();
+        };
+        assertNull(value, "A failed lookup omits the section");
+    }
+
+    @Test
+    @DisplayName("getOverview_nothingFound_omitsSectionsWithoutWarnings")
+    void getOverview_nothingFound_omitsSectionsWithoutWarnings() {
+        KafkaClusterOverviewResponse response = overviewService.getOverview(NS, CLUSTER);
+
+        assertNull(response.operator());
+        assertNull(response.drainCleaner());
+        assertTrue(response.warnings().isEmpty(),
+            "A resource that is genuinely absent is not a warning");
+    }
+
+    @Test
+    @DisplayName("getOverview_connectorLookupFails_omitsConnectorCountAndWarns")
+    void getOverview_connectorLookupFails_omitsConnectorCountAndWarns() {
+        KafkaConnectResponse connect = KafkaConnectResponse.of(
+            "my-connect", NS, "Ready", ReplicasInfo.of(1, 1), "4.2.0",
+            CLUSTER + "-kafka-bootstrap:9092", null, null, List.of(), List.of(),
+            null, null, null, null);
+        when(connectService.listConnects(any())).thenReturn(List.of(connect));
+        when(connectorService.listConnectors(any(), anyString())).thenThrow(new RuntimeException("403 Forbidden"));
+
+        KafkaClusterOverviewResponse response = overviewService.getOverview(NS, CLUSTER);
+
+        assertEquals(1, response.kafkaConnects().size());
+        assertNull(response.kafkaConnects().getFirst().connectorCount(),
+            "A connector count that could not be read is not 0");
+        assertEquals(List.of("kafka_connectors(my-connect): lookup failed: 403 Forbidden"), response.warnings());
     }
 
     @Test
