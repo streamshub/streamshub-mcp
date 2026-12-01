@@ -89,11 +89,19 @@ teardown_prometheus() {
 }
 
 deploy_loki() {
-    "$SCRIPT_DIR/setup-loki.sh" deploy
+    if [ "$OCP" = true ]; then
+        "$SCRIPT_DIR/setup-loki.sh" deploy
+    else
+        "$SCRIPT_DIR/setup-loki-kind.sh" deploy
+    fi
 }
 
 teardown_loki() {
-    "$SCRIPT_DIR/setup-loki.sh" teardown
+    if [ "$OCP" = true ]; then
+        "$SCRIPT_DIR/setup-loki.sh" teardown
+    else
+        "$SCRIPT_DIR/setup-loki-kind.sh" teardown
+    fi
 }
 
 deploy_elasticsearch() {
@@ -375,7 +383,11 @@ deploy() {
         echo "Monitoring namespace: monitoring"
     fi
     if [ "$INSTALL_LOKI" = true ]; then
-        echo "Logging namespace:   openshift-logging"
+        if [ "$OCP" = true ]; then
+            echo "Logging namespace:   openshift-logging"
+        else
+            echo "Logging namespace:   logging"
+        fi
     fi
     if [ "$INSTALL_ELASTICSEARCH" = true ]; then
         if [ "$OCP" = true ]; then
@@ -413,7 +425,11 @@ deploy() {
         echo "  kubectl get pods -n monitoring"
     fi
     if [ "$INSTALL_LOKI" = true ]; then
-        echo "  kubectl get pods -n openshift-logging"
+        if [ "$OCP" = true ]; then
+            echo "  kubectl get pods -n openshift-logging"
+        else
+            echo "  kubectl get pods -n logging"
+        fi
     fi
     if [ "$INSTALL_ELASTICSEARCH" = true ]; then
         echo "  kubectl get pods -n elasticsearch"
@@ -582,7 +598,7 @@ case "$COMMAND" in
         echo "Options:"
         echo "  --ocp            Use OpenShift route listener (default: NodePort)"
         echo "  --prometheus     Also deploy/remove Prometheus for metrics collection"
-        echo "  --loki           Also deploy/remove Loki for log collection (OpenShift only)"
+        echo "  --loki           Also deploy/remove Loki for log collection (OpenShift: LokiStack, otherwise standalone Loki + Alloy)"
         echo "  --elasticsearch  Also deploy/remove Elasticsearch for log collection (Kind clusters)"
         echo "  --drain-cleaner  Also deploy/remove Strimzi Drain Cleaner"
         echo "  --connect        Also deploy/remove KafkaConnect with a sample connector"

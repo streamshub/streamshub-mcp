@@ -31,7 +31,7 @@ You can pass additional flags to deploy observability infrastructure alongside S
 # Deploy Strimzi with Prometheus for metrics collection
 ./dev/scripts/setup-strimzi.sh deploy --prometheus
 
-# Deploy Strimzi with Loki for log collection (OpenShift only)
+# Deploy Strimzi with Loki for log collection (OpenShift Logging with --ocp, standalone Loki otherwise)
 ./dev/scripts/setup-strimzi.sh deploy --loki
 
 # Deploy Strimzi with both

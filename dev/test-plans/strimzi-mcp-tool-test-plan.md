@@ -19,6 +19,17 @@ The dev environment is deployed via:
   --test-clients --jaeger
 ```
 
+On plain Kubernetes (kind), omit `--ocp`; `--loki` then deploys standalone Loki and Alloy (`setup-loki-kind.sh`) and
+`--prometheus` deploys the Prometheus operator and instance. Deploy the MCP server with the matching flags:
+
+```bash
+# OpenShift
+./dev/scripts/dev-deploy.sh <image> --ocp --loki --prometheus --sensitive
+
+# kind (Docker or Podman; loads the image, uses the loaded copy and in-cluster Loki and Prometheus without auth)
+./dev/scripts/dev-deploy.sh <image> --kind --loki --prometheus --sensitive
+```
+
 The Kafka version used throughout this plan is the one pinned in
 `dev/manifests/strimzi/kafka/010-Kafka.yaml` (currently `4.3.1`, metadata version `4.3-IV0`).
 Update the expected versions below when the manifests are bumped.
