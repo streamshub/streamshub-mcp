@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.List;
 import java.util.Map;
 
 import static io.streamshub.mcp.systemtest.TestTags.REGRESSION;
@@ -172,6 +173,61 @@ class CrossNamespaceAdminST extends AbstractST {
                 assertEquals(Constants.KAFKA_NAMESPACE_2, cluster.path("namespace").asText(),
                     "Should resolve to namespace 2");
                 assertEquals("Ready", cluster.path("readiness").asText());
+            })
+            .thenAssertResults();
+    }
+
+    @Test
+    @Story("list tools return AMBIGUOUS instead of merging same-named clusters")
+    void testListToolsAmbiguousClusterName() {
+        for (String tool : List.of("list_kafka_node_pools", "list_kafka_topics", "list_kafka_users",
+                "get_kafka_user_acls_matrix")) {
+            mcpClient.when()
+                .toolsCall(tool)
+                .withArguments(Map.of("clusterName", Constants.KAFKA_CLUSTER_NAME))
+                .withErrorAssert(error -> {
+                    LOGGER.info("{} disambiguation error: {}", tool, error.message());
+                    assertToolProtocolError(error, -32602, "AMBIGUOUS", "multiple",
+                        Constants.KAFKA_NAMESPACE, Constants.KAFKA_NAMESPACE_2, "Please specify namespace");
+                })
+                .send()
+                .thenAssertResults();
+        }
+    }
+
+    @Test
+    @Story("node pool tools return AMBIGUOUS for a pool name that exists in both namespaces")
+    void testNodePoolToolsAmbiguousPoolName() {
+        for (String tool : List.of("get_kafka_node_pool", "get_kafka_node_pool_pods")) {
+            mcpClient.when()
+                .toolsCall(tool)
+                .withArguments(Map.of("clusterName", Constants.KAFKA_CLUSTER_NAME, "nodePoolName", "broker-np"))
+                .withErrorAssert(error -> {
+                    LOGGER.info("{} disambiguation error: {}", tool, error.message());
+                    assertToolProtocolError(error, -32602, "AMBIGUOUS", "multiple",
+                        Constants.KAFKA_NAMESPACE, Constants.KAFKA_NAMESPACE_2, "Please specify namespace");
+                })
+                .send()
+                .thenAssertResults();
+        }
+    }
+
+    @Test
+    @Story("list_kafka_node_pools with namespace returns only that cluster's pools")
+    void testListNodePoolsResolvedNamespace() {
+        Map<String, Object> args = Map.of(
+            "clusterName", Constants.KAFKA_CLUSTER_NAME,
+            "namespace", Constants.KAFKA_NAMESPACE_2);
+
+        mcpClient.when()
+            .toolsCall("list_kafka_node_pools", args, response -> {
+                JsonNode pools = assertToolSuccess(response).path("items");
+
+                LOGGER.debug("list_kafka_node_pools (ns-2) response:\n{}", response.content().getFirst().asText().text());
+                assertEquals(2, pools.size(), "Only the namespace 2 cluster's pools");
+                for (JsonNode pool : pools) {
+                    assertEquals(Constants.KAFKA_NAMESPACE_2, pool.path("namespace").asText());
+                }
             })
             .thenAssertResults();
     }
