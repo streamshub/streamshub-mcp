@@ -11,6 +11,7 @@ import io.fabric8.kubernetes.api.model.PodList;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.api.model.apps.DeploymentList;
 import io.fabric8.kubernetes.client.KubernetesClient;
+import io.fabric8.kubernetes.client.KubernetesClientException;
 import io.fabric8.kubernetes.client.dsl.AppsAPIGroupDSL;
 import io.fabric8.kubernetes.client.dsl.FilterWatchListDeletable;
 import io.fabric8.kubernetes.client.dsl.MixedOperation;
@@ -31,12 +32,14 @@ import io.strimzi.api.kafka.model.nodepool.KafkaNodePool;
 import io.strimzi.api.kafka.model.nodepool.KafkaNodePoolList;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -132,8 +135,65 @@ class KafkaClusterDiagnosticServiceTest {
         assertNotNull(report);
         assertNotNull(report.cluster());
         assertEquals("Error", report.cluster().readiness());
+        assertStepFailed(report.stepsFailed(), report.stepsCompleted(), "users");
         // Some steps should have failed (metrics at least, since no provider is mocked)
         assertTrue(report.stepsCompleted().contains("cluster_status"));
+    }
+
+    @Test
+    @DisplayName("diagnose_drainCleanerLookupForbidden_omitsSectionAndRecordsStepFailed")
+    void diagnose_drainCleanerLookupForbidden_omitsSectionAndRecordsStepFailed() {
+        setupKafkaCluster("my-cluster", "kafka", true);
+        setupNodePools("kafka");
+        // Namespace-scoped RBAC: the cluster-wide Deployment lookup is forbidden
+        when(kubernetesClient.resources(Deployment.class))
+            .thenThrow(new KubernetesClientException("Forbidden: deployments.apps is forbidden (403)"));
+
+        KafkaClusterDiagnosticReport report = diagnosticService.diagnose(
+            "kafka", "my-cluster", null, null,
+            null, null, null, null);
+
+        assertNull(report.drainCleaner(), "A failed lookup must not be reported as 'not deployed'");
+        assertNotNull(report.stepsFailed());
+        assertTrue(report.stepsFailed().stream()
+                .anyMatch(f -> f.startsWith("drain_cleaner: ") && f.contains("Drain Cleaner")),
+            "Failed steps: " + report.stepsFailed());
+        assertFalse(report.stepsCompleted().contains("drain_cleaner"));
+    }
+
+    @Test
+    @DisplayName("diagnose_drainCleanerAbsent_reportsNotDeployedWithoutFailedStep")
+    void diagnose_drainCleanerAbsent_reportsNotDeployedWithoutFailedStep() {
+        setupKafkaCluster("my-cluster", "kafka", true);
+        setupNodePools("kafka");
+
+        KafkaClusterDiagnosticReport report = diagnosticService.diagnose(
+            "kafka", "my-cluster", null, null,
+            null, null, null, null);
+
+        assertNotNull(report.drainCleaner());
+        assertFalse(report.drainCleaner().deployed());
+        assertTrue(report.stepsCompleted().contains("drain_cleaner"));
+        assertTrue(report.stepsFailed() == null
+            || report.stepsFailed().stream().noneMatch(f -> f.startsWith("drain_cleaner")));
+    }
+
+    @Test
+    @DisplayName("diagnose_nodePoolListFails_reportsNullNotEmptyAndRecordsStepFailed")
+    void diagnose_nodePoolListFails_reportsNullNotEmptyAndRecordsStepFailed() {
+        setupKafkaCluster("my-cluster", "kafka", true);
+        when(kubernetesClient.resources(KafkaNodePool.class))
+            .thenThrow(new KubernetesClientException("Forbidden: kafkanodepools is forbidden (403)"));
+
+        KafkaClusterDiagnosticReport report = diagnosticService.diagnose(
+            "kafka", "my-cluster", null, null,
+            null, null, null, null);
+
+        assertNull(report.nodePools(), "A failed lookup must not look like zero node pools");
+        assertNotNull(report.stepsFailed());
+        assertTrue(report.stepsFailed().stream().anyMatch(f -> f.startsWith("node_pools: ")),
+            "Failed steps: " + report.stepsFailed());
+        assertFalse(report.stepsCompleted().contains("node_pools"));
     }
 
     @Test
@@ -220,5 +280,13 @@ class KafkaClusterDiagnosticServiceTest {
         EventList emptyEventList = new EventList();
         emptyEventList.setItems(List.of());
         Mockito.lenient().when(fieldEventOp.list()).thenReturn(emptyEventList);
+    }
+
+    private static void assertStepFailed(final java.util.List<String> failed, final java.util.List<String> completed,
+                                         final String step) {
+        assertNotNull(failed, "A failing step must be reported in steps_failed");
+        assertTrue(failed.stream().anyMatch(f -> f.startsWith(step + ": ")),
+            "Expected a failed '" + step + "' step with its reason, got: " + failed);
+        assertFalse(completed.contains(step), "A failed step must not be reported as completed");
     }
 }

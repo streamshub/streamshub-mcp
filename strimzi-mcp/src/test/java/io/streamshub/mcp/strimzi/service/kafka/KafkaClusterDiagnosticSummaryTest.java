@@ -6,6 +6,7 @@ package io.streamshub.mcp.strimzi.service.kafka;
 
 import io.streamshub.mcp.strimzi.dto.draincleaner.DrainCleanerReadinessResponse;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaClusterResponse;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -41,6 +42,16 @@ class KafkaClusterDiagnosticSummaryTest {
 
         assertEquals(true, summary.get("drain_cleaner_ready"));
         assertEquals(List.of("TLS certificate"), summary.get("drain_cleaner_unverified_checks"));
+    }
+
+    @Test
+    @DisplayName("buildPhase1Summary_lookupsFailed_omitsDrainCleanerAndNodePoolKeys")
+    void buildPhase1Summary_lookupsFailed_omitsDrainCleanerAndNodePoolKeys() {
+        Map<String, Object> summary = service.buildPhase1Summary(CLUSTER, null, null, null, null);
+
+        assertFalse(summary.containsKey("drain_cleaner_deployed"));
+        assertFalse(summary.containsKey("drain_cleaner_ready"));
+        assertFalse(summary.containsKey("node_pool_count"));
     }
 
     @Test
