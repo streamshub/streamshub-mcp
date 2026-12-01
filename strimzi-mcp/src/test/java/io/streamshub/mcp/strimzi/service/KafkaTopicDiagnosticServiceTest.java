@@ -166,6 +166,7 @@ class KafkaTopicDiagnosticServiceTest {
 
         assertNotNull(report);
         assertTrue(report.stepsCompleted().contains("topic_status"));
+        assertStepFailed(report.stepsFailed(), report.stepsCompleted(), "cluster_status");
     }
 
     @Test
@@ -256,5 +257,13 @@ class KafkaTopicDiagnosticServiceTest {
         Resource kafkaResource = Mockito.mock(Resource.class);
         when(nsKafkaOp.withName(name)).thenReturn(kafkaResource);
         when(kafkaResource.get()).thenReturn(kafka);
+    }
+
+    private static void assertStepFailed(final java.util.List<String> failed, final java.util.List<String> completed,
+                                         final String step) {
+        assertNotNull(failed, "A failing step must be reported in steps_failed");
+        assertTrue(failed.stream().anyMatch(f -> f.startsWith(step + ": ")),
+            "Expected a failed '" + step + "' step with its reason, got: " + failed);
+        assertFalse(completed.contains(step), "A failed step must not be reported as completed");
     }
 }

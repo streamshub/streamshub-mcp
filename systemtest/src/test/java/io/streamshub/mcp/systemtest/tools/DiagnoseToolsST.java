@@ -461,6 +461,8 @@ class DiagnoseToolsST extends AbstractST {
                     }
                 }
                 assertTrue(hasPreflight, "steps_completed should contain 'preflight_checks'");
+                assertTrue(root.path("steps_degraded").isMissingNode(),
+                    "A healthy cluster has no degraded steps");
             })
             .thenAssertResults();
     }

@@ -9,6 +9,7 @@ import io.fabric8.kubernetes.api.model.PodList;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.api.model.apps.DeploymentList;
 import io.fabric8.kubernetes.client.KubernetesClient;
+import io.fabric8.kubernetes.client.KubernetesClientException;
 import io.fabric8.kubernetes.client.dsl.AppsAPIGroupDSL;
 import io.fabric8.kubernetes.client.dsl.MixedOperation;
 import io.fabric8.kubernetes.client.dsl.NonNamespaceOperation;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -116,6 +118,8 @@ class KafkaMetricsDiagnosticServiceTest {
     @Test
     void testStepFailureDoesNotAbortWorkflow() {
         setupKafkaCluster("my-cluster", "kafka", false);
+        when(kubernetesClient.resources(Pod.class))
+            .thenThrow(new KubernetesClientException("Forbidden: pods is forbidden (403)"));
 
         KafkaMetricsDiagnosticReport report = diagnosticService.diagnose(
             "kafka", "my-cluster", "high latency",
@@ -125,6 +129,7 @@ class KafkaMetricsDiagnosticServiceTest {
         assertNotNull(report);
         assertNotNull(report.cluster());
         assertEquals("Error", report.cluster().readiness());
+        assertStepFailed(report.stepsFailed(), report.stepsCompleted(), "pod_health");
         assertTrue(report.stepsCompleted().contains("cluster_status"));
     }
 
@@ -178,5 +183,13 @@ class KafkaMetricsDiagnosticServiceTest {
         Resource kafkaResource = Mockito.mock(Resource.class);
         when(nsKafkaOp.withName(name)).thenReturn(kafkaResource);
         when(kafkaResource.get()).thenReturn(kafka);
+    }
+
+    private static void assertStepFailed(final java.util.List<String> failed, final java.util.List<String> completed,
+                                         final String step) {
+        assertNotNull(failed, "A failing step must be reported in steps_failed");
+        assertTrue(failed.stream().anyMatch(f -> f.startsWith(step + ": ")),
+            "Expected a failed '" + step + "' step with its reason, got: " + failed);
+        assertFalse(completed.contains(step), "A failed step must not be reported as completed");
     }
 }
