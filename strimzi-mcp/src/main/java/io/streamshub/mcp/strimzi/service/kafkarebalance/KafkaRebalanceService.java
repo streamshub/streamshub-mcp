@@ -4,6 +4,7 @@
  */
 package io.streamshub.mcp.strimzi.service.kafkarebalance;
 
+import io.streamshub.mcp.common.config.KubernetesConstants;
 import io.streamshub.mcp.common.dto.ConditionInfo;
 import io.streamshub.mcp.common.dto.ReconciliationInfo;
 import io.streamshub.mcp.common.service.KubernetesQueryException;
@@ -22,6 +23,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -215,11 +217,21 @@ public class KafkaRebalanceService {
         if (rebalance.getStatus() == null || rebalance.getStatus().getConditions() == null) {
             return STATE_UNKNOWN;
         }
-        return rebalance.getStatus().getConditions().stream()
-            .filter(c -> "True".equals(c.getStatus()))
+        List<Condition> active = rebalance.getStatus().getConditions().stream()
+            .filter(c -> KubernetesConstants.Conditions.STATUS_TRUE.equals(c.getStatus()))
+            .toList();
+        // Strimzi writes validation warnings first (type=Warning, status=True); the state is the first
+        // true condition whose type is a KafkaRebalanceState, as in Strimzi's own KafkaRebalanceUtils.
+        return active.stream()
             .map(Condition::getType)
+            .filter(KafkaRebalanceService::isRebalanceState)
             .findFirst()
+            .or(() -> active.stream().map(Condition::getType).findFirst())
             .orElse(STATE_UNKNOWN);
+    }
+
+    private static boolean isRebalanceState(final String type) {
+        return Arrays.stream(KafkaRebalanceState.values()).anyMatch(s -> s.name().equals(type));
     }
 
     private String extractMode(final KafkaRebalance rebalance) {
