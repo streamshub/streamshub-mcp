@@ -37,7 +37,7 @@ Scan the changed files and classify into categories. This guides which checks ap
 ### 2.1 — Architecture & Layer Rules (all PRs)
 
 - [ ] Tools are thin wrappers — no business logic, no try/catch inside tool methods.
-- [ ] Services contain all logic and throw structured `McpException`s via `McpErrors` (`notFound`/`invalidParams`/`ambiguous`/`forbidden`) for user-facing errors; plain `ToolCallException` only for rate-limit/cancellation.
+- [ ] Services contain all logic and throw structured `McpException`s via `McpErrors` (`notFound`/`invalidParams`/`ambiguous`) for user-facing errors; plain `ToolCallException` only for rate-limit/cancellation.
 - [ ] DTOs are immutable `record` types with `@JsonProperty` + `@JsonInclude(NON_NULL)`.
 - [ ] DTO construction uses static factory methods (`of()`, `empty()`) — not `new` directly in callers.
 - [ ] Metrics queries go through `MetricsQueryService`, never via direct `MetricsProvider` injection in domain services.

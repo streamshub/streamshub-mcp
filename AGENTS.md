@@ -59,6 +59,7 @@ Documentation updates are mandatory and must be completed before the task is con
 - **`loki-log-provider`** (`streamshub-loki-log-provider`) - Loki log provider (pluggable, replaceable JAR)
 - **`opensearch-log-provider`** (`streamshub-opensearch-log-provider`) - OpenSearch log provider (pluggable, replaceable JAR)
 - **`strimzi-mcp`** (`strimzi-mcp`) - MCP Server for Strimzi: Kafka management tools and services
+- **`systemtest`** (`systemtest`) - End-to-end system tests against a real cluster (not part of `./mvnw test`; see `dev/docs/TESTING.md`)
 
 ## Build & Test
 
@@ -254,7 +255,7 @@ io.streamshub.mcp.strimzi.
 │                        AnalyzeCapacityPrompt, CompareClusterConfigsPrompt, AuditSecurityPrompt,
 │                        AssessUpgradeReadinessPrompt, PromptCompletions)
 ├── resource/          → ResourceSubscriptionManager (Kubernetes watches → MCP notifications)
-├── resource/template/ → MCP resource templates and completions (6 templates)
+├── resource/template/ → MCP resource templates and completions
 ├── config/            → StrimziConstants (labels, resource URIs), StrimziToolsPrompts
 │   └── metrics/       → KafkaMetricCategories, KafkaExporterMetricCategories,
 │                        KafkaBridgeMetricCategories, KafkaConnectMetricCategories,
@@ -289,7 +290,7 @@ io.streamshub.mcp.strimzi.
   one cluster share names such as `jvm_*`; the empty alternative keeps series from setups without the `strimzi_io_*` relabeling.
 - **Metrics aggregation** uses `AggregatedTimeSeries.fromSamples(samples, level)` to group and average
   metric samples by `AggregationLevel` (PARTITION → TOPIC → BROKER → CLUSTER). `MetricLabelFilter.labelsForAggregation()`
-  strips labels at each level. Each `*MetricCategories` class defines `finestLevel()` per category so the
+  strips labels at each level. Each `*MetricCategories` class defines `maxGranularity(category)` per category so the
   requested level is clamped to what the category supports. Results include summary statistics (min, max, avg, latest)
   and time-series compression for constant-value runs.
 - **Diagnostic services** orchestrate multi-step workflows by calling existing domain services.
@@ -368,7 +369,7 @@ All tool methods use native `@ToolGuardrails` to attach a guardrail palette:
 - **LogRedactionGuardrail** — redacts sensitive patterns from responses (fail-closed: redaction failure returns generic error)
 - **ResponseSizeLimitGuardrail** — fits oversized responses into `mcp.guardrail.max-response-bytes` (serialized bytes): shares the budget across large text fields with `FairShare` (unused share goes to the others), cuts at line boundaries via `TextTruncator` (pod logs keep the newest whole lines of every pod, sectioned by `LogCollectionService.POD_HEADER_PREFIX`), and flags it with root `truncated: true`, a `message` note, and `has_more`/`log_lines` on truncated `logs` objects. Leaves the response unchanged (WARN) when non-text content alone is too large.
 
-The guardrails run in the declared order. All 67 `@Tool` methods use this palette; only the rate-limit guardrail class varies per category.
+The guardrails run in the declared order. All `@Tool` methods use this palette; only the rate-limit guardrail class varies per category.
 
 **Tool-call metrics are NOT a guardrail.** They are recorded by the `@MeasuredTool` class-level CDI
 interceptor (`ToolMetricsInterceptor` → `ToolCallMetricsRecorder`), which wraps the whole invocation like
@@ -441,7 +442,7 @@ framework comparator is not configurable, so a build-independent alphabetical or
 available without an upstream change (tracked in #265).
 
 The production tool page size is set to `quarkus.mcp.server.tools.page-size=100` so the full
-tool list (67 tools) ships in a single `tools/list` page rather than the framework default
+tool list ships in a single `tools/list` page rather than the framework default
 of 50 (which would paginate into two pages).
 
 ### Tools with progress and cancellation
@@ -601,8 +602,7 @@ diagnostic services must extend:
 - Binds `mcp.log.tail-lines` → `defaultTailLines`
 - `performSampling(sampling, systemPrompt, data, maxTokens)` — sends a Sampling request and returns extracted text
 - `performSampling(sampling, systemPrompt, data, maxTokens, cancelled)` — overload with push-based cancellation support
-- `performAnalysis(sampling, systemPrompt, fullData)` — convenience wrapper using `analysisMaxTokens`
-- `performAnalysis(sampling, systemPrompt, fullData, cancelled)` — overload with push-based cancellation support
+- `performAnalysisMrtr(sampling, systemPrompt, fullData, key, requestState, cancelled)` — analysis Sampling request using `analysisMaxTokens`; works for stateful and stateless (MRTR) clients (see [Stateless clients](#stateless-clients-mrtr))
 - `performTriage(sampling, systemPrompt, phase1Summary)` — sends triage Sampling, parses JSON response to Map
 - `performTriage(sampling, systemPrompt, phase1Summary, cancelled)` — overload with push-based cancellation support
 
@@ -634,7 +634,7 @@ Compose existing DTOs into a single report. Follow the naming pattern `Kafka*Dia
 1. Create the report DTO in `strimzi-mcp/src/.../strimzi/dto/`
 2. Create the diagnostic service in `strimzi-mcp/src/.../strimzi/service/` extending
    `BaseDiagnosticService` (common/) — provides `objectMapper`, `triageMaxTokens`,
-   `analysisMaxTokens`, `defaultTailLines`, and the `performSampling()`, `performAnalysis()`,
+   `analysisMaxTokens`, `defaultTailLines`, and the `performSampling()`, `performAnalysisMrtr()`,
    `performTriage()` utility methods
 3. Add the `@Tool` method to `DiagnosticTools`
 4. Add the tool name to `McpDiscoveryTest.testToolDiscovery()` expected list
@@ -741,12 +741,12 @@ public class XxxCompletions {
 
     @CompletePrompt("prompt-name")
     CompletionResponse completePrompt(final CompleteContext context) {
-        return completionService.completeByArgName(context);
+        return completionService.completeByArgumentName(partial, context);
     }
 
     @CompleteResourceTemplate("resource-name")
     CompletionResponse completeResource(final CompleteContext context) {
-        return completionService.completeByArgName(context);
+        return completionService.completeByArgumentName(partial, context);
     }
 }
 ```

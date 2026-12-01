@@ -30,6 +30,6 @@ All content lives here in `.agents/skills/`. Each agent points to these files:
 
 1. Create the skill file in `.agents/skills/`
 2. Add a Claude Code symlink: `ln -s ../../.agents/skills/<name>.md .claude/commands/<name>.md`
-3. Create a Bob wrapper in `.bob/skills/streamshub-<name>/SKILL.md`
+3. Create a Bob wrapper in `.bob/skills/<name>/SKILL.md`
 4. Create a Cursor rule in `.cursor/rules/<name>.mdc`
 5. Update this README, `CONTRIBUTING.md`, `.github/copilot-instructions.md`, and `.windsurfrules`

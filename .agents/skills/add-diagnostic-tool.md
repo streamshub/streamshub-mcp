@@ -96,7 +96,7 @@ public class XxxDiagnosticService extends BaseDiagnosticService {
 - `defaultTailLines` — from `mcp.log.tail-lines`
 - `performSampling(sampling, systemPrompt, data, maxTokens)` — send Sampling request
 - `performTriage(sampling, systemPrompt, phase1Summary)` — send triage, parse JSON response
-- `performAnalysis(sampling, systemPrompt, fullData)` — send analysis request
+- `performAnalysisMrtr(sampling, systemPrompt, fullData, key, requestState, cancelled)` — send analysis request (stateful and stateless clients)
 
 ---
 
@@ -141,11 +141,12 @@ Map<String, Object> performTriagePhase(final Sampling sampling, final Map<String
 
 ```java
 @WithSpan("diagnose.xxx.analysis")
-String performAnalysisPhase(final Sampling sampling, final Map<String, Object> allData) {
+String performAnalysisPhase(final Sampling sampling, final Map<String, Object> allData,
+                            final String namespace, final AtomicBoolean cancelled) {
     if (sampling == null || !sampling.isSupported()) {
         return null; // Return raw data without analysis
     }
-    return performAnalysis(sampling, ANALYSIS_PROMPT, allData);
+    return performAnalysisMrtr(sampling, ANALYSIS_PROMPT, allData, "analysis", namespace, cancelled);
 }
 ```
 
