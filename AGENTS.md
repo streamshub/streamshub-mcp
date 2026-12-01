@@ -750,6 +750,10 @@ public record XxxResponse(
 - Record javadoc uses `@param` tags for each component
 - Do not add public `getX()`/`isX()` helpers to serialized records. Jackson serializes them as camelCase properties. Use a non-bean name, or `@JsonIgnore` if it must exist
 
+## Resource status semantics
+
+Each service derives `status`/`readiness` in its own private `determineResourceStatus` (the duplication is intentional). Every one calls `ReconciliationStatus.override(resource)` first: `Paused` when `strimzi.io/pause-reconciliation=true` or a `ReconciliationPaused` condition is `True`, then `Reconciling` when `metadata.generation > status.observedGeneration` (`observedGeneration` 0 or absent is not stale). Otherwise the `Ready` condition decides (`Ready`, `Error` for `Ready=False`, `NotReady`, `Unknown` without conditions). Code that switches on a status value, such as `TopicStatusFilter`, the fleet overview counters and the upgrade pre-flight checks, must handle `Paused` and `Reconciling`.
+
 ## Constants
 
 Constants are split across two modules:

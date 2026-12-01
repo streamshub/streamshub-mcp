@@ -34,9 +34,9 @@ KafkaConnect, KafkaBridge and KafkaMirrorMaker2 resources are matched to cluster
 *Returns:* Aggregated fleet summary including:
 
 * *Total clusters and brokers* -- aggregate counts
-* *Status distribution* -- count of clusters by readiness (ready, not_ready, error, unknown)
+* *Status distribution* -- count of clusters by readiness (ready, not_ready, error, unknown, paused, reconciling)
 * *Clusters* -- per-cluster summary with name, namespace, readiness, Kafka version, broker counts, age, and relationship counts (topics, users, active rebalances, connected KafkaConnect/Bridge/MirrorMaker2 instances in any namespace that point at the cluster)
-* *Warnings* -- clusters with health issues: NotReady, Error, or broker replica mismatch (capped at 20)
+* *Warnings* -- clusters with health issues: NotReady, Error, Paused, Reconciling, or broker replica mismatch (capped at 20)
 * *Resource errors* -- resource types that failed to load (fleet-level and per-cluster), distinguishing "0 found" from "failed to read"
 * *Namespace-local resources* (`namespace_local_resources`) -- with a `namespace` filter, the related resource types (`KafkaConnect`, `KafkaBridge`, `KafkaMirrorMaker2`) that were counted only in the filtered namespace, because listing them in all namespaces was forbidden (403), for example with namespace-scoped RBAC. Resources of these types in other namespaces that use the clusters are not counted. Any other listing failure is reported in `resource_errors` instead.
 

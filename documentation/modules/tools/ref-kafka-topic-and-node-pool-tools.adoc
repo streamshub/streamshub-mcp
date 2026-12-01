@@ -20,7 +20,7 @@ Returns paginated results.
 * `limit` (optional) -- Maximum number of topics to return per page (default: 100)
 * `offset` (optional) -- Zero-based offset for pagination (default: 0)
 * `nameFilter` (optional) -- Prefix or glob match on topic name. A value with no wildcard matches names that start with it; `*` matches any sequence and `?` any single character (for example, `orders-*`). Case-sensitive.
-* `statusFilter` (optional) -- One of `READY`, `NOT_READY`, `ERROR`, `UNKNOWN` (exact readiness state), or `UNMANAGED` (topics annotated `strimzi.io/managed=false`). Each readiness value matches exactly one status.
+* `statusFilter` (optional) -- One of `READY`, `NOT_READY`, `ERROR`, `PAUSED`, `RECONCILING`, `UNKNOWN` (exact readiness state), or `UNMANAGED` (topics annotated `strimzi.io/managed=false`). Each readiness value matches exactly one status.
 
 Filters are applied across all matching topics before pagination, so `total` and `has_more` reflect the filtered set.
 

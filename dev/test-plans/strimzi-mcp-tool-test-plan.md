@@ -680,6 +680,25 @@ Parameters: { "clusterName": "mcp-cluster-mirror", "topicName": "mcp-test-topic"
 - [ ] When the topic exists in more than five clusters, the message lists five and an `and N more` tail
 - [ ] On an estate with more than 2000 KafkaTopics, the plain not-found error is returned without the cluster hint
 
+### T3.11 - Paused and stale reconciliation reports `Paused` / `Reconciling`
+
+> Requires: `--test-clients`. Applies to both `[OpenShift]` and `[kind]`; use `oc` in place of `kubectl` on OpenShift. Restore the topic afterwards.
+
+```
+kubectl -n strimzi-kafka annotate kafkatopic mcp-test-topic strimzi.io/pause-reconciliation=true
+Tool: get_kafka_topic
+Parameters: { "clusterName": "mcp-cluster", "topicName": "mcp-test-topic" }
+Tool: list_kafka_topics
+Parameters: { "clusterName": "mcp-cluster", "statusFilter": "PAUSED" }
+kubectl -n strimzi-kafka annotate kafkatopic mcp-test-topic strimzi.io/pause-reconciliation-
+```
+
+**Expected:**
+- [ ] While annotated, `get_kafka_topic` returns `status: "Paused"` (not `Ready`) and `list_kafka_topics` with `PAUSED` returns the topic; `READY` does not
+- [ ] After removing the annotation the status returns to `Ready` once the operator reconciles
+- [ ] `get_kafka_fleet_overview` / `get_strimzi_kafka_cluster_overview` do not count the paused topic as ready
+- [ ] `Reconciling`: KafkaTopics are reconciled by the Topic Operator in the Entity Operator pod, so scale it to 0 (`kubectl -n strimzi-kafka scale deploy mcp-cluster-entity-operator --replicas=0`), bump the spec (`kubectl -n strimzi-kafka patch kafkatopic mcp-test-topic --type merge -p '{"spec":{"config":{"retention.ms":"7200000"}}}'`), and call `get_kafka_topic`: `status: "Reconciling"`, `reconciliation.up_to_date: false`. Restore with `kubectl -n strimzi-kafka patch kafkatopic mcp-test-topic --type merge -p '{"spec":{"config":{"retention.ms":null}}}'` and `kubectl -n strimzi-kafka scale deploy mcp-cluster-entity-operator --replicas=1`; the status returns to `Ready` after the Entity Operator is back (the cluster operator may restore the replica count itself within its reconciliation interval)
+
 ---
 
 ## Phase 4: KafkaNodePool Tools
@@ -942,6 +961,21 @@ Parameters: { "clusterName": "nonexistent-cluster-xyz" }
 - [ ] JSON-RPC error `-32002` with `error.data.category` `RESOURCE_NOT_FOUND` (not an empty matrix)
 - [ ] Message names `nonexistent-cluster-xyz`, no stack trace
 
+### T5.11 - Paused reconciliation reports `Paused`
+
+> Applies to both `[OpenShift]` and `[kind]`.
+
+```
+kubectl -n strimzi-kafka annotate kafkauser mcp-scram-user strimzi.io/pause-reconciliation=true
+Tool: get_kafka_user
+Parameters: { "userName": "mcp-scram-user" }
+kubectl -n strimzi-kafka annotate kafkauser mcp-scram-user strimzi.io/pause-reconciliation-
+```
+
+**Expected:**
+- [ ] While annotated the status is `Paused`; after removal it returns to `Ready`
+- [ ] The same applies to the Kafka cluster (`get_kafka_cluster`, fleet overview counts it under `status_distribution.paused` and warns; `assess_upgrade_readiness` lists a `reconciliation` BLOCKER) -- only try this on a cluster you can leave unreconciled for a minute
+
 ---
 
 ## Phase 6: Strimzi Operator Tools
@@ -1168,6 +1202,14 @@ Parameters: { "rebalanceName": "nonexistent-rebalance" }
 
 **Expected:**
 - [ ] Returns error indicating rebalance not found
+
+### T8.5 - A Warning condition does not hide the rebalance state
+
+> Requires a KafkaRebalance whose status lists a `Warning` condition before the state condition (for example one using a deprecated field); covered by unit tests when none is available.
+
+**Expected:**
+- [ ] `get_kafka_rebalance` reports the state (`ProposalReady`, `PendingProposal` or `Rebalancing`), not `Warning`
+- [ ] `assess_upgrade_readiness` and the cluster overview count the rebalance as active
 
 ---
 
