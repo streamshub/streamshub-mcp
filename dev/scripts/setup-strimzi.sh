@@ -190,18 +190,26 @@ deploy_connect() {
         kubectl apply -k "$STRIMZI_DIR/kafka-connect/"
     fi
 
+    # Connect is optional for the rest of the stack: report a failure but keep deploying
+    # Bridge, MirrorMaker2 and the test clients.
     log_info "Waiting for KafkaConnect user to be ready..."
-    kubectl wait kafkauser/mcp-connect-user \
-        --for=condition=Ready \
-        -n "$KAFKA_NS" \
-        --timeout=120s
+    if ! kubectl wait kafkauser/mcp-connect-user \
+            --for=condition=Ready \
+            -n "$KAFKA_NS" \
+            --timeout=120s; then
+        log_error "KafkaConnect user did not become ready; continuing without waiting for KafkaConnect"
+        return 0
+    fi
 
     log_info "Waiting for KafkaConnect to be ready..."
-    kubectl wait kafkaconnect/mcp-connect \
-        --for=condition=Ready \
-        -n "$KAFKA_NS" \
-        --timeout=300s
-    log_success "KafkaConnect is ready"
+    if kubectl wait kafkaconnect/mcp-connect \
+            --for=condition=Ready \
+            -n "$KAFKA_NS" \
+            --timeout=300s; then
+        log_success "KafkaConnect is ready"
+    else
+        log_error "KafkaConnect did not become ready; continuing. Inspect with: kubectl describe kafkaconnect/mcp-connect -n $KAFKA_NS"
+    fi
 }
 
 teardown_connect() {

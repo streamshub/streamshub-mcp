@@ -84,7 +84,7 @@ Without it, these checks return `403 Forbidden` entries in `errors` and the Drai
 
 | Kind           | Name                   | Namespace       | Details                                        |
 |----------------|------------------------|-----------------|------------------------------------------------|
-| KafkaConnect   | `mcp-connect`          | `strimzi-kafka` | 1 replica, Camel Timer Source plugin            |
+| KafkaConnect   | `mcp-connect`          | `strimzi-kafka` | 1 replica, Camel Timer Source plugin (built in-cluster on OpenShift, prebuilt image on plain Kubernetes) |
 | KafkaConnector | `mcp-timer-source`     | `strimzi-kafka` | Camel Timer Source, 1 task, emits every 60s     |
 | KafkaTopic     | `mcp-connect-timer-topic` | `strimzi-kafka` | 3 partitions, 3 replicas                    |
 | KafkaUser      | `mcp-connect-user`     | `strimzi-kafka` | TLS auth for Connect                            |
@@ -1264,9 +1264,9 @@ Parameters: { "connectName": "mcp-connect" }
 - [ ] Bootstrap: `mcp-cluster-kafka-bootstrap:9093`
 - [ ] Replicas: 1
 - [ ] Bootstrap on the TLS port (9093). The response has no authentication/TLS fields; the spec's `authentication.type: tls` is not surfaced
-- [ ] Build plugins include: `camel-timer-source` (v4.18.0)
+- [ ] OpenShift: build plugins include `camel-timer-source` (v4.18.0). Plain Kubernetes: the dev manifest uses the prebuilt `quay.io/streamshub/mcp-connect-test:latest` image (`spec.image`, no `spec.build`), so the plugin is listed in `connector_plugins` instead
 - [ ] Status conditions present
-- [ ] `build` object present (dev cluster uses `spec.build`):
+- [ ] OpenShift only (dev manifest uses `spec.build`; on plain Kubernetes the `build` object is absent and the checks below are SKIP): `build` object present:
   - [ ] `build.output_image` is present and non-empty
   - [ ] `build.output_type` is `docker` or `imagestream`
   - [ ] `build.build_mechanism` is `KubernetesPod` or `OpenShiftBuild`
