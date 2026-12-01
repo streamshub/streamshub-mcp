@@ -69,6 +69,18 @@ echo "==> Setting version to $RELEASE_VERSION"
 echo "==> Verifying build compiles"
 ./mvnw package -DskipTests -Dquarkus.container-image.build=false -q
 
+# Final releases only: turn the "Unreleased" changelog section into the release section.
+if [[ "$RELEASE_VERSION" != *-* ]] && grep -q '^## \[Unreleased\]' CHANGELOG.md; then
+    echo "==> Renaming the changelog section [Unreleased] to [$RELEASE_VERSION]"
+    PREVIOUS_TAG=$(git tag --list 'v[0-9]*' --sort=-v:refname | grep -v -e '-' | head -n 1 || true)
+    sed -i.bak "s/^## \[Unreleased\]\$/## [${RELEASE_VERSION}] - $(date +%Y-%m-%d)/" CHANGELOG.md
+    if [ -n "$PREVIOUS_TAG" ]; then
+        sed -i.bak "s|^\[Unreleased\]: \(.*\)/compare/.*|[${RELEASE_VERSION}]: \1/compare/${PREVIOUS_TAG}...v${RELEASE_VERSION}|" CHANGELOG.md
+    fi
+    rm -f CHANGELOG.md.bak
+    git add CHANGELOG.md
+fi
+
 git add pom.xml '*/pom.xml' install/strimzi-mcp/base/kustomization.yaml
 git commit -m "Release ${RELEASE_VERSION}"
 

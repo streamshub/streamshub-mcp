@@ -44,8 +44,22 @@ git push origin release-0.1
 git push origin release-0.1
 # Wait for CI, then trigger Release workflow again (creates full release)
 
-# 8. Bump main to next SNAPSHOT via a PR
+# 8. Bump main to next SNAPSHOT via a PR, and add an empty `## [Unreleased]` section
+#    to CHANGELOG.md again (see "Changelog" below)
 ```
+
+## Changelog
+
+`CHANGELOG.md` follows Keep a Changelog. Every user-visible change is added under `## [Unreleased]` in the pull request
+that makes it (see `AGENTS.md`), so there is nothing to collect at release time. Before the final release:
+
+1. Read the `## [Unreleased]` section and check that each entry has the right category (Added, Changed, Deprecated,
+   Removed, Fixed, Security) and that breaking changes are marked **BREAKING**.
+2. Run `./dev/scripts/release.sh X.Y.Z` for the final version. It renames `## [Unreleased]` to `## [X.Y.Z] - <date>` and
+   points the link reference at `compare/<previous tag>...vX.Y.Z`. Release candidates (`X.Y.Z-RC1`) leave the changelog alone.
+3. Review the changelog hunk in the release commit, and add the release date and link manually if the script found no previous tag.
+4. After the release, the PR that bumps `main` to the next SNAPSHOT adds a new empty `## [Unreleased]` section above the
+   released one and a `[Unreleased]: .../compare/vX.Y.Z...main` link reference at the bottom.
 
 ## Patch releases
 
@@ -69,7 +83,8 @@ git push origin release-0.1
 3. Sets all `pom.xml` versions via `mvn versions:set`
 4. Updates kustomize base image tag in `install/strimzi-mcp/base/kustomization.yaml`
 5. Verifies the build compiles
-6. Commits — but does **not** push (you review first)
+6. For final releases, renames the `## [Unreleased]` changelog section to the release version and date
+7. Commits — but does **not** push (you review first)
 
 ## What CI does on push to `release-*`
 
