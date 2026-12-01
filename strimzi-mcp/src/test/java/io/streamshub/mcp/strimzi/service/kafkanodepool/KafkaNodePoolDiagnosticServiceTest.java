@@ -11,6 +11,8 @@ import io.fabric8.kubernetes.client.KubernetesClient;
 import io.quarkiverse.mcp.server.McpException;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
+import io.streamshub.mcp.common.dto.error.McpErrorCategory;
+import io.streamshub.mcp.common.dto.error.McpErrorData;
 import io.streamshub.mcp.strimzi.dto.kafkanodepool.KafkaNodePoolDiagnosticReport;
 import io.streamshub.mcp.strimzi.dto.kafkanodepool.KafkaNodePoolPvcStatus;
 import io.streamshub.mcp.strimzi.service.KubernetesMockHelper;
@@ -75,6 +77,27 @@ class KafkaNodePoolDiagnosticServiceTest {
         assertThrows(McpException.class, () ->
             diagnosticService.diagnose(NAMESPACE, "nonexistent", CLUSTER_NAME, null, null,
                 null, null, null, null));
+    }
+
+    /**
+     * Verify diagnose without a namespace reports AMBIGUOUS (the trigger for namespace elicitation)
+     * when the node pool name exists in two namespaces, instead of diagnosing the first match.
+     */
+    @Test
+    void testThrowsAmbiguousWhenNodePoolNameExistsInTwoNamespaces() {
+        KafkaNodePool other = new KafkaNodePoolBuilder(readyNodePool())
+            .editMetadata().withNamespace("kafka-2").endMetadata()
+            .build();
+        KubernetesMockHelper.setupResourceQuery(kubernetesClient, KafkaNodePool.class,
+            List.of(readyNodePool(), other));
+
+        McpException ex = assertThrows(McpException.class, () ->
+            diagnosticService.diagnose(null, POOL_NAME, null, null, null,
+                null, null, null, null));
+
+        McpErrorData data = (McpErrorData) ex.getData();
+        assertEquals(McpErrorCategory.AMBIGUOUS, data.category());
+        assertEquals(List.of(NAMESPACE, "kafka-2"), data.candidates());
     }
 
     /**

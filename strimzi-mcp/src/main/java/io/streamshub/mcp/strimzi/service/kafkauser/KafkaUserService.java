@@ -88,6 +88,9 @@ public class KafkaUserService {
         String ns = InputUtils.normalizeInput(namespace);
         String cluster = InputUtils.normalizeInput(clusterName);
 
+        InputUtils.validateK8sName(cluster, "cluster name");
+        InputUtils.validateK8sName(ns, "namespace");
+
         LOG.infof("Listing KafkaUsers (namespace=%s, cluster=%s)",
             ns != null ? ns : "all", cluster != null ? cluster : "all");
 
@@ -97,6 +100,7 @@ public class KafkaUserService {
                 users = k8sService.queryResourcesByLabel(
                     KafkaUser.class, ns, ResourceLabels.STRIMZI_CLUSTER_LABEL, cluster);
             } else {
+                KafkaClusterChecks.requireUniqueCluster(k8sService, cluster);
                 users = k8sService.queryResourcesByLabelInAnyNamespace(
                     KafkaUser.class, ResourceLabels.STRIMZI_CLUSTER_LABEL, cluster);
             }
@@ -182,6 +186,7 @@ public class KafkaUserService {
             users = k8sService.queryResourcesByLabel(
                 KafkaUser.class, ns, ResourceLabels.STRIMZI_CLUSTER_LABEL, cluster);
         } else {
+            KafkaClusterChecks.requireUniqueCluster(k8sService, cluster);
             users = k8sService.queryResourcesByLabelInAnyNamespace(
                 KafkaUser.class, ResourceLabels.STRIMZI_CLUSTER_LABEL, cluster);
         }

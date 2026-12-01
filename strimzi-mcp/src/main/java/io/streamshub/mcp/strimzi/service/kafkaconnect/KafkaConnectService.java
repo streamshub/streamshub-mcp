@@ -117,6 +117,8 @@ public class KafkaConnectService {
         if (normalizedName == null) {
             throw McpErrors.invalidParams("KafkaConnect cluster name is required");
         }
+        InputUtils.validateK8sName(normalizedName, "connect name");
+        InputUtils.validateK8sName(ns, "namespace");
 
         LOG.infof("Getting pods for KafkaConnect cluster=%s in namespace=%s",
             normalizedName, ns != null ? ns : "auto");
@@ -156,6 +158,8 @@ public class KafkaConnectService {
         if (normalizedName == null) {
             throw McpErrors.invalidParams("KafkaConnect cluster name is required");
         }
+        InputUtils.validateK8sName(normalizedName, "connect name");
+        InputUtils.validateK8sName(ns, "namespace");
 
         LOG.infof("Getting logs for KafkaConnect cluster=%s (namespace=%s, filter=%s, sinceSeconds=%s, "
                 + "tailLines=%s, previous=%s)",

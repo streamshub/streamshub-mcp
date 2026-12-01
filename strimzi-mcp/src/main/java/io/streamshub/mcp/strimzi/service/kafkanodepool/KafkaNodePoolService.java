@@ -59,6 +59,8 @@ public class KafkaNodePoolService {
         if (normalizedClusterName == null) {
             throw McpErrors.invalidParams("Cluster name is required");
         }
+        InputUtils.validateK8sName(normalizedClusterName, "cluster name");
+        InputUtils.validateK8sName(ns, "namespace");
 
         LOG.infof("Listing node pools for cluster=%s (namespace=%s)", normalizedClusterName, ns != null ? ns : "all");
 
@@ -67,6 +69,7 @@ public class KafkaNodePoolService {
             nodePools = k8sService.queryResourcesByLabel(
                 KafkaNodePool.class, ns, ResourceLabels.STRIMZI_CLUSTER_LABEL, normalizedClusterName);
         } else {
+            KafkaClusterChecks.requireUniqueCluster(k8sService, normalizedClusterName);
             nodePools = k8sService.queryResourcesByLabelInAnyNamespace(
                 KafkaNodePool.class, ResourceLabels.STRIMZI_CLUSTER_LABEL, normalizedClusterName);
         }
@@ -141,6 +144,8 @@ public class KafkaNodePoolService {
         if (nodePoolName == null) {
             throw McpErrors.invalidParams("NodePool name is required");
         }
+        InputUtils.validateK8sName(nodePoolName, "node pool name");
+        InputUtils.validateK8sName(ns, "namespace");
 
         LOG.infof("Getting pods for node pool=%s cluster=%s in namespace=%s",
             nodePoolName, clusterName, ns != null ? ns : "auto");
@@ -158,51 +163,45 @@ public class KafkaNodePoolService {
             .toList();
     }
 
+    /**
+     * Find a node pool by name across all namespaces, optionally narrowed to one Kafka cluster.
+     * Throws AMBIGUOUS when the name (with the cluster filter applied) matches in several namespaces.
+     *
+     * @param nodePoolName the node pool name
+     * @param clusterName  the parent cluster name, or null for any cluster
+     * @return the unique node pool, or null if none matches
+     */
     private KafkaNodePool findNodePoolInAllNamespaces(final String nodePoolName, final String clusterName) {
-        List<KafkaNodePool> allNodePools = k8sService.queryResourcesInAnyNamespace(KafkaNodePool.class);
-
-        for (KafkaNodePool nodePool : allNodePools) {
-            if (nodePoolName.equals(nodePool.getMetadata().getName())) {
-                if (clusterName != null) {
-                    String poolCluster = nodePool.getMetadata().getLabels() != null
-                        ? nodePool.getMetadata().getLabels().get(ResourceLabels.STRIMZI_CLUSTER_LABEL)
-                        : null;
-
-                    if (!clusterName.equals(poolCluster)) {
-                        continue;
-                    }
-                }
-
-                LOG.debugf("Discovered node pool %s in namespace %s",
-                    nodePoolName, nodePool.getMetadata().getNamespace());
-                return nodePool;
-            }
-        }
-
-        return null;
-    }
-
-    private String discoverNodePoolNamespace(final String nodePoolName, final String clusterName) {
-        List<KafkaNodePool> allNodePools = k8sService.queryResourcesInAnyNamespace(KafkaNodePool.class);
-        List<String> matchingNamespaces = allNodePools.stream()
+        List<KafkaNodePool> matching = k8sService.queryResourcesInAnyNamespace(KafkaNodePool.class).stream()
             .filter(pool -> nodePoolName.equals(pool.getMetadata().getName()))
             .filter(pool -> clusterName == null || clusterName.equals(
                 pool.getMetadata().getLabels() != null
                     ? pool.getMetadata().getLabels().get(ResourceLabels.STRIMZI_CLUSTER_LABEL)
                     : null))
+            .toList();
+
+        if (matching.isEmpty()) {
+            return null;
+        }
+
+        List<String> namespaces = matching.stream()
             .map(pool -> pool.getMetadata().getNamespace())
             .distinct()
             .toList();
+        if (namespaces.size() > 1) {
+            throw McpErrors.ambiguous("KafkaNodePool", nodePoolName, namespaces);
+        }
 
-        if (matchingNamespaces.isEmpty()) {
+        LOG.debugf("Discovered node pool %s in namespace %s", nodePoolName, namespaces.getFirst());
+        return matching.getFirst();
+    }
+
+    private String discoverNodePoolNamespace(final String nodePoolName, final String clusterName) {
+        KafkaNodePool nodePool = findNodePoolInAllNamespaces(nodePoolName, clusterName);
+        if (nodePool == null) {
             throw McpErrors.notFound("KafkaNodePool", nodePoolName, null);
         }
-
-        if (matchingNamespaces.size() > 1) {
-            throw McpErrors.ambiguous("KafkaNodePool", nodePoolName, matchingNamespaces);
-        }
-
-        return matchingNamespaces.getFirst();
+        return nodePool.getMetadata().getNamespace();
     }
 
     private KafkaNodePoolResponse createNodePoolResponse(final KafkaNodePool nodePool) {

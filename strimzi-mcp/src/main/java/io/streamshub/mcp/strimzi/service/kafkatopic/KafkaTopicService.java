@@ -82,6 +82,8 @@ public class KafkaTopicService {
         if (normalizedClusterName == null) {
             throw McpErrors.invalidParams("Cluster name is required");
         }
+        InputUtils.validateK8sName(normalizedClusterName, "cluster name");
+        InputUtils.validateK8sName(ns, "namespace");
 
         LOG.infof("Listing Kafka topics for cluster=%s (namespace=%s)",
             normalizedClusterName, ns != null ? ns : "all");
@@ -91,6 +93,7 @@ public class KafkaTopicService {
             topics = k8sService.queryResourcesByLabel(
                 KafkaTopic.class, ns, ResourceLabels.STRIMZI_CLUSTER_LABEL, normalizedClusterName);
         } else {
+            KafkaClusterChecks.requireUniqueCluster(k8sService, normalizedClusterName);
             topics = k8sService.queryResourcesByLabelInAnyNamespace(
                 KafkaTopic.class, ResourceLabels.STRIMZI_CLUSTER_LABEL, normalizedClusterName);
         }

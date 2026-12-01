@@ -139,14 +139,16 @@ class KafkaTopicServiceTest {
     }
 
     @Test
-    void testListTopicsAllNamespacesDuplicateClusterNameIsEmptyNotAmbiguous() {
+    void testListTopicsAllNamespacesDuplicateClusterNameIsAmbiguous() {
         KubernetesMockHelper.setupResourceQuery(kubernetesClient, Kafka.class, List.of(
             kafka("my-cluster", "a"), kafka("my-cluster", "b")));
 
-        PaginatedResponse<?> result = topicService.listTopics(null, "my-cluster", null, null, null, null);
+        McpException ex = assertThrows(McpException.class,
+            () -> topicService.listTopics(null, "my-cluster", null, null, null, null));
 
-        assertTrue(result.items().isEmpty());
-        assertEquals(0, result.total());
+        McpErrorData data = (McpErrorData) ex.getData();
+        assertEquals(McpErrorCategory.AMBIGUOUS, data.category());
+        assertEquals(List.of("a", "b"), data.candidates());
     }
 
     @Test

@@ -33,4 +33,16 @@ public final class KubernetesResourceServiceTestFactory {
         service.kubernetesClient = client;
         return service;
     }
+
+    /**
+     * Creates a {@link PodsService} that uses the given client.
+     *
+     * @param client the Kubernetes client the service should call
+     * @return a service backed by {@code client}
+     */
+    public static PodsService podsServiceForClient(final KubernetesClient client) {
+        PodsService service = new PodsService();
+        service.kubernetesClient = client;
+        return service;
+    }
 }
