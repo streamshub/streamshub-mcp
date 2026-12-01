@@ -30,6 +30,10 @@ On plain Kubernetes (kind), omit `--ocp`; `--loki` then deploys standalone Loki 
 ./dev/scripts/dev-deploy.sh <image> --kind --loki --prometheus --sensitive
 ```
 
+The dev manifests install Strimzi operator 1.3.1 (`dev/manifests/strimzi/strimzi-operator/`) and Strimzi Drain Cleaner 1.8.0
+(`dev/manifests/strimzi/drain-cleaner/`). `list_strimzi_operators` and `check_drain_cleaner_readiness` are expected to report
+these versions. Update them when the manifests are bumped.
+
 The Kafka version used throughout this plan is the one pinned in
 `dev/manifests/strimzi/kafka/010-Kafka.yaml` (currently `4.3.1`, metadata version `4.3-IV0`).
 Update the expected versions below when the manifests are bumped.
