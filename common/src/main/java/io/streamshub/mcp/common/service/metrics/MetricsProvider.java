@@ -22,4 +22,15 @@ public interface MetricsProvider {
      * @return a list of metric samples matching the query
      */
     List<MetricSample> queryMetrics(MetricsQueryParams params);
+
+    /**
+     * Whether the provider can answer a query from label matchers alone, without pod targets,
+     * for example for metrics that no Kafka pod exposes, such as the kubelet's volume stats.
+     * A provider that only scrapes the given pods returns false.
+     *
+     * @return true when a query without pod targets can return samples (the default)
+     */
+    default boolean supportsQueriesWithoutPodTargets() {
+        return true;
+    }
 }

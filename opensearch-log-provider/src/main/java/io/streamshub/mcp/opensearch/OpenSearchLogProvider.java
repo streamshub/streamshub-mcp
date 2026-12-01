@@ -84,6 +84,18 @@ public class OpenSearchLogProvider implements LogCollectorProvider {
     OpenSearchLogProvider() {
     }
 
+    /**
+     * The {@code filter} runs as a {@code regexp} query against each analyzed term, so a pattern
+     * that spans words (for example {@code TLS-9093}, indexed as {@code tls} and {@code 9093})
+     * matches nothing.
+     *
+     * @return false
+     */
+    @Override
+    public boolean matchesFilterOnWholeLines() {
+        return false;
+    }
+
     @Override
     public String fetchLogs(final LogFetchRequest request) {
         final String namespace = request.namespace();

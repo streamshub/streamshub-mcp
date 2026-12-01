@@ -6,6 +6,7 @@ package io.streamshub.mcp.strimzi.config.metrics;
 
 import io.streamshub.mcp.common.dto.metrics.AggregationLevel;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -68,7 +69,11 @@ public final class KafkaExporterMetricCategories {
                 + "seconds-to-catch-up metric. To estimate catch-up time, divide the lag by the "
                 + "group's consumption rate derived from kafka_consumergroup_current_offset.\n\n"
                 + "kafka_consumergroup_current_offset: Current committed offset per consumer group/partition. "
-                + "Stalled offset = consumer is stuck or dead. Compare with partition end offset to calculate lag.",
+                + "Stalled offset = consumer is stuck or dead. Compare with partition end offset to calculate lag.\n\n"
+                + "A lag of -1 means the group has no committed offset for that partition (it never committed, "
+                + "or its offsets expired): a stuck or never-started consumer, not a healthy one. When partitions "
+                + "are combined (topic, broker or cluster aggregation) these -1 values are left out of the "
+                + "combined lag, and the response lists those groups separately.",
         PARTITIONS,
             "**[HIGH - PARTITION HEALTH]**\n\n"
                 + "kafka_topic_partition_under_replicated_partition: Partitions where ISR count < replica count. "
@@ -130,6 +135,21 @@ public final class KafkaExporterMetricCategories {
      */
     public static Set<String> allCategories() {
         return CATEGORIES.keySet();
+    }
+
+    /**
+     * Returns the categories that contain any of the given metric names, so that metrics requested
+     * by name still get their category's interpretation guide.
+     *
+     * @param metricNames the metric names
+     * @return the matching category names, sorted
+     */
+    public static List<String> categoriesOf(final Collection<String> metricNames) {
+        return CATEGORIES.entrySet().stream()
+            .filter(e -> e.getValue().stream().anyMatch(metricNames::contains))
+            .map(Map.Entry::getKey)
+            .sorted()
+            .toList();
     }
 
     /**

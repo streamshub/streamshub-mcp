@@ -66,6 +66,18 @@ class MetricsQueryServiceTest {
     }
 
     @Test
+    void supportsQueriesWithoutPodTargetsAsksTheProvider() {
+        when(metricsProvider.supportsQueriesWithoutPodTargets()).thenReturn(false);
+        assertFalse(metricsQueryService.supportsQueriesWithoutPodTargets());
+
+        when(metricsProvider.supportsQueriesWithoutPodTargets()).thenReturn(true);
+        assertTrue(metricsQueryService.supportsQueriesWithoutPodTargets());
+
+        when(metricsProviderInstance.isUnsatisfied()).thenReturn(true);
+        assertFalse(metricsQueryService.supportsQueriesWithoutPodTargets());
+    }
+
+    @Test
     void providerUnsatisfiedThrows() {
         when(metricsProviderInstance.isUnsatisfied()).thenReturn(true);
 

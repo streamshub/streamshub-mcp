@@ -21,8 +21,12 @@ import io.quarkiverse.mcp.server.McpException;
 import io.quarkiverse.mcp.server.Sampling;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
+import io.streamshub.mcp.common.dto.metrics.AggregationLevel;
+import io.streamshub.mcp.common.dto.metrics.MetricSample;
 import io.streamshub.mcp.strimzi.dto.kafkatopic.KafkaTopicDiagnosticReport;
+import io.streamshub.mcp.strimzi.dto.metrics.KafkaExporterMetricsResponse;
 import io.streamshub.mcp.strimzi.service.kafkatopic.KafkaTopicDiagnosticService;
+import io.streamshub.mcp.strimzi.service.metrics.KafkaExporterMetricsService;
 import io.streamshub.mcp.strimzi.testutil.MrtrTestHelper;
 import io.strimzi.api.kafka.model.kafka.Kafka;
 import io.strimzi.api.kafka.model.kafka.KafkaBuilder;
@@ -36,11 +40,16 @@ import org.mockito.Mockito;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 /**
  * Tests for {@link KafkaTopicDiagnosticService}.
@@ -50,6 +59,9 @@ class KafkaTopicDiagnosticServiceTest {
 
     @InjectMock
     KubernetesClient kubernetesClient;
+
+    @InjectMock
+    KafkaExporterMetricsService exporterMetricsService;
 
     @Inject
     KafkaTopicDiagnosticService topicDiagnosticService;
@@ -92,6 +104,14 @@ class KafkaTopicDiagnosticServiceTest {
     void testFullWorkflowWithTopic() {
         setupKafkaTopic("my-topic", "kafka", "my-cluster");
         setupKafkaCluster("my-cluster", "kafka");
+        // A real, complete lag response, so that consumer_lag counts as completed because of its data.
+        KafkaExporterMetricsResponse lag = KafkaExporterMetricsResponse.of("my-cluster", "kafka",
+            "streamshub-pod-scraping", List.of(),
+            List.of(MetricSample.of("kafka_consumergroup_lag", Map.of("topic", "my-topic", "consumergroup", "billing"),
+                42.0)),
+            null, AggregationLevel.TOPIC, null);
+        when(exporterMetricsService.getKafkaExporterMetrics(any(), any(), any(), eq("kafka_consumergroup_lag"), any(),
+            any(), any(), any(), any(), any())).thenReturn(lag);
 
         KafkaTopicDiagnosticReport report = topicDiagnosticService.diagnose(
             "kafka", "my-topic", "my-cluster", null,
@@ -100,14 +120,44 @@ class KafkaTopicDiagnosticServiceTest {
         assertNotNull(report);
         assertNotNull(report.topic());
         assertTrue(report.stepsCompleted().contains("topic_status"));
+        assertTrue(report.stepsCompleted().contains("consumer_lag"));
+        assertSame(lag, report.consumerLag());
+        assertNull(report.stepsDegraded(), "An empty steps_degraded is left out");
+        assertFalse(report.message().contains("degraded"));
         assertNull(report.analysis());
         assertNotNull(report.timestamp());
     }
 
     @Test
+    void testTruncatedConsumerLagIsReportedAsDegraded() {
+        setupKafkaTopic("my-topic", "kafka", "my-cluster");
+        setupKafkaCluster("my-cluster", "kafka");
+        KafkaExporterMetricsResponse truncatedLag = KafkaExporterMetricsResponse.of("my-cluster", "kafka",
+            "streamshub-pod-scraping", List.of(),
+            List.of(MetricSample.of("kafka_consumergroup_lag", Map.of("topic", "my-topic", "consumergroup", "billing"),
+                42.0)),
+            null, AggregationLevel.TOPIC, 1);
+        when(exporterMetricsService.getKafkaExporterMetrics(any(), any(), any(), eq("kafka_consumergroup_lag"), any(),
+            any(), any(), any(), any(), any())).thenReturn(truncatedLag);
+
+        KafkaTopicDiagnosticReport report = topicDiagnosticService.diagnose(
+            "kafka", "my-topic", "my-cluster", null,
+            null, null, null, null);
+
+        assertTrue(report.stepsCompleted().contains("exporter_metrics"));
+        assertFalse(report.stepsCompleted().contains("consumer_lag"),
+            "A sum over a truncated sample set is not a completed step");
+        assertEquals(List.of("consumer_lag: truncated at mcp.metrics.max-samples, the per-group sum is partial"),
+            report.stepsDegraded());
+        assertEquals(Boolean.TRUE, report.consumerLag().truncated(), "The partial lag is still in the report");
+        assertTrue(report.message().startsWith("Diagnostic completed: "), report.message());
+        assertTrue(report.message().contains(", 1 steps degraded"), report.message());
+    }
+
+    @Test
     void testStepFailureDoesNotAbortWorkflow() {
         setupKafkaTopic("my-topic", "kafka", "my-cluster");
-        // Cluster, operator logs, events, metrics will fail (no mocks)
+        // Cluster, operator logs and events will fail (no Kafka resource mocked)
         // But the workflow should still complete
 
         KafkaTopicDiagnosticReport report = topicDiagnosticService.diagnose(

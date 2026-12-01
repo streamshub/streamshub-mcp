@@ -173,6 +173,28 @@ class KafkaExporterMetricsServiceTest {
     }
 
     @Test
+    void metricRequestedByNameGetsItsCategoryGuide() {
+        Kafka kafka = createKafka("my-cluster", "kafka");
+        Pod exporterPod = createExporterPod("my-cluster-kafka-exporter-0", "kafka");
+
+        when(kafkaService.findKafkaCluster("kafka", "my-cluster"))
+            .thenReturn(kafka);
+        when(k8sService.queryResourcesByLabel(eq(Pod.class), eq("kafka"),
+            eq(ResourceLabels.STRIMZI_CLUSTER_LABEL), eq("my-cluster")))
+            .thenReturn(List.of(exporterPod));
+        when(metricsQueryService.queryMetrics(anyList(), anyMap(), anyMap(), anyList(), any(), any(), any(), any()))
+            .thenReturn(List.of(MetricSample.of("kafka_consumergroup_lag", Map.of("consumergroup", "billing"), 3.0)));
+
+        // How diagnose_kafka_topic asks for the lag: by name, without a category.
+        KafkaExporterMetricsResponse response = kafkaExporterMetricsService.getKafkaExporterMetrics(
+            "kafka", "my-cluster", null, "kafka_consumergroup_lag", 15, null, null, null, "TOPIC");
+
+        assertNotNull(response.interpretation());
+        assertTrue(response.interpretation().contains("CONSUMER GROUP LAG"), response.interpretation());
+        assertTrue(response.categories().isEmpty(), "categories still lists only what was requested");
+    }
+
+    @Test
     void defaultsToConsumerLagCategory() {
         Kafka kafka = createKafka("my-cluster", "kafka");
         Pod exporterPod = createExporterPod("my-cluster-kafka-exporter-0", "kafka");
@@ -295,6 +317,25 @@ class KafkaExporterMetricsServiceTest {
             "kafka", "my-cluster", "resources", null, null, null, null, null, "partition");
 
         assertEquals("broker", response.aggregation());
+    }
+
+    @Test
+    void labelFiltersScopeTheQueryInTheBackend() {
+        when(kafkaService.findKafkaCluster("kafka", "my-cluster")).thenReturn(createKafka("my-cluster", "kafka"));
+        when(k8sService.queryResourcesByLabel(eq(Pod.class), eq("kafka"),
+            eq(ResourceLabels.STRIMZI_CLUSTER_LABEL), eq("my-cluster")))
+            .thenReturn(List.of(createExporterPod("my-cluster-kafka-exporter-0", "kafka")));
+
+        kafkaExporterMetricsService.getKafkaExporterMetrics(
+            "kafka", "my-cluster", "consumer_lag", null, 15, null, null, null, "topic", Map.of("topic", "orders.v1"));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, String>> regex = ArgumentCaptor.forClass(Map.class);
+        verify(metricsQueryService).queryMetrics(anyList(), anyMap(), regex.capture(), anyList(),
+            eq(15), isNull(), isNull(), isNull());
+        // A regex matcher, so the pod-scraping provider applies it too; the dot matches only a dot.
+        assertEquals(Map.of("strimzi_io_component_type", "kafka-exporter|", "topic", "orders\\.v1"),
+            regex.getValue());
     }
 
     private Kafka createKafka(final String name, final String namespace) {

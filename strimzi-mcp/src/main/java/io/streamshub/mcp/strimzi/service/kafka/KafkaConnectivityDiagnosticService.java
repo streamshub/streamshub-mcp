@@ -13,6 +13,7 @@ import io.quarkiverse.mcp.server.Sampling;
 import io.streamshub.mcp.common.dto.LogCollectionParams;
 import io.streamshub.mcp.common.service.BaseDiagnosticService;
 import io.streamshub.mcp.common.service.DiagnosticHelper;
+import io.streamshub.mcp.common.service.log.LogCollectionService;
 import io.streamshub.mcp.common.util.InputUtils;
 import io.streamshub.mcp.common.util.McpErrors;
 import io.streamshub.mcp.common.util.NamespaceElicitationHelper;
@@ -24,6 +25,7 @@ import io.streamshub.mcp.strimzi.dto.kafka.KafkaClusterResponse;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaConnectivityDiagnosticReport;
 import io.streamshub.mcp.strimzi.dto.kafkauser.KafkaUserResponse;
 import io.streamshub.mcp.strimzi.service.kafkauser.KafkaUserService;
+import io.strimzi.api.kafka.model.kafka.listener.GenericKafkaListener;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
@@ -41,7 +43,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * MCP Sampling for LLM analysis and Elicitation for namespace disambiguation.</p>
  *
  * <p>Individual step failures do not abort the workflow. Failed steps are
- * recorded and the report includes all data that was successfully gathered.</p>
+ * recorded and the report includes all data that was successfully gathered.
+ * A step that returned data with errors on part of it is recorded as degraded.</p>
  */
 @ApplicationScoped
 public class KafkaConnectivityDiagnosticService extends BaseDiagnosticService {
@@ -70,6 +73,9 @@ public class KafkaConnectivityDiagnosticService extends BaseDiagnosticService {
     @Inject
     KafkaUserService kafkaUserService;
 
+    @Inject
+    LogCollectionService logCollectionService;
+
     @Override
     protected Logger getLogger() {
         return LOG;
@@ -89,14 +95,15 @@ public class KafkaConnectivityDiagnosticService extends BaseDiagnosticService {
      *
      * @param namespace    optional namespace (elicited if ambiguous)
      * @param clusterName  the Kafka cluster name
-     * @param listenerName optional listener to focus on
+     * @param listenerName optional listener to focus on: bootstrap servers, certificates, users and
+     *                     logs are narrowed to it, and an unknown name fails with invalid params
      * @param sampling     MCP Sampling for LLM analysis (may be unsupported)
      * @param elicitation  MCP Elicitation for user input (may be unsupported)
      * @param progress     MCP progress tracking
      * @param cancellation MCP cancellation checking
      * @return a consolidated connectivity diagnostic report
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
+    @SuppressWarnings({"checkstyle:ParameterNumber", "checkstyle:NPathComplexity"})
     public KafkaConnectivityDiagnosticReport diagnose(final String namespace,
                                                       final String clusterName,
                                                       final String listenerName,
@@ -122,6 +129,7 @@ public class KafkaConnectivityDiagnosticService extends BaseDiagnosticService {
         DiagnosticHelper.registerCancellationCallback(cancellation, cancelled);
 
         List<String> completed = new ArrayList<>();
+        List<String> degraded = new ArrayList<>();
         List<String> failed = new ArrayList<>();
         int stepIndex = 0;
 
@@ -134,8 +142,15 @@ public class KafkaConnectivityDiagnosticService extends BaseDiagnosticService {
 
         String resolvedNs = cluster.namespace();
 
+        // An unknown listener fails fast, before any data is gathered for a listener that does not exist.
+        GenericKafkaListener listenerSpec = listener != null
+            ? ListenerScope.resolve(kafkaService.findKafkaCluster(resolvedNs, name), listener) : null;
+
         KafkaBootstrapResponse bootstrapServers = gatherBootstrapServers(
             resolvedNs, name, completed, failed);
+        if (listenerSpec != null) {
+            bootstrapServers = ListenerScope.bootstrapServers(bootstrapServers, listener);
+        }
         DiagnosticHelper.sendProgress(progress, ++stepIndex, maxSteps, bootstrapServers != null ? String.format("Found %d Kafka listeners", bootstrapServers.bootstrapServers() != null ? bootstrapServers.bootstrapServers().size() : 0) : "Failed to gather bootstrap servers");
         DiagnosticHelper.checkCancellation(cancellation);
 
@@ -149,7 +164,7 @@ public class KafkaConnectivityDiagnosticService extends BaseDiagnosticService {
         KafkaCertificateResponse certificates = null;
         if (areas.certificates) {
             certificates = gatherCertificates(
-                resolvedNs, name, listener, completed, failed);
+                resolvedNs, name, listener, completed, degraded, failed);
             DiagnosticHelper.sendProgress(progress, ++stepIndex, totalSteps, certificates != null ? "Checked TLS certificates and authentication" : "Failed to check certificates");
             DiagnosticHelper.checkCancellation(cancellation);
         }
@@ -165,7 +180,7 @@ public class KafkaConnectivityDiagnosticService extends BaseDiagnosticService {
         KafkaClusterLogsResponse clusterLogs = null;
         if (areas.clusterLogs) {
             clusterLogs = gatherConnectivityLogs(
-                resolvedNs, name, completed, failed);
+                resolvedNs, name, listenerSpec, completed, degraded, failed);
             DiagnosticHelper.sendProgress(progress, ++stepIndex, totalSteps, clusterLogs != null ? "Collected connectivity-related logs" : "Failed to collect connectivity logs");
             DiagnosticHelper.checkCancellation(cancellation);
         }
@@ -173,18 +188,21 @@ public class KafkaConnectivityDiagnosticService extends BaseDiagnosticService {
         List<KafkaUserResponse> users = null;
         if (areas.users) {
             users = gatherUsers(resolvedNs, name, completed, failed);
+            if (listenerSpec != null) {
+                users = ListenerScope.users(users, listenerSpec);
+            }
             DiagnosticHelper.sendProgress(progress, ++stepIndex, totalSteps, users != null ? String.format("Found %d KafkaUsers for cluster", users.size()) : "Failed to gather KafkaUsers");
             DiagnosticHelper.checkCancellation(cancellation);
         }
 
         // === Phase 3: Final analysis ===
         String analysis = produceAnalysis(sampling, cluster, bootstrapServers,
-            certificates, pods, clusterLogs, users, listener, cancelled);
+            certificates, pods, clusterLogs, users, listener, degraded, cancelled);
         DiagnosticHelper.checkAsyncCancellation(cancelled);
 
-        return KafkaConnectivityDiagnosticReport.of(cluster, bootstrapServers,
+        return KafkaConnectivityDiagnosticReport.of(cluster, listener, bootstrapServers,
             certificates, pods, clusterLogs, users, analysis,
-            completed, failed.isEmpty() ? null : failed);
+            completed, degraded, failed);
     }
 
     // ---- Phase 1: Initial data gathering ----
@@ -233,11 +251,18 @@ public class KafkaConnectivityDiagnosticService extends BaseDiagnosticService {
                                                 final String clusterName,
                                                 final String listenerName,
                                                 final List<String> completed,
+                                                final List<String> degraded,
                                                 final List<String> failed) {
         try {
             KafkaCertificateResponse result = kafkaCertificateService.getCertificates(
                 namespace, clusterName, listenerName);
-            completed.add(STEP_CERTIFICATES);
+            if (result.errors() != null && !result.errors().isEmpty()) {
+                // Some certificate Secrets could not be read (often a 403): the step has gaps.
+                degraded.add(String.format("%s: %d certificate Secret(s) could not be read, see certificates.errors",
+                    STEP_CERTIFICATES, result.errors().size()));
+            } else {
+                completed.add(STEP_CERTIFICATES);
+            }
             return result;
         } catch (Exception e) {
             LOG.warnf("Failed to gather Kafka TLS certificates: %s", e.getMessage());
@@ -265,15 +290,30 @@ public class KafkaConnectivityDiagnosticService extends BaseDiagnosticService {
     @WithSpan("diagnose.connectivity.logs")
     KafkaClusterLogsResponse gatherConnectivityLogs(final String namespace,
                                                     final String clusterName,
+                                                    final GenericKafkaListener listener,
                                                     final List<String> completed,
+                                                    final List<String> degraded,
                                                     final List<String> failed) {
         try {
-            LogCollectionParams params = LogCollectionParams.builder(defaultTailLines)
-                .keywords(CONNECTIVITY_KEYWORDS)
-                .build();
+            LogCollectionParams.Builder builder = LogCollectionParams.builder(defaultTailLines)
+                .keywords(CONNECTIVITY_KEYWORDS);
+            // The listener filter spans words (TLS-9093), so a provider that matches filters against
+            // single words (OpenSearch) would return no lines at all: collect keyword-only logs there.
+            boolean narrowToListener = listener != null && logCollectionService.matchesFilterOnWholeLines();
+            if (narrowToListener) {
+                // Lines must name the listener (or its port) and contain a connectivity keyword.
+                builder.filter(ListenerScope.logFilter(listener));
+            }
+            LogCollectionParams params = builder.build();
             KafkaClusterLogsResponse result = kafkaService.getClusterLogs(
                 namespace, clusterName, params);
-            completed.add(STEP_CLUSTER_LOGS);
+            if (listener != null && !narrowToListener) {
+                degraded.add(String.format("%s: not narrowed to listener '%s', the log provider matches filters"
+                    + " against single words and cannot apply the listener filter", STEP_CLUSTER_LOGS,
+                    listener.getName()));
+            } else {
+                completed.add(STEP_CLUSTER_LOGS);
+            }
             return result;
         } catch (Exception e) {
             LOG.warnf("Failed to gather Kafka connectivity logs: %s", e.getMessage());
@@ -319,9 +359,11 @@ public class KafkaConnectivityDiagnosticService extends BaseDiagnosticService {
                                    final KafkaClusterLogsResponse clusterLogs,
                                    final List<KafkaUserResponse> users,
                                    final String listenerName,
+                                   final List<String> degraded,
                                    final AtomicBoolean cancelled) {
         return performAnalysisMrtr(sampling, ANALYSIS_SYSTEM_PROMPT,
-            buildFullSummary(cluster, bootstrapServers, certificates, pods, clusterLogs, users, listenerName),
+            buildFullSummary(cluster, bootstrapServers, certificates, pods, clusterLogs, users, listenerName,
+                degraded),
             "analysis", cluster.namespace(), cancelled);
     }
 
@@ -338,16 +380,22 @@ public class KafkaConnectivityDiagnosticService extends BaseDiagnosticService {
     }
 
     @SuppressWarnings("checkstyle:ParameterNumber")
-    private Map<String, Object> buildFullSummary(final KafkaClusterResponse cluster,
-                                                 final KafkaBootstrapResponse bootstrapServers,
-                                                 final KafkaCertificateResponse certificates,
-                                                 final KafkaClusterPodsResponse pods,
-                                                 final KafkaClusterLogsResponse clusterLogs,
-                                                 final List<KafkaUserResponse> users,
-                                                 final String listenerName) {
+    Map<String, Object> buildFullSummary(final KafkaClusterResponse cluster,
+                                         final KafkaBootstrapResponse bootstrapServers,
+                                         final KafkaCertificateResponse certificates,
+                                         final KafkaClusterPodsResponse pods,
+                                         final KafkaClusterLogsResponse clusterLogs,
+                                         final List<KafkaUserResponse> users,
+                                         final String listenerName,
+                                         final List<String> degraded) {
         Map<String, Object> data = new LinkedHashMap<>();
         if (listenerName != null) {
             data.put("listener_filter", listenerName);
+        }
+        // Tells the analysis which data is incomplete, for example cluster logs that could not be
+        // narrowed to the listener, so it does not blame the listener for another listener's errors.
+        if (degraded != null && !degraded.isEmpty()) {
+            data.put("steps_degraded", List.copyOf(degraded));
         }
         DiagnosticHelper.putIfNotNull(data, STEP_CLUSTER_STATUS, cluster);
         DiagnosticHelper.putIfNotNull(data, STEP_BOOTSTRAP_SERVERS, bootstrapServers);

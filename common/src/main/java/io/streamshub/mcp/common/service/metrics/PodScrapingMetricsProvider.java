@@ -57,6 +57,16 @@ public class PodScrapingMetricsProvider implements MetricsProvider {
         // package-private no-arg constructor for CDI
     }
 
+    /**
+     * This provider reads only the pods it is given, so a query without pod targets returns nothing.
+     *
+     * @return false
+     */
+    @Override
+    public boolean supportsQueriesWithoutPodTargets() {
+        return false;
+    }
+
     @Override
     @SuppressWarnings("checkstyle:NPathComplexity")
     public List<MetricSample> queryMetrics(final MetricsQueryParams params) {

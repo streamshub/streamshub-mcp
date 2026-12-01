@@ -72,4 +72,16 @@ public interface LogCollectorProvider {
     default String emptyContainerHint(final LogFetchRequest request) {
         return null;
     }
+
+    /**
+     * Whether a custom {@code filter} regex is matched against the whole log line, as the
+     * Kubernetes and Loki providers do. A provider that matches it against single words instead
+     * (for example OpenSearch, against analyzed terms) returns false, so callers do not pass a
+     * filter that spans words, such as {@code TLS-9093}, which would match nothing there.
+     *
+     * @return true when a custom filter regex is applied to whole lines (the default)
+     */
+    default boolean matchesFilterOnWholeLines() {
+        return true;
+    }
 }

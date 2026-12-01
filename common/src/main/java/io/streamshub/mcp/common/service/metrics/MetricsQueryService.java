@@ -87,6 +87,18 @@ public class MetricsQueryService {
     }
 
     /**
+     * Whether the active provider can answer a query without pod targets.
+     * See {@link MetricsProvider#supportsQueriesWithoutPodTargets()}.
+     *
+     * @return true when label matchers alone can select the series, false for a provider that
+     *         only scrapes the given pods or when no provider is configured
+     */
+    public boolean supportsQueriesWithoutPodTargets() {
+        return !metricsProviderInstance.isUnsatisfied()
+            && metricsProviderInstance.get().supportsQueriesWithoutPodTargets();
+    }
+
+    /**
      * Returns the configured metrics provider name.
      *
      * @return the provider name (e.g. "streamshub-pod-scraping", "streamshub-prometheus")
