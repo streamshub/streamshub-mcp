@@ -76,192 +76,75 @@ Checkstyle runs during compile phase. Fix all violations before committing.
 
 ## Architecture
 
-### Common module (`common/`)
+Each module follows the package layout `config/`, `dto/`, `service/`, `util/` (plus `tool/`, `prompt/`,
+`resource/` in the server module). Look up individual classes with `git grep`; this section names only the
+classes that the rules below refer to.
 
-```
-io.streamshub.mcp.common.
-├── auth/           → AbstractAuthFilter (base JAX-RS client request filter for outgoing API auth),
-│                     AuthConfig (auth mode + token/credential config),
-│                     AuthHelper (reads SA token and builds Authorization headers)
-├── config/         → KubernetesConstants (labels, conditions, phases, health status),
-│                     ToolMetaFields (type/resource/composite meta field name constants)
-├── dto/            → PodSummaryResponse, PodLogsResult, LogCollectionParams, LogFetchRequest (generic pod DTOs),
-│                     ConditionInfo (serialisable Kubernetes condition record),
-│                     ReplicasInfo (desired/ready/available replica counts),
-│                     ResourceEventsResult (event list with metadata),
-│                     ResourceInfo (generic name/namespace/status summary),
-│                     ImageBuildStatus + ImageBuildInspection (generic container-image
-│                       build status and inspection result),
-│                     PaginatedResponse (generic paginated list wrapper)
-│   └── metrics/    → MetricSample, PodTarget, MetricsQueryParams, AggregatedTimeSeries,
-│                     VolumeUsageResponse (PVC used/capacity bytes and PVCs without stats),
-│                     AggregationLevel (PARTITION→TOPIC→BROKER→CLUSTER hierarchy),
-│                     MetricTimeSeries (labeled metric series with sample list),
-│                     TimeSeriesSummary (min/max/avg/latest summary over a series)
-├── guardrail/      → ArgumentSanitizationGuardrail, AbstractRateLimitGuardrail,
-│                     GeneralRateLimitGuardrail, LogRateLimitGuardrail, MetricsRateLimitGuardrail,
-│                     LogRedactionGuardrail, ResponseSizeLimitGuardrail, TextTruncator (byte-exact,
-│                       line-aware text fitting used by ResponseSizeLimitGuardrail), FairShare (byte-budget
-│                       sharing used by TextTruncator and ResponseSizeLimitGuardrail), GuardedResponses,
-│                     Redactor (shared pattern + key-name redaction; used by LogRedactionGuardrail and
-│                       by the diagnostic Sampling path), SensitiveKeys (word-based secret key matcher
-│                       and config-map redaction; applied at source to Kafka/Connector/Bridge/Topic configs),
-│                     JsonNodeSanitizer (recursive text-node transformer for argument sanitization)
-├── observability/  → McpTrafficLogger (MCP protocol traffic listener for DEBUG logging),
-│                     MeasuredTool (@InterceptorBinding), ToolMetricsInterceptor (records tool-call
-│                     metrics around every outcome, incl. thrown McpException), ToolCallMetricsRecorder
-│                     (Micrometer recorder), ToolCallOutcome (success/protocol_error/tool_error/rate_limited)
-├── readiness/      → KubernetesConnectionReadinessCheck (health check for kube API)
-├── service/        → KubernetesResourceService, PodsService, DeploymentService, CompletionHelper,
-│   │                 CompletionCache (TTL-based cache for completion results),
-│   │                 DiagnosticHelper (shared MCP framework utilities for diagnostic tools),
-│   │                 BaseDiagnosticService (abstract base for all diagnostic services;
-│   │                   injects ObjectMapper + token/log config; provides performSampling/Analysis/Triage),
-│   │                 KubernetesEventsService (query core/v1 events by resource name and kind; time = last observation, works for events.k8s.io-created events),
-│   │                 KubernetesQueryException (typed exception for Kubernetes API failures),
-│   │                 OpenShiftDetector (cached build.openshift.io probe),
-│   │                 ImageBuildInspectionService (generic builder-pod / OpenShift Build
-│   │                   introspection; failure-only log excerpts; domain-agnostic)
-│   ├── log/        → LogCollectionService, LogCollectorProvider, KubernetesLogProvider,
-│   │                 LogFilterUtils (shared keyword/regex log line filtering),
-│   │                 LogQueryException (typed exception for log collection failures).
-│   │                 LogCollectorProvider.fetchLogs takes a single LogFetchRequest (namespace,
-│   │                 pod, filtering fields, and optional container selector);
-│   │                 LogCollectorProvider.searchScopeNote (default null) reports a limit the
-│   │                 provider applied (e.g. Loki's filter-lookback), added once to warnings;
-│   │                 LogCollectorProvider.emptyContainerHint (default null) explains an empty
-│   │                 container-filtered result (Loki: label mapping, with a limit-1 probe
-│   │                 over max-lookback; OpenSearch: field mapping, with a size-1 probe);
-│   │                 LogCollectorProvider.matchesFilterOnWholeLines (default true; OpenSearch
-│   │                 false, it matches filters per analyzed word) tells callers whether a
-│   │                 filter that spans words, like a listener's TLS-9093, can match at all.
-│   └── metrics/    → MetricsProvider (interface), PodScrapingMetricsProvider, MetricsQueryService,
-│                     MetricsQueryException (typed exception for metrics query failures),
-│                     VolumeUsageService (PVC usage from kubelet_volume_stats_*; needs a provider
-│                       that supportsQueriesWithoutPodTargets(), i.e. not pod scraping)
-└── util/           → InputUtils,
-│                     NamespaceElicitationHelper (namespace disambiguation via MCP Elicitation),
-│                     TimeRangeValidator (validates rangeMinutes vs absolute startTime/endTime),
-│                     CertificateUtils (parse and inspect X.509 certificate metadata),
-│                     ExceptionUtils (extract root-cause message without Java class names),
-│                     EnvVarUtils (describe a valueFrom env var source, e.g. secretKeyRef:name/key, and envFrom sources that could supply a variable),
-│                     GlobMatcher (prefix/glob name matching: '*'/'?', case-sensitive),
-│                     PaginationUtils (offset/limit helpers for paginated list responses),
-│                     DiagnosticSteps (step-list convention for diagnostic reports: completed /
-│                       degraded / failed lists, empty lists omitted, shared summary message),
-│                     QueryLiteralSanitizer (label-name check and string-literal escaping shared
-│                       by PromQLSanitizer and LogQLSanitizer)
-    └── metrics/    → PrometheusTextParser, MetricLabelFilter,
-                      CommonLabelExtractor (extracts shared labels from a set of metric samples),
-                      TimeSeriesCompressor (compresses constant-value runs in time series),
-                      LabelValueRegex (escapes literal label values for regex matchers, RE2 and Java)
-```
+### Common module (`common/`, `io.streamshub.mcp.common`)
 
-### Prometheus metrics module (`metrics-prometheus/`)
+Generic, domain-agnostic building blocks shared by every module.
 
-```
-io.streamshub.mcp.metrics.prometheus.
-├── dto/       → PrometheusResponse
-├── service/   → PrometheusClient, PrometheusAuthFilter, PrometheusMetricsProvider
-└── util/      → PromQLSanitizer
-```
+- `auth/` — `AbstractAuthFilter`, `AuthConfig`, `AuthHelper`: outgoing API auth (`none`, `sa-token`, `bearer-token`, `basic`).
+- `config/` — `KubernetesConstants` (labels, conditions, phases), `ToolMetaFields` (`_meta` field names).
+- `dto/` — generic records: pod, log, condition, replica, event, image-build and `PaginatedResponse` DTOs; `dto/error/`
+  holds `McpErrorCategory` (`RESOURCE_NOT_FOUND`, `INVALID_PARAMS`, `AMBIGUOUS`) and `McpErrorData` (the `error.data` payload);
+  `dto/metrics/` holds `MetricSample`, `PodTarget`, `MetricsQueryParams`, `AggregatedTimeSeries`, `AggregationLevel`
+  (PARTITION → TOPIC → BROKER → CLUSTER), `MetricTimeSeries`, `TimeSeriesSummary`, `VolumeUsageResponse`.
+- `guardrail/` — the tool guardrails (see [Guardrails](#guardrails)) and their helpers: `Redactor` (pattern and key-name
+  redaction, also used on the diagnostic Sampling path), `SensitiveKeys` (word-based secret key matcher, applied at
+  source to Kafka/Connector/Bridge/Topic configs), `TextTruncator`, `FairShare`, `JsonNodeSanitizer`, `GuardedResponses`.
+- `observability/` — `MeasuredTool`, `ToolMetricsInterceptor`, `ToolCallMetricsRecorder`, `ToolCallOutcome`, `McpTrafficLogger`.
+- `readiness/` — `KubernetesConnectionReadinessCheck`.
+- `service/` — `KubernetesResourceService`, `PodsService`, `DeploymentService`, `KubernetesEventsService` (core/v1 events by
+  resource name and kind; time is the last observation), `OpenShiftDetector` (cached `build.openshift.io` probe),
+  `ImageBuildInspectionService` (builder-pod / OpenShift Build introspection, failure-only log excerpts),
+  `CompletionHelper`/`CompletionCache`, `DiagnosticHelper` and `BaseDiagnosticService` (see
+  [Composite Diagnostic Tool Pattern](#composite-diagnostic-tool-pattern)).
+  - `service/log/` — `LogCollectionService`, `LogCollectorProvider` (SPI), `KubernetesLogProvider`, `LogFilterUtils`.
+    `fetchLogs` takes a single `LogFetchRequest`. Optional provider hooks: `searchScopeNote` (default `null`; a limit the
+    provider applied, added once to warnings), `emptyContainerHint` (default `null`; explains an empty
+    container-filtered result) and `matchesFilterOnWholeLines` (default `true`; OpenSearch matches per analyzed word).
+  - `service/metrics/` — `MetricsProvider` (SPI), `PodScrapingMetricsProvider`, `MetricsQueryService`,
+    `VolumeUsageService` (PVC usage from `kubelet_volume_stats_*`; needs a provider whose
+    `supportsQueriesWithoutPodTargets()` is true, i.e. not pod scraping).
+- `util/` — `McpErrors` (error factory), `NamespaceElicitationHelper`, `TimeRangeValidator`, `CertificateUtils`,
+  `ExceptionUtils`, `EnvVarUtils`, `GlobMatcher`, `PaginationUtils`, `InputUtils`, `QueryLiteralSanitizer`, and
+  `DiagnosticSteps` (completed / degraded / failed step lists, empty lists omitted); `util/metrics/` holds
+  `PrometheusTextParser`, `MetricLabelFilter`, `MetricAggregation`, `CommonLabelExtractor`, `TimeSeriesCompressor`,
+  `LabelValueRegex`.
 
-### Loki log provider module (`loki-log-provider/`)
+### Provider modules
 
-```
-io.streamshub.mcp.loki.
-├── config/    → LokiConfig (label mapping, auth mode, JSON message unwrap, lookbacks;
-│                 @DurationMin constraints checked at startup via quarkus-hibernate-validator)
-├── service/   → LokiClient, LokiAuthFilter
-├── util/      → LogQLSanitizer
-└── LokiLogProvider (implements LogCollectorProvider)
-```
+- **`metrics-prometheus/`** (`io.streamshub.mcp.metrics.prometheus`) — `PrometheusMetricsProvider`, `PrometheusClient`,
+  `PrometheusAuthFilter`, `PrometheusConfig`, `PromQLSanitizer`.
+- **`loki-log-provider/`** (`io.streamshub.mcp.loki`) — `LokiLogProvider` (implements `LogCollectorProvider`), `LokiClient`,
+  `LokiAuthFilter`, `LokiConfig` (label mapping, auth mode, lookbacks; `@DurationMin` constraints are validated at startup
+  via quarkus-hibernate-validator), `LogQLSanitizer`.
+- **`opensearch-log-provider/`** (`io.streamshub.mcp.opensearch`) — `OpenSearchLogProvider` (implements
+  `LogCollectorProvider`), `OpenSearchClient`, `OpenSearchAuthFilter`, `OpenSearchConfig` (field mapping, auth mode,
+  index pattern, filter lookback), `OpenSearchQuerySanitizer`.
 
-### OpenSearch log provider module (`opensearch-log-provider/`)
+### MCP Server for Strimzi module (`strimzi-mcp/`, `io.streamshub.mcp.strimzi`)
 
-```
-io.streamshub.mcp.opensearch.
-├── config/    → OpenSearchConfig (field mapping, auth mode, index pattern, filter lookback)
-├── service/   → OpenSearchClient, OpenSearchAuthFilter
-├── util/      → OpenSearchQuerySanitizer
-├── OpenSearchResponse (response record with nested Hit record)
-└── OpenSearchLogProvider (implements LogCollectorProvider)
-```
-
-### MCP Server for Strimzi module (`strimzi-mcp/`)
-
-```
-io.streamshub.mcp.strimzi.
-├── tool/              → MCP tool definitions (thin wrappers, no logic)
-│   ├── kafka/         → KafkaTools, KafkaConfigurationTools
-│   ├── kafkatopic/    → KafkaTopicTools (list_kafka_topics supports optional nameFilter glob
-│   │                     and statusFilter — a TopicStatusFilter enum arg rendered as a schema enum)
-│   ├── kafkauser/     → KafkaUserTools
-│   ├── kafkanodepool/ → KafkaNodePoolTools
-│   ├── kafkarebalance/ → KafkaRebalanceTools
-│   ├── kafkabridge/   → KafkaBridgeTools
-│   ├── kafkaconnect/  → KafkaConnectTools, KafkaConnectorTools
-│   ├── kafkamirrormaker2/ → KafkaMirrorMaker2Tools
-│   ├── draincleaner/  → DrainCleanerTools
-│   ├── operator/      → StrimziOperatorTools, StrimziEventsTools
-│   ├── strimzipodset/ → StrimziPodSetTools
-│   ├── diagnostic/    → DiagnosticTools (composite diagnostic tools)
-│   └── metrics/       → MetricsTools (the six get_*_metrics tools take an aggregation
-│                        AggregationLevel enum arg rendered as a schema enum)
-├── service/           → Business logic, organized by domain sub-packages
-│   ├── kafka/         → KafkaService, KafkaCertificateService, KafkaConfigService,
-│   │                    KafkaConfigComparisonService, KafkaClusterOverviewService,
-│   │                    KafkaFleetOverviewService, BootstrapMatcher,
-│   │                    KafkaClusterDiagnosticService, KafkaConnectivityDiagnosticService,
-│   │                    KafkaMetricsDiagnosticService, UpgradeReadinessDiagnosticService,
-│   │                    UpgradePreflightChecks (deterministic topic-durability / version-path findings),
-│   ├── kafkatopic/    → KafkaTopicService, KafkaTopicDiagnosticService
-│   ├── kafkauser/     → KafkaUserService
-│   ├── kafkanodepool/ → KafkaNodePoolService, KafkaNodePoolDiagnosticService
-│   ├── kafkarebalance/ → KafkaRebalanceService, KafkaRebalanceDiagnosticService
-│   ├── draincleaner/  → DrainCleanerService
-│   ├── operator/      → StrimziOperatorService, StrimziEventsService,
-│   │                    OperatorMetricsDiagnosticService
-│   ├── kafkabridge/   → KafkaBridgeService, KafkaBridgeDiagnosticService
-│   ├── kafkaconnect/  → KafkaConnectService, KafkaConnectorService, KafkaConnectBuildService
-│   │                    (Strimzi spec.build adapter; delegates introspection to the common
-│   │                    ImageBuildInspectionService),
-│   │                    KafkaConnectDiagnosticService (treats build failures as a category),
-│   │                    KafkaConnectorDiagnosticService.
-│   │                    `get_kafka_connect` returns optional `build` object when `spec.build`
-│   │                    is configured (K8s Buildah/Kaniko builder pod or OpenShift Build)
-│   ├── kafkamirrormaker2/ → KafkaMirrorMaker2Service,
-│   │                    KafkaMirrorMaker2DiagnosticService
-│   ├── metrics/       → KafkaMetricsService, KafkaExporterMetricsService,
-│   │                    KafkaBridgeMetricsService, KafkaConnectMetricsService,
-│   │                    StrimziOperatorMetricsService, CruiseControlMetricsService
-│   ├── strimzipodset/ → StrimziPodSetService
-│   └── (root)         → CompletionService
-├── dto/               → Strimzi response records and diagnostic reports
-│   ├── kafkabridge/   → KafkaBridgeResponse, etc.
-│   ├── kafkaconnect/  → KafkaConnectResponse, KafkaConnectorResponse, KafkaConnectBuildInfo, etc.
-│   ├── kafkamirrormaker2/ → KafkaMirrorMaker2Response, KafkaMirrorMaker2DiagnosticReport, etc.
-│   ├── kafkauser/     → KafkaUserResponse, KafkaUserAclMatrixResponse, AclResourceType
-│   │                     (resourceType enum arg on get_kafka_user_acls_matrix, rendered as a schema enum)
-│   ├── strimzipodset/ → StrimziPodSetResponse, StrimziPodSetListResponse
-│   └── metrics/       → KafkaMetricsResponse, KafkaExporterMetricsResponse,
-│                        KafkaBridgeMetricsResponse, KafkaConnectMetricsResponse,
-│                        StrimziOperatorMetricsResponse, CruiseControlMetricsResponse
-├── prompt/            → MCP prompt templates (DiagnoseClusterIssuePrompt, TroubleshootConnectivityPrompt,
-│                        TroubleshootTopicPrompt, TroubleshootConnectPrompt, TroubleshootConnectorPrompt,
-│                        TroubleshootBridgePrompt, TroubleshootMirrorMakerPrompt,
-│                        TroubleshootKafkaStoragePrompt, TroubleshootKafkaRebalancePrompt,
-│                        AnalyzeKafkaMetricsPrompt, AnalyzeStrimziOperatorMetricsPrompt,
-│                        AnalyzeCapacityPrompt, CompareClusterConfigsPrompt, AuditSecurityPrompt,
-│                        AssessUpgradeReadinessPrompt, PromptCompletions)
-├── resource/          → ResourceSubscriptionManager (Kubernetes watches → MCP notifications)
-├── resource/template/ → MCP resource templates and completions
-├── config/            → StrimziConstants (labels, resource URIs), StrimziToolsPrompts
-│   └── metrics/       → KafkaMetricCategories, KafkaExporterMetricCategories,
-│                        KafkaBridgeMetricCategories, KafkaConnectMetricCategories,
-│                        StrimziOperatorMetricCategories, CruiseControlMetricCategories (category constants + metric name mappings)
-└── util/              → MetricNameResolver, MetricsBackend, KafkaStorageUtils, KafkaClusterChecks
-```
+- `tool/<domain>/` — MCP tool classes, thin wrappers without logic. Domains: `kafka`, `kafkatopic`, `kafkauser`,
+  `kafkanodepool`, `kafkarebalance`, `kafkabridge`, `kafkaconnect`, `kafkamirrormaker2`, `draincleaner`, `operator`,
+  `strimzipodset`, `diagnostic` (`DiagnosticTools`), `metrics` (`MetricsTools`). Enum-typed arguments such as
+  `TopicStatusFilter`, `AggregationLevel` and `AclResourceType` render as schema enums.
+- `service/<domain>/` — business logic with the same domains. Diagnostic services extend `BaseDiagnosticService` and are
+  named `*DiagnosticService` (cluster, connectivity, metrics, security audit, storage, upgrade readiness, config
+  comparison, topic, node pool, rebalance, bridge, connect, connector, MirrorMaker 2, operator metrics).
+  `UpgradePreflightChecks` holds the deterministic topic-durability and version-path findings.
+  `KafkaConnectBuildService` adapts `spec.build` and delegates to the common `ImageBuildInspectionService`;
+  `get_kafka_connect` returns an optional `build` object when `spec.build` is configured.
+  `service/metrics/` has one `*MetricsService` per component; `CompletionService` serves prompt and resource completions.
+- `dto/<domain>/` — response records and `*DiagnosticReport` records.
+- `prompt/` — MCP prompt templates (one class per prompt) and `PromptCompletions`.
+- `resource/` — `ResourceSubscriptionManager` (Kubernetes watches → MCP notifications); `resource/template/` holds the
+  MCP resource templates and their completions.
+- `readiness/` — `WatchHealthReadinessCheck` (health of the resource-subscription watches).
+- `config/` — `StrimziConstants` (labels, resource URIs), `StrimziToolsPrompts`; `config/metrics/` has one
+  `*MetricCategories` per component (category constants and metric-name mappings).
+- `util/` — `MetricNameResolver`, `MetricsBackend`, `KafkaStorageUtils`, `KafkaClusterChecks`.
 
 ### Layer rules
 
