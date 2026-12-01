@@ -23,6 +23,8 @@ Gathers cluster status, node pools, pods, Drain Cleaner readiness, operator logs
 ** *Smart time window*: The triage LLM recommends a time window based on the symptom -- relative (last N minutes) for active issues, or absolute (start/end ISO 8601) for past incidents. The same time window is applied to logs, events, and metrics. If no errors are found, the window auto-escalates once, then uses Elicitation to ask if the user wants to expand further.
 . *Phase 3 -- Analysis*: If Sampling is supported, sends all gathered data to the LLM for root cause analysis. If not supported, returns raw data without analysis.
 
+The `drain_cleaner` section is left out when no Drain Cleaner exists (the step is still completed) and when the lookup fails (the step is then listed in `steps_failed` with the reason). A failed lookup is never reported as "not deployed".
+
 *Parameters:*
 
 * `clusterName` (required) -- Name of the Kafka cluster

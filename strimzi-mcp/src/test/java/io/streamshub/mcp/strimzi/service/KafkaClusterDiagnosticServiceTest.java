@@ -115,7 +115,6 @@ class KafkaClusterDiagnosticServiceTest {
         assertTrue(report.stepsCompleted().contains("node_pools"));
         assertTrue(report.stepsCompleted().contains("pod_health"));
         assertTrue(report.stepsCompleted().contains("drain_cleaner"));
-        assertNotNull(report.drainCleaner());
         assertNotNull(report.timestamp());
         assertNotNull(report.message());
         // No sampling → analysis should be null
@@ -162,8 +161,8 @@ class KafkaClusterDiagnosticServiceTest {
     }
 
     @Test
-    @DisplayName("diagnose_drainCleanerAbsent_reportsNotDeployedWithoutFailedStep")
-    void diagnose_drainCleanerAbsent_reportsNotDeployedWithoutFailedStep() {
+    @DisplayName("diagnose_drainCleanerAbsent_omitsSectionAndKeepsStepCompleted")
+    void diagnose_drainCleanerAbsent_omitsSectionAndKeepsStepCompleted() {
         setupKafkaCluster("my-cluster", "kafka", true);
         setupNodePools("kafka");
 
@@ -171,8 +170,7 @@ class KafkaClusterDiagnosticServiceTest {
             "kafka", "my-cluster", null, null,
             null, null, null, null);
 
-        assertNotNull(report.drainCleaner());
-        assertFalse(report.drainCleaner().deployed());
+        assertNull(report.drainCleaner(), "An absent Drain Cleaner omits the section");
         assertTrue(report.stepsCompleted().contains("drain_cleaner"));
         assertTrue(report.stepsFailed() == null
             || report.stepsFailed().stream().noneMatch(f -> f.startsWith("drain_cleaner")));

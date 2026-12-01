@@ -189,8 +189,7 @@ public class KafkaClusterDiagnosticService extends BaseDiagnosticService {
         DrainCleanerReadinessResponse drainCleaner = gatherDrainCleanerStatus(
             completed, failed);
         DiagnosticHelper.sendProgress(progress, ++stepIndex, maxSteps,
-            "Checked Strimzi Drain Cleaner readiness: "
-                + (drainCleaner != null ? drainCleaner.readinessLabel() : "could not be checked"));
+            describeDrainCleaner(drainCleaner, completed));
         DiagnosticHelper.checkCancellation(cancellation);
 
         // === Phase 2: Deep investigation ===
@@ -331,12 +330,23 @@ public class KafkaClusterDiagnosticService extends BaseDiagnosticService {
         try {
             DrainCleanerReadinessResponse result = drainCleanerService.checkReadiness(null);
             completed.add(STEP_DRAIN_CLEANER);
-            return result;
+            // The lookup succeeded and found nothing: omit the section, as for any absent optional resource
+            return result.deployed() ? result : null;
         } catch (Exception e) {
             LOG.warnf("Failed to gather Drain Cleaner status: %s", e.getMessage());
             failed.add(STEP_DRAIN_CLEANER + ": " + e.getMessage());
             return null;
         }
+    }
+
+    private static String describeDrainCleaner(final DrainCleanerReadinessResponse drainCleaner,
+                                                final List<String> completed) {
+        if (drainCleaner != null) {
+            return "Checked Strimzi Drain Cleaner readiness: " + drainCleaner.readinessLabel();
+        }
+        return completed.contains(STEP_DRAIN_CLEANER)
+            ? "No Strimzi Drain Cleaner found"
+            : "Could not check Strimzi Drain Cleaner readiness";
     }
 
     // ---- Phase 2: Deep investigation ----
