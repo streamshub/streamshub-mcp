@@ -65,18 +65,18 @@ The *dev-openshift* overlay extends dev with the same Route configuration, for l
 == Deploying a released version
 
 Install directly from a release tag without cloning the repository.
-Replace `<version>` with a tag from the {GitHubRepo}/releases[releases page] (for example, `v0.1.0`):
+Replace `<version>` with a tag from the {GitHubRepo}/releases[releases page] (for example, `{ReleaseExample}`):
 
-[source,bash]
+[source,bash,subs="attributes+"]
 ----
 # Production Kubernetes
-kubectl apply -k "https://github.com/streamshub/streamshub-mcp/install/strimzi-mcp/overlays/prod?ref=<version>"
+kubectl apply -k "{GitHubRepo}/install/strimzi-mcp/overlays/prod?ref=<version>"
 
 # Production OpenShift
-kubectl apply -k "https://github.com/streamshub/streamshub-mcp/install/strimzi-mcp/overlays/prod-openshift?ref=<version>"
+kubectl apply -k "{GitHubRepo}/install/strimzi-mcp/overlays/prod-openshift?ref=<version>"
 
 # Base (minimal deployment)
-kubectl apply -k "https://github.com/streamshub/streamshub-mcp/install/strimzi-mcp/base?ref=<version>"
+kubectl apply -k "{GitHubRepo}/install/strimzi-mcp/base?ref=<version>"
 ----
 
 == Deploying from a local clone

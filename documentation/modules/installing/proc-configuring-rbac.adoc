@@ -12,12 +12,15 @@ The ClusterRole grants read-only access to:
 
 * Strimzi custom resources -- `get`, `list`, `watch`
 * Deployments -- `get`, `list`, `watch`
-* Pods and logs -- `get`, `list`
+* Pods -- `get`, `list`
+* Pod logs (`pods/log`) -- `get` only
+* Events -- `list` only (queried with field selectors)
 * Namespaces -- `list` (for namespace-name completion and auto-discovery)
 * Services and ConfigMaps -- `get`, `list`
 * PersistentVolumeClaims -- `get`, `list`
 * StorageClasses -- `get`
-* Routes, Ingresses, and NetworkPolicies -- `get`, `list`
+* Routes (OpenShift), Ingresses, and NetworkPolicies -- `get`, `list`
+* OpenShift Builds (`build.openshift.io/builds`) -- `get`, `list` (Kafka Connect build status; optional on plain Kubernetes)
 * PodDisruptionBudgets -- `get`, `list`
 * Leases -- `get`, `list`
 * ValidatingWebhookConfigurations -- `get`, `list`

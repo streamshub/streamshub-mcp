@@ -26,6 +26,19 @@ StreamsHub MCP servers leverage the full MCP specification:
 - **Completions** -- Dynamic autocomplete for parameters (namespaces, cluster names, topics) powered by live Kubernetes queries
 - **Progress and cancellation** -- Long-running operations report progress and support mid-operation cancellation
 
+## Quickstart
+
+```bash
+kubectl apply -k "https://github.com/streamshub/streamshub-mcp/install/strimzi-mcp/overlays/dev?ref=<release-tag>"   # deploy (tags: releases page)
+kubectl -n streamshub-mcp rollout status deploy/streamshub-mcp-strimzi                                               # wait until ready
+kubectl -n streamshub-mcp port-forward svc/streamshub-mcp-strimzi 8080:8080                                          # expose locally
+claude mcp add --transport http strimzi http://localhost:8080/mcp                                                    # connect a client (Claude Code shown)
+```
+
+The server needs Strimzi-managed Kafka resources to inspect; the getting started guide shows how to set up a test cluster
+and how to connect other clients.
+Build the guide to HTML with `./mvnw -N -Pdocs package` and open `target/documentation/index.html`.
+
 ## Getting started
 
 Pick a server from the table above and follow its getting started guide.
@@ -50,6 +63,10 @@ For more details:
 - [Quarkus](https://quarkus.io/) -- Cloud-native Java framework
 - [Fabric8 Kubernetes Client](https://github.com/fabric8io/kubernetes-client) -- Kubernetes API access
 - [Quarkus MCP Server](https://docs.quarkiverse.io/quarkus-mcp-server/dev/index.html) -- MCP protocol implementation
+
+## Security
+
+To report a vulnerability, follow the organisation-wide [security policy](https://github.com/streamshub/.github/blob/main/SECURITY.md).
 
 ## License
 

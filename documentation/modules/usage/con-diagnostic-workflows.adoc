@@ -323,12 +323,13 @@ Recommendation:
 
 *Example interaction:*
 
+[subs="attributes+"]
 ----
 Comparing configuration of dev-cluster and prod-cluster...
 
 Gathering configurations...
-✓ dev-cluster (namespace: kafka-dev): 1 broker, version 4.2.0
-✓ prod-cluster (namespace: kafka-prod): 3 brokers, version 4.2.0
+✓ dev-cluster (namespace: kafka-dev): 1 broker, version {KafkaVersion}
+✓ prod-cluster (namespace: kafka-prod): 3 brokers, version {KafkaVersion}
 
 Configuration Differences by Impact:
 
@@ -357,7 +358,7 @@ to single-broker deployment and replication factor of 1.
 
 == Upgrade readiness assessment
 
-*Question:* "Is mcp-cluster ready to upgrade to Kafka 4.2.0?"
+*Question:* "Is mcp-cluster ready to upgrade to Kafka {KafkaVersion}?"
 
 *What happens:*
 
@@ -367,8 +368,9 @@ to single-broker deployment and replication factor of 1.
 
 *Example interaction:*
 
+[subs="attributes+"]
 ----
-Assessing upgrade readiness for mcp-cluster (target: Kafka 4.2.0)...
+Assessing upgrade readiness for mcp-cluster (target: Kafka {KafkaVersion})...
 
 Pre-flight Checks:
 ✓ Cluster status: Ready

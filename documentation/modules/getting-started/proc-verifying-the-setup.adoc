@@ -20,13 +20,13 @@ If it says it cannot find any clusters or cannot connect, check that the MCP ser
 
 For production use, deploy the MCP server inside your Kubernetes cluster using the prod overlay:
 
-[source,bash]
+[source,bash,subs="attributes+"]
 ----
 # Standard Kubernetes
-kubectl apply -k "https://github.com/streamshub/streamshub-mcp/install/strimzi-mcp/overlays/prod?ref=<version>"
+kubectl apply -k "{GitHubRepo}/install/strimzi-mcp/overlays/prod?ref=<version>"
 
 # OpenShift (includes TLS Route)
-kubectl apply -k "https://github.com/streamshub/streamshub-mcp/install/strimzi-mcp/overlays/prod-openshift?ref=<version>"
+kubectl apply -k "{GitHubRepo}/install/strimzi-mcp/overlays/prod-openshift?ref=<version>"
 ----
 
 See xref:assembly-installing-installing[the installation guide] for detailed instructions on Kubernetes deployment, RBAC configuration, and external access.

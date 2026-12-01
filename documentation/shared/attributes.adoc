@@ -13,4 +13,6 @@
 // supported versions depend on the deployed Strimzi operator (see get_strimzi_operator_config).
 :KafkaVersion: 4.2.0
 :StrimziApiVersion: 1.3.1
+// Example release tag for doc examples only.
+:ReleaseExample: v0.2.1
 :GitHubRepo: https://github.com/streamshub/streamshub-mcp

@@ -24,6 +24,7 @@ Benefits:
 |`quarkus.rest-client.prometheus.connect-timeout` |`5000` |Connection timeout in milliseconds
 |`quarkus.rest-client.prometheus.read-timeout` |`30000` |Read timeout in milliseconds
 |`mcp.metrics.prometheus.auth-mode` |`none` |Authentication mode: `none`, `basic`, `bearer-token`, or `sa-token`
+|`mcp.metrics.prometheus.bearer-token` |- |Static bearer token, used when `auth-mode` is `bearer-token`. Prefer a Secret reference over a literal value.
 |`mcp.metrics.prometheus.sa-token-path` |`/var/run/secrets/kubernetes.io/serviceaccount/token` |Path to ServiceAccount token
 |===
 
@@ -87,6 +88,14 @@ kubectl -n streamshub-mcp set env deployment/streamshub-mcp-strimzi \
 MCP_METRICS_PROMETHEUS_AUTH_MODE=basic
 QUARKUS_REST_CLIENT_PROMETHEUS_USERNAME=your-username
 QUARKUS_REST_CLIENT_PROMETHEUS_PASSWORD=your-password
+----
+
+*Bearer token:*
+
+[source,bash]
+----
+MCP_METRICS_PROMETHEUS_AUTH_MODE=bearer-token
+MCP_METRICS_PROMETHEUS_BEARER_TOKEN=your-token
 ----
 
 *ServiceAccount token (Kubernetes):*

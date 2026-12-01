@@ -24,6 +24,7 @@ Benefits:
 |`quarkus.rest-client.loki.connect-timeout` |`5000` |Connection timeout in milliseconds
 |`quarkus.rest-client.loki.read-timeout` |`30000` |Read timeout in milliseconds
 |`mcp.log.loki.auth-mode` |`none` |Authentication mode: `none`, `basic`, `bearer-token`, or `sa-token`
+|`mcp.log.loki.bearer-token` |- |Static bearer token, used when `auth-mode` is `bearer-token`. Prefer a Secret reference over a literal value.
 |`mcp.log.loki.sa-token-path` |`/var/run/secrets/kubernetes.io/serviceaccount/token` |Path to ServiceAccount token
 |`mcp.log.loki.tenant-id` |- |Tenant ID for multi-tenant Loki deployments. When set, the server sends this value as the `X-Scope-OrgID` header with every Loki request. Required when Loki runs in multi-tenant mode.
 |`mcp.log.loki.unwrap-json` |`false` |Reduce JSON log records (for example OpenShift Logging ViaQ records) to their message field before filtering and before returning them. Set to `true` for OpenShift Logging. See <<loki-log-line-format-{context}>>.
@@ -79,6 +80,14 @@ kubectl -n streamshub-mcp set env deployment/streamshub-mcp-strimzi \
 MCP_LOG_LOKI_AUTH_MODE=basic
 QUARKUS_REST_CLIENT_LOKI_USERNAME=your-username
 QUARKUS_REST_CLIENT_LOKI_PASSWORD=your-password
+----
+
+*Bearer token:*
+
+[source,bash]
+----
+MCP_LOG_LOKI_AUTH_MODE=bearer-token
+MCP_LOG_LOKI_BEARER_TOKEN=your-token
 ----
 
 *ServiceAccount token (Kubernetes):*
