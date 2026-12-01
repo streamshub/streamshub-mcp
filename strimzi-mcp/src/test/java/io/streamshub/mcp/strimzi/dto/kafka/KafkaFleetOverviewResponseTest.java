@@ -33,7 +33,7 @@ class KafkaFleetOverviewResponseTest {
     void jsonSerializationUsesSnakeCaseFieldNames() throws Exception {
         KafkaFleetOverviewResponse response = new KafkaFleetOverviewResponse(
             2, 6,
-            new StatusDistribution(1, 1, 0, 0),
+            new StatusDistribution(1, 1, 0, 0, 0, 0),
             List.of(
                 new ClusterSummary("prod", "kafka-prod", "Ready", "4.2.0", 3, 3, 1000L,
                     42, 5, 0, 1, 0, 0, null),
@@ -63,7 +63,7 @@ class KafkaFleetOverviewResponseTest {
     void nullNamespaceFilterIsExcludedFromJson() throws Exception {
         KafkaFleetOverviewResponse response = new KafkaFleetOverviewResponse(
             0, 0,
-            new StatusDistribution(0, 0, 0, 0),
+            new StatusDistribution(0, 0, 0, 0, 0, 0),
             List.of(), List.of(),
             Instant.now(),
             null,
@@ -120,7 +120,7 @@ class KafkaFleetOverviewResponseTest {
 
     @Test
     void statusDistributionSerializesAllFields() throws Exception {
-        StatusDistribution dist = new StatusDistribution(5, 2, 1, 0);
+        StatusDistribution dist = new StatusDistribution(5, 2, 1, 0, 3, 4);
 
         String json = MAPPER.writeValueAsString(dist);
         @SuppressWarnings("unchecked")
@@ -130,6 +130,8 @@ class KafkaFleetOverviewResponseTest {
         assertEquals(2, map.get("not_ready"));
         assertEquals(1, map.get("error"));
         assertEquals(0, map.get("unknown"));
+        assertEquals(3, map.get("paused"));
+        assertEquals(4, map.get("reconciling"));
     }
 
     @Test
@@ -150,7 +152,7 @@ class KafkaFleetOverviewResponseTest {
     void resourceErrorsIncludedWhenPresent() throws Exception {
         KafkaFleetOverviewResponse response = new KafkaFleetOverviewResponse(
             1, 3,
-            new StatusDistribution(1, 0, 0, 0),
+            new StatusDistribution(1, 0, 0, 0, 0, 0),
             List.of(new ClusterSummary("prod", "kafka", "Ready", "4.2.0", 3, 3, 1000L,
                 null, null, 0, 1, 0, 0, List.of("KafkaTopic", "KafkaUser"))),
             List.of(),
@@ -175,7 +177,7 @@ class KafkaFleetOverviewResponseTest {
     void resourceErrorsExcludedWhenNull() throws Exception {
         KafkaFleetOverviewResponse response = new KafkaFleetOverviewResponse(
             0, 0,
-            new StatusDistribution(0, 0, 0, 0),
+            new StatusDistribution(0, 0, 0, 0, 0, 0),
             List.of(), List.of(),
             Instant.now(),
             null,
@@ -191,7 +193,7 @@ class KafkaFleetOverviewResponseTest {
     void namespaceFilterIsIncludedWhenSet() throws Exception {
         KafkaFleetOverviewResponse response = new KafkaFleetOverviewResponse(
             1, 3,
-            new StatusDistribution(1, 0, 0, 0),
+            new StatusDistribution(1, 0, 0, 0, 0, 0),
             List.of(), List.of(),
             Instant.now(),
             "kafka-prod",
@@ -210,7 +212,7 @@ class KafkaFleetOverviewResponseTest {
     void namespaceLocalResourcesSerializedAsSnakeCase() throws Exception {
         KafkaFleetOverviewResponse response = new KafkaFleetOverviewResponse(
             1, 3,
-            new StatusDistribution(1, 0, 0, 0),
+            new StatusDistribution(1, 0, 0, 0, 0, 0),
             List.of(), List.of(),
             Instant.now(),
             "kafka-prod",
@@ -230,7 +232,7 @@ class KafkaFleetOverviewResponseTest {
     void namespaceLocalResourcesExcludedWhenNull() throws Exception {
         KafkaFleetOverviewResponse response = new KafkaFleetOverviewResponse(
             0, 0,
-            new StatusDistribution(0, 0, 0, 0),
+            new StatusDistribution(0, 0, 0, 0, 0, 0),
             List.of(), List.of(),
             Instant.now(),
             null,

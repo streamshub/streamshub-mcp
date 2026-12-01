@@ -46,12 +46,16 @@ public record KafkaFleetOverviewResponse(
      * @param notReady clusters in NotReady state
      * @param error    clusters in Error state
      * @param unknown  clusters in Unknown state
+     * @param paused   clusters whose reconciliation is paused (Paused state)
+     * @param reconciling clusters the operator has not yet reconciled to the latest spec (Reconciling state)
      */
     public record StatusDistribution(
         @JsonProperty("ready") int ready,
         @JsonProperty("not_ready") int notReady,
         @JsonProperty("error") int error,
-        @JsonProperty("unknown") int unknown
+        @JsonProperty("unknown") int unknown,
+        @JsonProperty("paused") int paused,
+        @JsonProperty("reconciling") int reconciling
     ) {
     }
 

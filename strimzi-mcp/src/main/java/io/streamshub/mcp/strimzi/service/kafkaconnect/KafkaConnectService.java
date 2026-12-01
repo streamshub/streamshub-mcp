@@ -22,6 +22,7 @@ import io.streamshub.mcp.strimzi.dto.kafkaconnect.KafkaConnectBuildInfo;
 import io.streamshub.mcp.strimzi.dto.kafkaconnect.KafkaConnectLogsResponse;
 import io.streamshub.mcp.strimzi.dto.kafkaconnect.KafkaConnectPodsResponse;
 import io.streamshub.mcp.strimzi.dto.kafkaconnect.KafkaConnectResponse;
+import io.streamshub.mcp.strimzi.util.ReconciliationStatus;
 import io.strimzi.api.ResourceLabels;
 import io.strimzi.api.kafka.model.common.Condition;
 import io.strimzi.api.kafka.model.connect.KafkaConnect;
@@ -280,6 +281,11 @@ public class KafkaConnectService {
     }
 
     private String determineResourceStatus(final KafkaConnect connect) {
+        String reconciliationStatus = ReconciliationStatus.override(connect);
+        if (reconciliationStatus != null) {
+            return reconciliationStatus;
+        }
+
         if (connect.getStatus() == null || connect.getStatus().getConditions() == null
             || connect.getStatus().getConditions().isEmpty()) {
             return KubernetesConstants.ResourceStatus.UNKNOWN;

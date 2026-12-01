@@ -48,7 +48,10 @@ import io.strimzi.api.kafka.model.kafka.listener.KafkaListenerAuthenticationTls;
 import io.strimzi.api.kafka.model.kafka.listener.KafkaListenerType;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 
@@ -725,5 +728,26 @@ class KafkaServiceTest {
         mockKafkaResource(kafka);
 
         assertNull(kafkaService.getAuthorizationType(NAMESPACE, CLUSTER_NAME));
+    }
+
+    /**
+     * Verify the status is derived from paused and stale reconciliation before the conditions.
+     *
+     * @param generation       metadata.generation
+     * @param observed         status.observedGeneration, null when absent
+     * @param pausedAnnotation whether strimzi.io/pause-reconciliation=true is set
+     * @param pausedCondition  whether a ReconciliationPaused condition is reported
+     * @param expected         the expected status
+     */
+    @ParameterizedTest(name = "generation={0} observed={1} annotation={2} condition={3} -> {4}")
+    @MethodSource("io.streamshub.mcp.strimzi.service.ReconciliationFixtures#cases")
+    @DisplayName("getCluster_reconciliationState_derivesStatus")
+    void getCluster_reconciliationState_derivesStatus(final long generation, final Long observed,
+            final boolean pausedAnnotation, final boolean pausedCondition, final String expected) {
+        Kafka resource = Serialization.unmarshal(ReconciliationFixtures.json("Kafka", CLUSTER_NAME,
+            null, generation, observed, pausedAnnotation, pausedCondition), Kafka.class);
+        mockKafkaResource(resource);
+
+        assertEquals(expected, kafkaService.getCluster(NAMESPACE, CLUSTER_NAME).readiness());
     }
 }

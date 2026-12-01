@@ -9,19 +9,23 @@ import io.fabric8.kubernetes.api.model.PodList;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.dsl.MixedOperation;
 import io.fabric8.kubernetes.client.dsl.PodResource;
+import io.fabric8.kubernetes.client.utils.Serialization;
 import io.quarkiverse.mcp.server.McpException;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.streamshub.mcp.strimzi.dto.kafkamirrormaker2.KafkaMirrorMaker2Response;
 import io.streamshub.mcp.strimzi.dto.kafkamirrormaker2.KafkaMirrorMaker2Response.ClusterInfo;
 import io.streamshub.mcp.strimzi.service.KubernetesMockHelper;
+import io.streamshub.mcp.strimzi.service.ReconciliationFixtures;
 import io.strimzi.api.kafka.model.mirrormaker2.KafkaMirrorMaker2;
 import io.strimzi.api.kafka.model.mirrormaker2.KafkaMirrorMaker2Builder;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
 
 import java.util.List;
@@ -140,5 +144,26 @@ class KafkaMirrorMaker2ServiceTest {
     void testGetMirrorMakerThrowsForInvalidName() {
         assertThrows(McpException.class,
             () -> mirrorMakerService.getMirrorMaker("kafka", "INVALID_NAME"));
+    }
+
+    /**
+     * Verify the status is derived from paused and stale reconciliation before the conditions.
+     *
+     * @param generation       metadata.generation
+     * @param observed         status.observedGeneration, null when absent
+     * @param pausedAnnotation whether strimzi.io/pause-reconciliation=true is set
+     * @param pausedCondition  whether a ReconciliationPaused condition is reported
+     * @param expected         the expected status
+     */
+    @ParameterizedTest(name = "generation={0} observed={1} annotation={2} condition={3} -> {4}")
+    @MethodSource("io.streamshub.mcp.strimzi.service.ReconciliationFixtures#cases")
+    @DisplayName("getMirrorMaker_reconciliationState_derivesStatus")
+    void getMirrorMaker_reconciliationState_derivesStatus(final long generation, final Long observed,
+            final boolean pausedAnnotation, final boolean pausedCondition, final String expected) {
+        KafkaMirrorMaker2 resource = Serialization.unmarshal(ReconciliationFixtures.json("KafkaMirrorMaker2", "my-mm2",
+            null, generation, observed, pausedAnnotation, pausedCondition), KafkaMirrorMaker2.class);
+        KubernetesMockHelper.setupResourceQuery(kubernetesClient, KafkaMirrorMaker2.class, List.of(resource));
+
+        assertEquals(expected, mirrorMakerService.getMirrorMaker("kafka", "my-mm2").readiness());
     }
 }

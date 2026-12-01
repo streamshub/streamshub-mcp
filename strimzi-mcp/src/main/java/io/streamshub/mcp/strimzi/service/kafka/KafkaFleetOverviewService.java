@@ -89,7 +89,7 @@ public class KafkaFleetOverviewService {
         List<String> namespaceLocalResources = kindsWith(related, Coverage.NAMESPACE_ONLY);
 
         int totalBrokers = 0;
-        int[] statusCounts = new int[4];
+        int[] statusCounts = new int[6];
 
         List<ClusterSummary> summaries = new ArrayList<>(clusters.size());
         List<ClusterWarning> warnings = new ArrayList<>();
@@ -109,7 +109,8 @@ public class KafkaFleetOverviewService {
         return new KafkaFleetOverviewResponse(
             clusters.size(),
             totalBrokers,
-            new StatusDistribution(statusCounts[0], statusCounts[1], statusCounts[2], statusCounts[3]),
+            new StatusDistribution(statusCounts[0], statusCounts[1], statusCounts[2], statusCounts[3],
+                statusCounts[4], statusCounts[5]),
             summaries,
             warnings,
             Instant.now(),
@@ -177,6 +178,19 @@ public class KafkaFleetOverviewService {
                 addWarning(warnings, cluster.name(), cluster.namespace(),
                     KubernetesConstants.ResourceStatus.ERROR,
                     "Cluster is in error state");
+            }
+            case KubernetesConstants.ResourceStatus.PAUSED -> {
+                statusCounts[4]++;
+                addWarning(warnings, cluster.name(), cluster.namespace(),
+                    KubernetesConstants.ResourceStatus.PAUSED,
+                    "Reconciliation is paused (strimzi.io/pause-reconciliation=true); "
+                        + "the operator ignores spec changes until it is removed");
+            }
+            case KubernetesConstants.ResourceStatus.RECONCILING -> {
+                statusCounts[5]++;
+                addWarning(warnings, cluster.name(), cluster.namespace(),
+                    KubernetesConstants.ResourceStatus.RECONCILING,
+                    "The operator has not yet processed the latest spec (observedGeneration is behind generation)");
             }
             default -> statusCounts[3]++;
         }

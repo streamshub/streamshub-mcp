@@ -447,7 +447,8 @@ public class UpgradeReadinessDiagnosticService extends BaseDiagnosticService {
             List<KafkaTopicResponse> topics = topicPage.items();
 
             List<UpgradePreflightFinding> findings = new ArrayList<>(
-                UpgradePreflightChecks.topicFindings(brokerConfig, topics));
+                UpgradePreflightChecks.reconciliationFindings(cluster));
+            findings.addAll(UpgradePreflightChecks.topicFindings(brokerConfig, topics));
             if (Boolean.TRUE.equals(topicPage.truncated())) {
                 findings.add(UpgradePreflightChecks.truncationFinding(topics.size(), topicPage.total()));
             }
@@ -800,8 +801,8 @@ Stopped and Ready are not blockers)
         - Maintenance window estimate: rolling restart typically takes 3–15+ min per broker \
 (production clusters commonly 5–10+ min) depending on partition count and storage speed
 
-        The data may contain preflight_findings computed deterministically by the server: topics whose \
-        min.insync.replicas is not lower than the replication factor, single-replica topics, unclean \
+        The data may contain preflight_findings computed deterministically by the server: a cluster whose \
+        reconciliation is paused or behind its spec, topics whose min.insync.replicas is not lower than the replication factor, single-replica topics, unclean \
         leader election, and the Kafka version path. Every finding with severity BLOCKER means NO-GO; \
         report every WARNING under recommendations.
 

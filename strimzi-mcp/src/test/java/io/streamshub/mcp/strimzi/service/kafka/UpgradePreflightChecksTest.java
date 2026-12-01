@@ -247,4 +247,21 @@ class UpgradePreflightChecksTest {
 
         assertTrue(json.contains("\"severity\":\"BLOCKER\""), json);
     }
+
+    /**
+     * Verify a paused or stale cluster is a blocker and a Ready cluster is not.
+     */
+    @Test
+    void reconciliationFindings_pausedOrReconciling_returnsBlocker() {
+        assertEquals(1, blockers(UpgradePreflightChecks.reconciliationFindings(clusterWithStatus("Paused"))).size());
+        assertEquals(1, blockers(UpgradePreflightChecks.reconciliationFindings(clusterWithStatus("Reconciling"))).size());
+        assertTrue(UpgradePreflightChecks.reconciliationFindings(clusterWithStatus("Ready")).isEmpty());
+        assertTrue(UpgradePreflightChecks.reconciliationFindings(clusterWithStatus("NotReady")).isEmpty());
+    }
+
+    private static KafkaClusterResponse clusterWithStatus(final String readiness) {
+        return KafkaClusterResponse.of("c", "kafka", "Kafka", "4.2.0", "4.2.0",
+            null, null, null, readiness, null, null, null, null,
+            null, null, null, null, null, 1L, null, null, null, null, List.of());
+    }
 }

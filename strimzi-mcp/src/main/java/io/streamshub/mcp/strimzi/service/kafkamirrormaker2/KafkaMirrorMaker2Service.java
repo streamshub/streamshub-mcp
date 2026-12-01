@@ -24,6 +24,7 @@ import io.streamshub.mcp.strimzi.dto.kafkamirrormaker2.KafkaMirrorMaker2Response
 import io.streamshub.mcp.strimzi.dto.kafkamirrormaker2.KafkaMirrorMaker2Response.ClusterInfo;
 import io.streamshub.mcp.strimzi.dto.kafkamirrormaker2.KafkaMirrorMaker2Response.ConnectorInfo;
 import io.streamshub.mcp.strimzi.dto.kafkamirrormaker2.KafkaMirrorMaker2Response.MirrorInfo;
+import io.streamshub.mcp.strimzi.util.ReconciliationStatus;
 import io.strimzi.api.ResourceLabels;
 import io.strimzi.api.kafka.model.common.Condition;
 import io.strimzi.api.kafka.model.mirrormaker2.KafkaMirrorMaker2;
@@ -284,6 +285,11 @@ public class KafkaMirrorMaker2Service {
     // ---- Extractors ----
 
     private String determineResourceStatus(final KafkaMirrorMaker2 mm2) {
+        String reconciliationStatus = ReconciliationStatus.override(mm2);
+        if (reconciliationStatus != null) {
+            return reconciliationStatus;
+        }
+
         if (mm2.getStatus() == null || mm2.getStatus().getConditions() == null
             || mm2.getStatus().getConditions().isEmpty()) {
             return KubernetesConstants.ResourceStatus.UNKNOWN;
