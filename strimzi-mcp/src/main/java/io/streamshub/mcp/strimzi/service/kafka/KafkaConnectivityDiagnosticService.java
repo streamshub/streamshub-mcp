@@ -197,7 +197,7 @@ public class KafkaConnectivityDiagnosticService extends BaseDiagnosticService {
 
         // === Phase 3: Final analysis ===
         String analysis = produceAnalysis(sampling, cluster, bootstrapServers,
-            certificates, pods, clusterLogs, users, listener, cancelled);
+            certificates, pods, clusterLogs, users, listener, degraded, cancelled);
         DiagnosticHelper.checkAsyncCancellation(cancelled);
 
         return KafkaConnectivityDiagnosticReport.of(cluster, listener, bootstrapServers,
@@ -359,9 +359,11 @@ public class KafkaConnectivityDiagnosticService extends BaseDiagnosticService {
                                    final KafkaClusterLogsResponse clusterLogs,
                                    final List<KafkaUserResponse> users,
                                    final String listenerName,
+                                   final List<String> degraded,
                                    final AtomicBoolean cancelled) {
         return performAnalysisMrtr(sampling, ANALYSIS_SYSTEM_PROMPT,
-            buildFullSummary(cluster, bootstrapServers, certificates, pods, clusterLogs, users, listenerName),
+            buildFullSummary(cluster, bootstrapServers, certificates, pods, clusterLogs, users, listenerName,
+                degraded),
             "analysis", cluster.namespace(), cancelled);
     }
 
@@ -378,16 +380,22 @@ public class KafkaConnectivityDiagnosticService extends BaseDiagnosticService {
     }
 
     @SuppressWarnings("checkstyle:ParameterNumber")
-    private Map<String, Object> buildFullSummary(final KafkaClusterResponse cluster,
-                                                 final KafkaBootstrapResponse bootstrapServers,
-                                                 final KafkaCertificateResponse certificates,
-                                                 final KafkaClusterPodsResponse pods,
-                                                 final KafkaClusterLogsResponse clusterLogs,
-                                                 final List<KafkaUserResponse> users,
-                                                 final String listenerName) {
+    Map<String, Object> buildFullSummary(final KafkaClusterResponse cluster,
+                                         final KafkaBootstrapResponse bootstrapServers,
+                                         final KafkaCertificateResponse certificates,
+                                         final KafkaClusterPodsResponse pods,
+                                         final KafkaClusterLogsResponse clusterLogs,
+                                         final List<KafkaUserResponse> users,
+                                         final String listenerName,
+                                         final List<String> degraded) {
         Map<String, Object> data = new LinkedHashMap<>();
         if (listenerName != null) {
             data.put("listener_filter", listenerName);
+        }
+        // Tells the analysis which data is incomplete, for example cluster logs that could not be
+        // narrowed to the listener, so it does not blame the listener for another listener's errors.
+        if (degraded != null && !degraded.isEmpty()) {
+            data.put("steps_degraded", List.copyOf(degraded));
         }
         DiagnosticHelper.putIfNotNull(data, STEP_CLUSTER_STATUS, cluster);
         DiagnosticHelper.putIfNotNull(data, STEP_BOOTSTRAP_SERVERS, bootstrapServers);

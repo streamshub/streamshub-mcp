@@ -192,8 +192,11 @@ public class KafkaExporterMetricsService {
         if (effectiveCategories.isEmpty() && (metricNames == null || metricNames.isBlank())) {
             effectiveCategories.add(DEFAULT_CATEGORY);
         }
+        // Metrics requested only by name get the guide of the categories they belong to.
+        List<String> guideCategories = effectiveCategories.isEmpty()
+            ? KafkaExporterMetricCategories.categoriesOf(resolvedMetrics) : effectiveCategories;
         String interpretation = MetricNameResolver.alignInterpretation(
-            KafkaExporterMetricCategories.interpretation(effectiveCategories),
+            KafkaExporterMetricCategories.interpretation(guideCategories),
             samples.stream().map(MetricSample::name).toList());
 
         String effectiveAggCat;

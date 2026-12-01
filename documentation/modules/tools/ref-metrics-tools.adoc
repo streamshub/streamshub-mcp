@@ -68,6 +68,8 @@ The `resources` category returns Go process metrics (`process_cpu_seconds_total`
 * `endTime` (optional) -- Absolute end time (ISO 8601 format)
 * `stepSeconds` (optional) -- Range query step in seconds
 * `aggregation` (optional) -- Aggregation level (schema enum): `PARTITION` (full detail), `TOPIC` (across partitions), `BROKER` (across topics and partitions), or `CLUSTER` (single value across all dimensions). Values are combined with the metric's own function, the mean unless the note at the top of this page says otherwise. An explicit value is clamped to the finest level the requested category supports. When omitted the default is `CLUSTER`, except for the "consumer_lag" and "partitions" categories, which default to `PARTITION` -- their metrics are per-partition values that lose their meaning when averaged.
++
+The Kafka Exporter reports `kafka_consumergroup_lag` as `-1` for a partition without a committed offset. At `TOPIC`, `BROKER` and `CLUSTER` level those values are left out of the summed lag, and the groups they belong to are listed in `consumer_groups_without_committed_offset`. At `PARTITION` level they are returned as `-1`.
 
 *Returns:* Aggregated Kafka Exporter metrics with summary statistics and interpretation guide
 

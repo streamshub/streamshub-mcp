@@ -20,8 +20,10 @@ import org.mockito.ArgumentCaptor;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -129,6 +131,20 @@ class KafkaConnectivityDiagnosticStepsTest {
         assertTrue(completed.isEmpty());
         assertEquals(1, degraded.size());
         assertTrue(degraded.getFirst().startsWith("cluster_logs: not narrowed to listener 'tls'"), degraded.getFirst());
+    }
+
+    @Test
+    void testDegradedStepsReachTheSamplingInput() {
+        // Without the note, the analysis would read unfiltered logs as the requested listener's logs.
+        List<String> degraded = List.of("cluster_logs: not narrowed to listener 'tls'");
+
+        Map<String, Object> data = connectivityService.buildFullSummary(null, null, null, null,
+            KafkaClusterLogsResponse.empty("my-cluster", "kafka"), null, "tls", degraded);
+
+        assertEquals("tls", data.get("listener_filter"));
+        assertEquals(degraded, data.get("steps_degraded"));
+        assertFalse(connectivityService.buildFullSummary(null, null, null, null, null, null, "tls", List.of())
+            .containsKey("steps_degraded"), "An empty steps_degraded is left out");
     }
 
     private LogCollectionParams gatherListenerLogs(final List<String> completed, final List<String> degraded) {

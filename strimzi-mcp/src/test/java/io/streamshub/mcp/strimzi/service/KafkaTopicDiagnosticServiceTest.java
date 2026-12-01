@@ -44,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -103,6 +104,14 @@ class KafkaTopicDiagnosticServiceTest {
     void testFullWorkflowWithTopic() {
         setupKafkaTopic("my-topic", "kafka", "my-cluster");
         setupKafkaCluster("my-cluster", "kafka");
+        // A real, complete lag response, so that consumer_lag counts as completed because of its data.
+        KafkaExporterMetricsResponse lag = KafkaExporterMetricsResponse.of("my-cluster", "kafka",
+            "streamshub-pod-scraping", List.of(),
+            List.of(MetricSample.of("kafka_consumergroup_lag", Map.of("topic", "my-topic", "consumergroup", "billing"),
+                42.0)),
+            null, AggregationLevel.TOPIC, null);
+        when(exporterMetricsService.getKafkaExporterMetrics(any(), any(), any(), eq("kafka_consumergroup_lag"), any(),
+            any(), any(), any(), any(), any())).thenReturn(lag);
 
         KafkaTopicDiagnosticReport report = topicDiagnosticService.diagnose(
             "kafka", "my-topic", "my-cluster", null,
@@ -112,6 +121,7 @@ class KafkaTopicDiagnosticServiceTest {
         assertNotNull(report.topic());
         assertTrue(report.stepsCompleted().contains("topic_status"));
         assertTrue(report.stepsCompleted().contains("consumer_lag"));
+        assertSame(lag, report.consumerLag());
         assertNull(report.stepsDegraded(), "An empty steps_degraded is left out");
         assertFalse(report.message().contains("degraded"));
         assertNull(report.analysis());

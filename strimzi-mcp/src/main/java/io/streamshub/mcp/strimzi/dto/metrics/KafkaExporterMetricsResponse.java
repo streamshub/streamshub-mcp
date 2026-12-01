@@ -16,6 +16,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+
 /**
  * Response containing metrics data from a Kafka Exporter.
  * Metrics are always grouped and aggregated into time series based on the
@@ -31,6 +33,9 @@ import java.util.Map;
  * @param commonLabels   labels shared by all time series (factored out to reduce response size)
  * @param timeSeries     the aggregated time series
  * @param interpretation brief guide for interpreting the returned metrics
+ * @param consumerGroupsWithoutCommittedOffset consumer groups with at least one partition that has no
+ *                       committed offset (lag {@code -1}); those {@code -1} values are left out when
+ *                       partitions are combined; omitted at partition level and when there are none
  * @param truncated      {@code true} when the samples were cut at {@code mcp.metrics.max-samples}
  *                       and the data is incomplete; omitted otherwise
  * @param timestamp      the time this result was generated
@@ -48,13 +53,24 @@ public record KafkaExporterMetricsResponse(
     @JsonProperty("common_labels") Map<String, String> commonLabels,
     @JsonProperty("time_series") List<AggregatedTimeSeries> timeSeries,
     @JsonProperty("interpretation") String interpretation,
+    @JsonProperty("consumer_groups_without_committed_offset") List<String> consumerGroupsWithoutCommittedOffset,
     @JsonProperty("truncated") Boolean truncated,
     @JsonProperty("timestamp") Instant timestamp,
     @JsonProperty("message") String message
 ) {
 
+    /** The Kafka Exporter metric that reports {@code -1} for a partition without a committed offset. */
+    static final String CONSUMER_GROUP_LAG = "kafka_consumergroup_lag";
+    private static final String CONSUMER_GROUP_LABEL = "consumergroup";
+
     /**
      * Creates a response with aggregated metric data.
+     *
+     * <p>The Kafka Exporter reports {@code kafka_consumergroup_lag = -1} for a partition that has no
+     * committed offset (and leaves it out of its own {@code kafka_consumergroup_lag_sum}). Above
+     * {@link AggregationLevel#PARTITION} those values would lower the combined lag (a group that never
+     * committed on 12 partitions would read as {@code -12}), so they are dropped before aggregation
+     * and the groups are listed in {@code consumer_groups_without_committed_offset} instead.</p>
      *
      * @param clusterName      the Kafka cluster name
      * @param namespace        the Kubernetes namespace
@@ -80,15 +96,34 @@ public record KafkaExporterMetricsResponse(
         String msg = String.format("Retrieved %d samples across %d metrics from Kafka Exporter for cluster '%s'",
             samples.size(), metricCount, clusterName);
 
-        List<AggregatedTimeSeries> series = samples.isEmpty()
-            ? List.of() : AggregatedTimeSeries.fromSamples(samples, level);
+        List<MetricSample> aggregated = samples;
+        List<String> uncommittedGroups = null;
+        if (level != AggregationLevel.PARTITION) {
+            aggregated = samples.stream().filter(s -> !isUncommittedLag(s)).toList();
+            if (aggregated.size() < samples.size()) {
+                uncommittedGroups = samples.stream()
+                    .filter(KafkaExporterMetricsResponse::isUncommittedLag)
+                    .map(s -> s.labels() != null ? s.labels().get(CONSUMER_GROUP_LABEL) : null)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .sorted()
+                    .toList();
+                msg += ". Lag values of -1 (partitions without a committed offset) were left out of"
+                    + " the combined lag, see consumer_groups_without_committed_offset";
+            }
+        }
+
+        List<AggregatedTimeSeries> series = aggregated.isEmpty()
+            ? List.of() : AggregatedTimeSeries.fromSamples(aggregated, level);
 
         CommonLabelExtractor.Result extracted = CommonLabelExtractor.extract(series);
         Map<String, String> common = extracted.commonLabels().isEmpty() ? null : extracted.commonLabels();
 
         return new KafkaExporterMetricsResponse(clusterName, namespace, provider, categories,
             metricCount, samples.size(), level.name().toLowerCase(Locale.ROOT),
-            common, extracted.strippedSeries(), interpretation, MetricTruncation.flag(truncatedAtLimit), Instant.now(),
+            common, extracted.strippedSeries(), interpretation,
+            uncommittedGroups == null || uncommittedGroups.isEmpty() ? null : uncommittedGroups,
+            MetricTruncation.flag(truncatedAtLimit), Instant.now(),
             MetricTruncation.appendNote(msg, truncatedAtLimit));
     }
 
@@ -103,6 +138,10 @@ public record KafkaExporterMetricsResponse(
     public static KafkaExporterMetricsResponse empty(final String clusterName, final String namespace,
                                                       final String message) {
         return new KafkaExporterMetricsResponse(clusterName, namespace, null, List.of(),
-            0, 0, null, null, List.of(), null, null, Instant.now(), message);
+            0, 0, null, null, List.of(), null, null, null, Instant.now(), message);
+    }
+
+    private static boolean isUncommittedLag(final MetricSample sample) {
+        return CONSUMER_GROUP_LAG.equals(sample.name()) && sample.value() < 0;
     }
 }

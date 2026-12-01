@@ -76,7 +76,9 @@ public class KafkaStorageDiagnosticService extends BaseDiagnosticService {
            used bytes, capacity and usage_percent: above 80% is a warning, above 90% is critical.
            storage_metrics gives kafka_log_log_size summed per broker (log data on disk, across all
            of the broker's log dirs); when volume_usage has no volumes, compare that total with the
-           total capacity of that broker's PVCs (with JBOD a broker has several).
+           total capacity of that broker's PVCs (with JBOD a broker has several). With JBOD that
+           only gives the average fill across the broker's volumes: one volume can be full while the
+           total looks fine, and only volume_usage shows each volume.
         3. Volume expansion capability (whether allowVolumeExpansion is true).
         4. Storage layout mismatch between NodePool storage declarations and actual PVCs.
         Provide a concise diagnosis and actionable remediation steps.
