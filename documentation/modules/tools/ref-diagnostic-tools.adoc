@@ -231,6 +231,8 @@ Checks cluster health, operator status, pod health, replication, topic durabilit
 * `unclean_leader_election` -- `WARNING` when `unclean.leader.election.enable=true` on the brokers or on a topic.
 * `version_path` -- when `targetVersion` is a Kafka version: `BLOCKER` if the installed Strimzi operator does not list it in `supported_kafka_versions`; `WARNING` for a downgrade or a same-version target. Also a `WARNING` when the metadata version is older than the running Kafka version (an earlier upgrade was never finalized). A Strimzi target (for example `Strimzi 1.3.0`) is not checked; a bare version below `2.0` is read as a Strimzi version, so prefix a Kafka version with `Kafka`.
 
+A step that gathered only part of its data is listed in `steps_degraded` with the reason instead of `steps_completed`: when only the node pools or only the cluster pods could be read, `node_pools_and_pods` is listed there; when neither could, it is listed in `steps_failed`. The verdict treats an area that could not be gathered as unverified, never as passing.
+
 *Parameters:*
 
 * `clusterName` (required) -- Name of the Kafka cluster
