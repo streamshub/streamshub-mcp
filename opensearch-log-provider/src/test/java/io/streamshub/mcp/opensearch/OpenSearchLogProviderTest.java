@@ -78,6 +78,9 @@ class OpenSearchLogProviderTest {
             assertFalse(errors.matcher(term).matches(), term);
             assertTrue(warnings.matcher(term).matches(), term);
         }
+        // The standard analyzer splits -XX:+ExitOnOutOfMemoryError into "xx" and this term, which a
+        // per-term pattern cannot tell from a class name: OpenSearch still returns the JVM start line.
+        assertTrue(errors.matcher("exitonoutofmemoryerror").matches());
         for (String term : List.of("errors.tolerance", "errors.retry.timeout", "info", "errorhandler.java",
             "org.apache.kafka.clients.admin.kafkaadminclient", "warned")) {
             assertFalse(errors.matcher(term).matches(), term);
