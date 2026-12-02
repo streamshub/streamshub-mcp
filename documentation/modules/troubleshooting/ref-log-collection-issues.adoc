@@ -145,7 +145,7 @@ Do not enable it when your applications log JSON themselves and the collector sh
 
 *Cause:* Loki rejected the query.
 The reason after the status code is Loki's own message, cut to one line of at most 300 characters.
-Common reasons:
+Common reasons (Loki's wording may differ between versions):
 
 * `the query time range exceeds the limit (query length: ..., limit: ...)`: the time window is longer than the backend's `max_query_length` limit (Loki default `721h`).
 This happens when `mcp.log.loki.max-lookback` is above the limit, for calls without `filter`, `keywords` or a time range.

@@ -2259,7 +2259,7 @@ Parameters: { "clusterName": "mcp-cluster", "namespace": "strimzi-kafka", "tailL
 ```
 
 **Expected:**
-- [ ] `[OpenShift]` `[kind]` with the Loki provider: a failed tool response `Failed to retrieve logs from all <n> pods (<pod names>): Loki query failed: Bad Request, status code 400: max entries limit per query exceeded, limit > max_entries_limit (5001 > 5000)` (Loki's default `max_entries_limit_per_query` is 5000; SKIP if the Loki instance raised it)
+- [ ] `[OpenShift]` `[kind]` with the Loki provider: a failed tool response that starts `Failed to retrieve logs from all <n> pods (<pod names>): Loki query failed: Bad Request, status code 400: ` followed by Loki's reason, such as `max entries limit per query exceeded ...` (Loki's default `max_entries_limit_per_query` is 5000; SKIP if the Loki instance raised it)
 - [ ] The Loki reason appears once in the message, not once per pod; no stack trace or Java class name
 - [ ] With the Kubernetes log provider: success (no Loki limit)
 
@@ -2284,8 +2284,8 @@ Parameters: { "clusterName": "mcp-cluster", "namespace": "strimzi-kafka", "since
 ```
 
 **Expected:**
-- [ ] Success with the newest lines (40,000,000 minutes overflowed `int` seconds and became a negative window before; it is now capped at about 68 years)
-- [ ] `[OpenShift]` `[kind]` with the Loki provider, a failure, if any, is Loki's `the query time range exceeds the limit` reason (see the Loki 400 troubleshooting), not a negative-window error
+- [ ] With the Kubernetes log provider: success with the newest lines (40,000,000 minutes overflowed `int` seconds and became a negative window before; it is now capped at about 68 years)
+- [ ] `[OpenShift]` `[kind]` with the Loki provider: a failed tool response whose reason is Loki's time-range limit message (such as `the query time range exceeds the limit ...`, see the Loki 400 troubleshooting), not a negative-window error
 
 ---
 
