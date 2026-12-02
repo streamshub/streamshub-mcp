@@ -102,10 +102,11 @@ public class LokiLogProvider implements LogCollectorProvider {
                 "backward");
             return extractLogLines(response);
         } catch (Exception e) {
-            LOG.warnf("Failed to query Loki for pod %s/%s: %s", namespace, podName, e.getMessage());
-            throw new LogQueryException(
-                String.format("Loki query failed for pod %s/%s: %s",
-                    namespace, podName, ExceptionUtils.rootCauseMessage(e)), e);
+            String reason = ExceptionUtils.backendErrorMessage(e);
+            LOG.warnf("Failed to query Loki for pod %s/%s: %s", namespace, podName, reason);
+            // No pod name in the message: the caller names the pods, and reports a failure that
+            // hits every pod (a rejected query, an unreachable Loki) once.
+            throw new LogQueryException("Loki query failed: " + reason, e);
         }
     }
 

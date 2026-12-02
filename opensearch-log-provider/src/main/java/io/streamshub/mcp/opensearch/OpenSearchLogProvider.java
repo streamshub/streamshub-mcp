@@ -123,11 +123,11 @@ public class OpenSearchLogProvider implements LogCollectorProvider {
                 .search(config.indexPattern(), query);
             return extractLogLines(response);
         } catch (Exception e) {
-            LOG.warnf("Failed to query OpenSearch for pod %s/%s: %s",
-                namespace, podName, e.getMessage());
-            throw new LogQueryException(
-                String.format("OpenSearch query failed for pod %s/%s: %s",
-                    namespace, podName, ExceptionUtils.rootCauseMessage(e)), e);
+            String reason = ExceptionUtils.backendErrorMessage(e);
+            LOG.warnf("Failed to query OpenSearch for pod %s/%s: %s", namespace, podName, reason);
+            // No pod name in the message: the caller names the pods, and reports a failure that
+            // hits every pod once.
+            throw new LogQueryException("OpenSearch query failed: " + reason, e);
         }
     }
 

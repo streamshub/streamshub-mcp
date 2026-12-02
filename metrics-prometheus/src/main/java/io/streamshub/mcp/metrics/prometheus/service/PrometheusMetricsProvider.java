@@ -130,10 +130,9 @@ public class PrometheusMetricsProvider implements MetricsProvider {
         } catch (MetricsQueryException e) {
             throw e;
         } catch (Exception e) {
-            LOG.warnf("Failed to query Prometheus: %s", e.getMessage());
-            throw new MetricsQueryException(
-                String.format("Failed to query Prometheus at configured URL: %s",
-                    ExceptionUtils.rootCauseMessage(e)), e);
+            String reason = ExceptionUtils.backendErrorMessage(e);
+            LOG.warnf("Failed to query Prometheus: %s", reason);
+            throw new MetricsQueryException("Failed to query Prometheus at configured URL: " + reason, e);
         }
     }
 

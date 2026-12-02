@@ -17,7 +17,9 @@ import org.jboss.logging.Logger;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Orchestrator for collecting logs from multiple Kubernetes pods.
@@ -101,6 +103,8 @@ public class LogCollectionService {
         int filteredLines = 0;
         boolean hasMore = false;
         int failedPods = 0;
+        // Pods grouped by failure reason, so a backend failure that hits every pod is reported once.
+        Map<String, List<String>> failures = new LinkedHashMap<>();
         List<String> warnings = new ArrayList<>();
         String filterProblem = LogFilterUtils.filterProblem(options.filter(),
             !logProvider.isUnsatisfied() && logProvider.get().evaluatesFilterInProcess());
@@ -151,10 +155,13 @@ public class LogCollectionService {
                 }
             } catch (Exception e) {
                 failedPods++;
-                LOG.warnf("Could not retrieve logs from pod %s: %s", podName, e.getMessage());
-                warnings.add(String.format("Failed to retrieve logs from pod %s: %s", podName, e.getMessage()));
-                allLogs.append(POD_HEADER_PREFIX).append(podName)
-                    .append(" === (logs unavailable: ").append(e.getMessage()).append(")\n");
+                String reason = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                LOG.warnf("Could not retrieve logs from pod %s: %s", podName, reason);
+                List<String> samePods = failures.computeIfAbsent(reason, r -> new ArrayList<>());
+                allLogs.append(POD_HEADER_PREFIX).append(podName).append(" === (logs unavailable: ")
+                    .append(samePods.isEmpty() ? reason : "same error as pod " + samePods.getFirst())
+                    .append(")\n");
+                samePods.add(podName);
             }
             if (options.progressCallback() != null) {
                 options.progressCallback().onPodCompleted(podName, podIndex, pods.size());
@@ -162,9 +169,17 @@ public class LogCollectionService {
         }
 
         if (failedPods > 0 && failedPods == pods.size() && totalLines == 0) {
-            throw new LogQueryException(
-                String.format("Failed to retrieve logs from all %d pods: %s", pods.size(), warnings), null);
+            String message;
+            if (failures.size() == 1) {
+                message = String.format("Failed to retrieve logs from all %d pods (%s): %s",
+                    pods.size(), String.join(", ", podNames), failures.keySet().iterator().next());
+            } else {
+                message = String.format("Failed to retrieve logs from all %d pods: %s",
+                    pods.size(), String.join("; ", failureWarnings(failures)));
+            }
+            throw new LogQueryException(message, null);
         }
+        warnings.addAll(failureWarnings(failures));
 
         if (!pods.isEmpty()) {
             LogFetchRequest firstPodRequest =
@@ -184,6 +199,25 @@ public class LogCollectionService {
 
         return new PodLogsResult(podNames, allLogs.toString(), errorCount, totalLines, filteredLines, hasMore,
             failedPods, warnings.isEmpty() ? Collections.emptyList() : warnings);
+    }
+
+    /**
+     * One warning per distinct failure reason, naming the pods it hit.
+     *
+     * @param failures pod names grouped by failure reason, in order of first occurrence
+     * @return the warnings
+     */
+    private static List<String> failureWarnings(final Map<String, List<String>> failures) {
+        List<String> result = new ArrayList<>();
+        failures.forEach((reason, podNames) -> {
+            if (podNames.size() == 1) {
+                result.add(String.format("Failed to retrieve logs from pod %s: %s", podNames.getFirst(), reason));
+            } else {
+                result.add(String.format("Failed to retrieve logs from %d pods (%s): %s",
+                    podNames.size(), String.join(", ", podNames), reason));
+            }
+        });
+        return result;
     }
 
     /**
