@@ -104,6 +104,13 @@ class OpenSearchLogProviderTest {
     }
 
     @Test
+    void testBuildSearchQueryOverLengthFilterIsNotSent() {
+        String query = provider.buildSearchQuery(
+            "kafka", "pod-0", 200, null, "a".repeat(250), null, null, null, null);
+        assertFalse(query.contains("regexp"), query);
+    }
+
+    @Test
     void testBuildSearchQueryWithKeywords() {
         String query = provider.buildSearchQuery(
             "kafka", "pod-0", 200, null, null, List.of("OOM", "timeout"), null, null, null);
