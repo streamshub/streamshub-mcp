@@ -21,7 +21,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -390,7 +390,15 @@ class KafkaBridgeMetricsServiceTest {
     }
 
     @ParameterizedTest(name = "rangeMinutes={0}, startTime={1}, endTime={2}")
-    @MethodSource("io.streamshub.mcp.strimzi.service.metrics.InvalidTimeRanges#cases")
+    @CsvSource(nullValues = "null", value = {
+        "30,   2026-01-01T10:00:00Z, 2026-01-01T11:00:00Z, Cannot specify both rangeMinutes",
+        "null, 2026-01-01T10:00:00Z, null,                 Both startTime and endTime must be specified",
+        "null, null,                 2026-01-01T11:00:00Z, Both startTime and endTime must be specified",
+        "null, 2026-01-01T11:00:00Z, 2026-01-01T10:00:00Z, startTime must be before endTime",
+        "null, 2026-01-01T10:00:00Z, 2026-01-01T10:00:00Z, startTime must be before endTime",
+        "0,    null,                 null,                 rangeMinutes must be a positive integer",
+        "-5,   null,                 null,                 rangeMinutes must be a positive integer"
+    })
     @DisplayName("An invalid time range is rejected with INVALID_PARAMS before any lookup or query")
     void getKafkaBridgeMetrics_invalidTimeRange_throwsInvalidParams(final Integer rangeMinutes, final String startTime,
             final String endTime, final String expectedMessage) {

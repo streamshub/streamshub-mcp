@@ -259,6 +259,18 @@ class StrimziOperatorServiceTest {
     }
 
     @Test
+    @DisplayName("A namespace or pod name that is not a valid Kubernetes name is an invalid-params error")
+    void getOperatorPod_invalidNames_invalidParams() {
+        McpException badNs = assertThrows(McpException.class,
+            () -> operatorService.getOperatorPod("Bad_NS", "strimzi-cluster-operator-abc", null));
+        McpException badPod = assertThrows(McpException.class,
+            () -> operatorService.getOperatorPod("kafka-system", "Bad_Pod", null));
+
+        assertEquals(McpErrorCategory.INVALID_PARAMS, ((McpErrorData) badNs.getData()).category());
+        assertEquals(McpErrorCategory.INVALID_PARAMS, ((McpErrorData) badPod.getData()).category());
+    }
+
+    @Test
     @DisplayName("Missing namespace or pod name is an invalid-params error")
     void testGetOperatorPodRejectsMissingArguments() {
         McpException noNs = assertThrows(McpException.class,
