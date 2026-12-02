@@ -104,7 +104,12 @@ Generic, domain-agnostic building blocks shared by every module.
   - `service/log/` — `LogCollectionService`, `LogCollectorProvider` (SPI), `KubernetesLogProvider`, `LogFilterUtils`.
     `fetchLogs` takes a single `LogFetchRequest`. Optional provider hooks: `searchScopeNote` (default `null`; a limit the
     provider applied, added once to warnings), `emptyContainerHint` (default `null`; explains an empty
-    container-filtered result) and `matchesFilterOnWholeLines` (default `true`; OpenSearch matches per analyzed word).
+    container-filtered result), `matchesFilterOnWholeLines` (default `true`; OpenSearch matches per analyzed word) and
+    `evaluatesFilterInProcess` (default `false`; the Kubernetes provider, whose RE2 syntax errors are then reported).
+    `LogFilterUtils` compiles custom `filter` regexes with RE2/J (linear time, Loki's syntax: no backreferences or
+    lookaround); an ignored filter (over 200 characters, or invalid RE2 in process) becomes a `Filter ignored:` warning.
+    `isErrorLine` (`error_count`/`has_errors`) is level-aware: ERROR/FATAL counts, INFO/DEBUG/TRACE never does, other
+    lines count when they name an exception class. Shortcut regexes must stay RE2-compatible (they go to Loki).
   - `service/metrics/` — `MetricsProvider` (SPI), `PodScrapingMetricsProvider`, `MetricsQueryService`,
     `VolumeUsageService` (PVC usage from `kubelet_volume_stats_*`; needs a provider whose
     `supportsQueriesWithoutPodTargets()` is true, i.e. not pod scraping).

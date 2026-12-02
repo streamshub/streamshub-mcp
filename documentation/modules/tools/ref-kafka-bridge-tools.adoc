@@ -63,7 +63,7 @@ Get logs from KafkaBridge pods with error analysis. Returns logs from all pods b
 
 * `bridgeName` (required) -- Name of the KafkaBridge
 * `namespace` (optional) -- Kubernetes namespace
-* `filter` (optional) -- Log level filter (for example, "errors", "warnings", or a regex pattern)
+* `filter` (optional) -- Log filter: "errors", "warnings", or a regular expression of at most 200 characters (RE2 syntax with the Kubernetes and Loki providers: no backreferences or lookaround). A filter that cannot be applied is ignored with a `Filter ignored:` entry in `warnings`; see xref:con-log-collection-overview[Log filters]
 * `keywords` (optional) -- List of keywords to search for in logs
 * `sinceMinutes` (optional) -- Only return logs newer than this many minutes; omit for the most recent lines regardless of age (Loki and OpenSearch: a `filter` or `keywords` without a time range searches only the last 60 minutes by default (`mcp.log.loki.filter-lookback`, `mcp.log.opensearch.filter-lookback`) and adds a note to `warnings`)
 * `startTime` (optional) -- Start time (ISO 8601 format)

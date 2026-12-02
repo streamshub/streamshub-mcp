@@ -17,16 +17,37 @@ The `filter` parameter of the log tools accepts two shortcuts or a custom regex 
 
 `errors`:: Lines with an `ERROR` or `FATAL` log level token (in any case, so Go components that log `level=error` match), or an exception or error class name such as `IOException`, `TimeoutException` or `OutOfMemoryError`.
 `warnings`:: Everything `errors` matches, plus lines with a `WARN` or `WARNING` level token.
-Any other value:: Used as a regex pattern.
+Any other value:: Used as a regular expression of at most 200 characters, in RE2 syntax (see the custom filter syntax below).
 
 The shortcuts match whole words.
 Configuration keys such as `errors.tolerance` or `errors.retry.timeout` in a Kafka Connect configuration dump do not match.
+A JVM option that names an error class, such as `-XX:+ExitOnOutOfMemoryError` in the start command of a Kafka pod, is not a class name and does not match either.
 
-The `error_count` that log tools and diagnostics report uses the `errors` rule, so it counts the same lines that `filter: "errors"` returns.
+The `error_count` and `has_errors` that log tools and diagnostics report follow the `errors` rule, but they look at the log level first:
+
+* A line with an `ERROR` or `FATAL` level token counts.
+* A line with an `INFO`, `DEBUG` or `TRACE` level token does not count, even when it names an exception class, for example a healthy broker that logs a retried `CoordinatorLoadInProgressException` at `INFO`.
+* A line without a level token, such as a stack-trace line (`Caused by: java.io.IOException: ...`), or a `WARN` line counts when it names an exception or error class.
+
+`filter: "errors"` cannot apply the level check, so it can return `INFO` lines that name an exception class; `error_count` does not count them.
+
+=== Custom filter syntax
+
+With the Kubernetes and Loki providers, a custom `filter` is a regular expression in the RE2 syntax that Loki uses.
+The Kubernetes provider evaluates it with RE2/J, a linear-time engine, so a pattern such as `(a+)+$` cannot stall the server.
+RE2 does not support backreferences (`(ERROR)\1`), lookahead (`(?=...)`, `(?!...)`) or lookbehind (`(?<=...)`, `(?<!...)`).
+
+A custom filter that cannot be applied is ignored, and the logs come back unfiltered with a `warnings` entry that starts with `Filter ignored:` and gives the reason:
+
+* A filter longer than 200 characters is ignored by every log provider.
+* With the Kubernetes provider, a filter that is not valid RE2 syntax is ignored too.
+With the Loki provider, Loki rejects such a filter and the log tool fails with a `Bad Request, status code 400` error (see the log collection troubleshooting).
+With the OpenSearch provider, the filter is an OpenSearch `regexp` query on single words, which has its own syntax.
 
 NOTE: The OpenSearch provider runs the shortcuts as an OpenSearch `regexp` query on the words (analyzed terms) of the message field, with term patterns that follow the same rule: the word `error` or `fatal` (plus `warn` or `warning` for `warnings`), or a word that ends with `error` or `exception`.
 The standard analyzer keeps a dotted class name such as `org.apache.kafka.common.errors.TimeoutException` as one word, so class names match and `errors.tolerance` does not.
 OpenSearch matches words in any case, so it also returns a line with a lower-case word such as `exception` in prose, which `error_count` does not count.
+A JVM option such as `-XX:+ExitOnOutOfMemoryError` is a word that ends with `error` there, so OpenSearch also returns the start line of a Kafka pod; `error_count` does not count it either.
 This needs the message field to be a `text` field, as the default dynamic mapping creates.
 The patterns start with a wildcard, so OpenSearch scans the message field's terms in every searched index. That is why a filtered search without a time range covers only `mcp.log.opensearch.filter-lookback`: with time-based indices, OpenSearch can then skip older indices.
 
