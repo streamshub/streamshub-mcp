@@ -165,20 +165,22 @@ public class MetricsQueryService {
                                             final String endTime) {
         List<String> notes = new ArrayList<>();
         if (!truncated && peerGroups != null) {
-            Set<String> requestedPods = new LinkedHashSet<>();
+            // Counted over the groups in which some pod answered, the pods the note can speak for.
+            Set<String> comparedPods = new LinkedHashSet<>();
             List<String> missing = new ArrayList<>();
             for (List<PodTarget> group : peerGroups) {
-                group.forEach(t -> requestedPods.add(t.namespace() + "/" + t.podName()));
+                Set<String> groupPods = new LinkedHashSet<>();
+                group.forEach(t -> groupPods.add(t.namespace() + "/" + t.podName()));
                 List<String> groupMissing = podsWithoutSamples(group, rawSamples);
-                long distinctPods = group.stream().map(PodTarget::podName).distinct().count();
-                if (!groupMissing.isEmpty() && groupMissing.size() < distinctPods) {
+                if (groupMissing.size() < groupPods.size()) {
+                    comparedPods.addAll(groupPods);
                     missing.addAll(groupMissing);
                 }
             }
             if (!missing.isEmpty()) {
                 notes.add(String.format("No samples from %d of %d pods (%s): the scrape failed or the pod"
                         + " does not expose the requested metrics, so aggregated values may be incomplete.",
-                    missing.size(), requestedPods.size(), String.join(", ", missing)));
+                    missing.size(), comparedPods.size(), String.join(", ", missing)));
             }
         }
         if (POD_SCRAPING_PROVIDER.equals(providerName())

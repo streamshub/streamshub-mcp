@@ -396,7 +396,7 @@ class MetricsQueryServiceTest {
 
         assertNull(result.truncatedAtLimit());
         assertEquals(1, result.notes().size());
-        assertTrue(result.notes().getFirst().startsWith("No samples from 1 of 3 pods (ns/broker-1)"),
+        assertTrue(result.notes().getFirst().startsWith("No samples from 1 of 2 pods (ns/broker-1)"),
             result.notes().getFirst());
     }
 

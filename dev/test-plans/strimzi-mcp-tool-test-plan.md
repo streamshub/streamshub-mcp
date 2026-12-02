@@ -1838,7 +1838,7 @@ Parameters: { "clusterName": "mcp-cluster" }
 - [ ] Returns broker metrics from `mcp-cluster`; without `category` the tool returns the `replication` category only (there is no "all categories" mode)
 - [ ] Repeating the call with `"category"` set to `throughput`, `performance` and `resources` returns data for each
 - [ ] Each metric has interpretation hints
-- [ ] No `message` contains `No samples from`: with `throughput` the controller-only pods return no samples, which is not reported because they are compared only with other controllers
+- [ ] No `message` contains `No samples from`: controller-only pods lack most broker metrics, but they are compared only with other controllers, and every pod returns samples
 
 ### T14.2 - Get Kafka Metrics (replication)
 

@@ -995,7 +995,7 @@ class KafkaMetricsServiceTest {
         KafkaMetricsResponse response = kafkaMetricsService.getKafkaMetrics(
             "kafka", "my-cluster", "replication", null, null, null, null, null, null, null);
 
-        assertTrue(response.message().contains("No samples from 1 of 4 pods (kafka/my-cluster-broker-2)"),
+        assertTrue(response.message().contains("No samples from 1 of 3 pods (kafka/my-cluster-broker-2)"),
             response.message());
         assertFalse(response.message().contains("controller"), response.message());
     }

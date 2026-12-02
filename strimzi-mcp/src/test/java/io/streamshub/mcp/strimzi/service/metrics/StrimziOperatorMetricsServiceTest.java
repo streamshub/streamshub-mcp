@@ -14,6 +14,7 @@ import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.dto.metrics.StrimziOperatorMetricsResponse;
 import io.streamshub.mcp.strimzi.service.operator.StrimziOperatorService;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -464,6 +465,26 @@ class StrimziOperatorMetricsServiceTest {
             "kafka", null, "my-cluster", "jvm", null, null, null, null, null, null);
 
         assertFalse(response.message().contains("No entity operator metrics"), response.message());
+    }
+
+    @Test
+    @DisplayName("getOperatorMetrics names a Cluster Operator replica without samples, compared with its own kind")
+    void getOperatorMetrics_coReplicaWithoutSamples_notesThatReplica() {
+        Pod co1 = createPod("strimzi-cluster-operator-abc123", "kafka-system");
+        Pod co2 = createPod("strimzi-cluster-operator-def456", "kafka-system");
+        Pod eo = createPod("my-cluster-entity-operator-xyz", "kafka-system");
+        when(strimziOperatorService.findClusterOperatorPods("kafka-system", null)).thenReturn(List.of(co1, co2));
+        when(strimziOperatorService.findEntityOperatorPods("kafka-system", "my-cluster")).thenReturn(List.of(eo));
+        when(metricsQueryService.queryMetrics(anyList(), anyMap(), anyMap(), anyList(), any(), any(), any(), any()))
+            .thenReturn(List.of(
+                MetricSample.of("strimzi_resources", Map.of("pod", "strimzi-cluster-operator-abc123"), 1.0),
+                MetricSample.of("strimzi_resources", Map.of("pod", "my-cluster-entity-operator-xyz"), 2.0)));
+
+        StrimziOperatorMetricsResponse response = strimziOperatorMetricsService.getOperatorMetrics(
+            "kafka-system", null, "my-cluster", "resources", null, null, null, null, null, null);
+
+        assertTrue(response.message().contains(
+            "No samples from 1 of 3 pods (kafka-system/strimzi-cluster-operator-def456)"), response.message());
     }
 
     private Pod createPod(final String name, final String namespace) {

@@ -179,7 +179,7 @@ class MetricsToolsST extends AbstractST {
     @Test
     @Story("get_kafka_metrics with rangeMinutes says the pod-scraping provider returned current values")
     void testGetKafkaMetricsRangeIgnoredByPodScraping() {
-        // Throughput metrics are broker-only: the controller pool returns none, which is not a gap.
+        // Controller-only pods lack most throughput metrics; they are compared with each other, not with brokers.
         Map<String, Object> args = Map.of(
             "clusterName", Constants.KAFKA_CLUSTER_NAME,
             "category", "throughput",
@@ -196,7 +196,7 @@ class MetricsToolsST extends AbstractST {
                 assertTrue(message.contains("returns current values only: the requested time range was ignored"),
                     "message should say the range was ignored: " + message);
                 assertFalse(message.contains("No samples from"),
-                    "controller pods without broker metrics must not be reported: " + message);
+                    "no Kafka node pod should be reported without samples: " + message);
             })
             .thenAssertResults();
     }
