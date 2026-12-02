@@ -15,6 +15,7 @@ import io.streamshub.mcp.common.service.KubernetesQueryException;
 import io.streamshub.mcp.common.service.KubernetesResourceService;
 import io.streamshub.mcp.common.util.InputUtils;
 import io.streamshub.mcp.common.util.McpErrors;
+import io.streamshub.mcp.strimzi.config.OperatorSelector;
 import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.dto.operator.StrimziEventsResponse;
 import io.streamshub.mcp.strimzi.service.kafka.KafkaService;
@@ -77,6 +78,9 @@ public class StrimziEventsService {
     @Inject
     KubernetesEventsService eventsService;
 
+    @Inject
+    OperatorSelector operatorSelector;
+
     @ConfigProperty(name = "mcp.events.max-related-resources", defaultValue = "50")
     int maxRelatedResources;
 
@@ -115,12 +119,12 @@ public class StrimziEventsService {
                 collectKafkaEvents(ns, name, sinceTime);
             case StrimziConstants.KindValues.STRIMZI_OPERATOR ->
                 collectDeploymentEvents(ns, name,
-                    StrimziConstants.Operator.APP_LABEL_VALUE,
+                    operatorSelector.labels(),
                     ResourceLabels.STRIMZI_KIND_LABEL,
                     StrimziConstants.KindValues.CLUSTER_OPERATOR, sinceTime);
             case StrimziConstants.KindValues.DRAIN_CLEANER ->
                 collectDeploymentEvents(ns, name,
-                    StrimziConstants.DrainCleaner.APP_LABEL_VALUE,
+                    Map.of(KubernetesConstants.Labels.APP, StrimziConstants.DrainCleaner.APP_LABEL_VALUE),
                     KubernetesConstants.Labels.APP,
                     StrimziConstants.DrainCleaner.APP_LABEL_VALUE, sinceTime);
             default ->
@@ -246,11 +250,11 @@ public class StrimziEventsService {
     }
 
     private StrimziEventsResponse collectDeploymentEvents(final String namespace, final String name,
-                                                           final String appLabel,
+                                                           final Map<String, String> deploymentLabels,
                                                            final String podLabelKey,
                                                            final String podLabelValue,
                                                            final Instant sinceTime) {
-        String resolvedNs = resolveDeploymentNamespace(namespace, name, appLabel);
+        String resolvedNs = resolveDeploymentNamespace(namespace, name, deploymentLabels);
 
         List<ResourceEventsResult> results = new ArrayList<>();
         results.add(
@@ -330,13 +334,13 @@ public class StrimziEventsService {
     // ---- Namespace resolution ----
 
     private String resolveDeploymentNamespace(final String namespace, final String name,
-                                               final String appLabelValue) {
+                                               final Map<String, String> deploymentLabels) {
         if (namespace != null) {
             return namespace;
         }
         try {
-            List<Deployment> deployments = k8sService.queryResourcesByLabelInAnyNamespace(
-                Deployment.class, KubernetesConstants.Labels.APP, appLabelValue);
+            List<Deployment> deployments = k8sService.queryResourcesByLabelsInAnyNamespace(
+                Deployment.class, deploymentLabels);
             for (Deployment deployment : deployments) {
                 if (name.equals(deployment.getMetadata().getName())) {
                     return deployment.getMetadata().getNamespace();

@@ -16,6 +16,7 @@ import io.streamshub.mcp.common.service.KubernetesResourceService;
 import io.streamshub.mcp.common.service.log.LogCollectionService;
 import io.streamshub.mcp.common.util.InputUtils;
 import io.streamshub.mcp.common.util.McpErrors;
+import io.streamshub.mcp.strimzi.config.OperatorSelector;
 import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.dto.operator.StrimziOperatorConfigResponse;
 import io.streamshub.mcp.strimzi.dto.operator.StrimziOperatorLogsResponse;
@@ -56,6 +57,9 @@ public class StrimziOperatorService {
     @Inject
     DeploymentService deploymentService;
 
+    @Inject
+    OperatorSelector operatorSelector;
+
     /**
      * No-arg constructor for CDI.
      */
@@ -74,11 +78,13 @@ public class StrimziOperatorService {
 
         List<Deployment> operators;
         if (ns != null) {
-            operators = k8sService.queryResourcesByLabel(
-                Deployment.class, ns, KubernetesConstants.Labels.APP, StrimziConstants.Operator.APP_LABEL_VALUE);
+            operators = k8sService.queryResourcesByLabels(Deployment.class, ns, operatorSelector.labels());
         } else {
-            operators = k8sService.queryResourcesByLabelInAnyNamespace(
-                Deployment.class, KubernetesConstants.Labels.APP, StrimziConstants.Operator.APP_LABEL_VALUE);
+            operators = k8sService.queryResourcesByLabelsInAnyNamespace(Deployment.class, operatorSelector.labels());
+        }
+        if (operators.isEmpty()) {
+            LOG.infof("No Strimzi operator Deployments match label selector '%s' (namespace=%s)",
+                operatorSelector.asString(), ns != null ? ns : "all");
         }
 
         return operators.stream()
@@ -257,8 +263,8 @@ public class StrimziOperatorService {
             return k8sService.getResource(Deployment.class, ns, operatorName);
         }
 
-        List<Deployment> operators = k8sService.queryResourcesByLabel(
-            Deployment.class, ns, KubernetesConstants.Labels.APP, StrimziConstants.Operator.APP_LABEL_VALUE);
+        List<Deployment> operators = k8sService.queryResourcesByLabels(
+            Deployment.class, ns, operatorSelector.labels());
         if (operators.isEmpty()) {
             return null;
         }
@@ -392,8 +398,8 @@ public class StrimziOperatorService {
      * @return the operator deployment, or null if not found
      */
     private Deployment findOperatorInAllNamespaces(final String operatorName) {
-        List<Deployment> allOperators = k8sService.queryResourcesByLabelInAnyNamespace(
-            Deployment.class, KubernetesConstants.Labels.APP, StrimziConstants.Operator.APP_LABEL_VALUE);
+        List<Deployment> allOperators = k8sService.queryResourcesByLabelsInAnyNamespace(
+            Deployment.class, operatorSelector.labels());
 
         List<Deployment> matching = allOperators.stream()
             .filter(op -> operatorName == null || operatorName.equals(op.getMetadata().getName()))

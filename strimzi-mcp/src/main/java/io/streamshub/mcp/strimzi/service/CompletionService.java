@@ -8,7 +8,7 @@ import io.fabric8.kubernetes.client.KubernetesClient;
 import io.quarkiverse.mcp.server.CompleteContext;
 import io.streamshub.mcp.common.service.CompletionCache;
 import io.streamshub.mcp.common.service.CompletionHelper;
-import io.streamshub.mcp.strimzi.config.StrimziConstants;
+import io.streamshub.mcp.strimzi.config.OperatorSelector;
 import io.strimzi.api.kafka.model.bridge.KafkaBridge;
 import io.strimzi.api.kafka.model.connect.KafkaConnect;
 import io.strimzi.api.kafka.model.connector.KafkaConnector;
@@ -51,6 +51,9 @@ public class CompletionService {
 
     @Inject
     KubernetesClient kubernetesClient;
+
+    @Inject
+    OperatorSelector operatorSelector;
 
     CompletionService() {
     }
@@ -289,7 +292,7 @@ public class CompletionService {
         List<String> names = completionCache.getOrFetch("operator", () ->
             kubernetesClient.apps().deployments()
                 .inAnyNamespace()
-                .withLabel("app", StrimziConstants.Operator.APP_LABEL_VALUE)
+                .withLabels(operatorSelector.labels())
                 .list()
                 .getItems()
                 .stream()

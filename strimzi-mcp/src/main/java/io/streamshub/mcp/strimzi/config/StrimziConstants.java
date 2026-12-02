@@ -248,19 +248,6 @@ public final class StrimziConstants {
     }
 
     /**
-     * Strimzi operator label values for discovery.
-     */
-    public static final class Operator {
-        /**
-         * Value of the app label on the operator deployment (app=strimzi).
-         */
-        public static final String APP_LABEL_VALUE = "strimzi";
-
-        private Operator() {
-        }
-    }
-
-    /**
      * Strimzi-managed secret name suffixes and data keys.
      */
     public static final class Secrets {
