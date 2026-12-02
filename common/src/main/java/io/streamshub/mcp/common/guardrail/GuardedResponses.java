@@ -80,19 +80,7 @@ public final class GuardedResponses {
 
             if (structuredContent != null) {
                 // Structured JSON path: mutate the tree and rewrite both text and structuredContent
-                JsonNode tree = mapper.valueToTree(structuredContent);
-                boolean modified = mutate.test(tree);
-                if (!modified) {
-                    return;
-                }
-                String rewrittenJson = mapper.writeValueAsString(tree);
-                ToolResponse rewritten = new ToolResponse(
-                    response.isError(),
-                    List.of(new TextContent(rewrittenJson)),
-                    tree,
-                    response._meta()
-                );
-                ctx.setResponse(rewritten);
+                mutateTree(ctx, mapper, response, mapper.valueToTree(structuredContent), mutate);
 
             } else {
                 // No structuredContent - check if we have a single TextContent
@@ -107,18 +95,7 @@ public final class GuardedResponses {
                 JsonNode tree = tryParseJson(plainText, mapper);
                 if (tree != null) {
                     // Valid JSON - treat as structured
-                    boolean modified = mutate.test(tree);
-                    if (!modified) {
-                        return;
-                    }
-                    String rewrittenJson = mapper.writeValueAsString(tree);
-                    ToolResponse rewritten = new ToolResponse(
-                        response.isError(),
-                        List.of(new TextContent(rewrittenJson)),
-                        tree,
-                        response._meta()
-                    );
-                    ctx.setResponse(rewritten);
+                    mutateTree(ctx, mapper, response, tree, mutate);
                 } else {
                     // Plain text (non-JSON) - wrap in container, mutate, extract
                     handlePlainText(ctx, mapper, response, plainText, mutate);
@@ -134,6 +111,33 @@ public final class GuardedResponses {
             }
             // FAIL_OPEN: leave original response intact (do nothing)
         }
+    }
+
+    /**
+     * Apply the mutation to a JSON tree and, when it changed the tree, replace the response with
+     * one whose text content and structuredContent are both the mutated tree.
+     *
+     * @param ctx      the tool output context
+     * @param mapper   the Jackson ObjectMapper used to serialize the tree
+     * @param response the original response
+     * @param tree     the JSON tree to mutate
+     * @param mutate   the mutation function; returns true if the tree was modified
+     * @throws JsonProcessingException if the mutated tree cannot be serialized
+     */
+    private static void mutateTree(final ToolOutputGuardrail.ToolOutputContext ctx,
+                                   final ObjectMapper mapper,
+                                   final ToolResponse response,
+                                   final JsonNode tree,
+                                   final Predicate<JsonNode> mutate) throws JsonProcessingException {
+        if (!mutate.test(tree)) {
+            return;
+        }
+        ctx.setResponse(new ToolResponse(
+            response.isError(),
+            List.of(new TextContent(mapper.writeValueAsString(tree))),
+            tree,
+            response._meta()
+        ));
     }
 
     /**
