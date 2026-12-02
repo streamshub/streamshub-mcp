@@ -1396,6 +1396,7 @@ Parameters: {}
 - [ ] Deployment: healthy
 - [ ] Webhook: configured
 - [ ] Certificates: valid (`certificate_valid` true, no `unverified_checks`)
+- [ ] The `TLS certificate` check detail matches `certificate_days_until_expiry` (n): `Certificate valid, expires in <n> days.` when n > 30, `Certificate valid but expires in <n> days; renew it soon.` when n is 30 or less (the check still passes)
 - [ ] Overall verdict: ready
 - [ ] *(Only without the sensitive Role bound)* See T9.3b
 - [ ] *(Only with `valueFrom`/`envFrom` env, SKIP on the dev manifests)* When `STRIMZI_DENY_EVICTION` comes from `valueFrom` or a matching `envFrom` source, the Operating mode check fails with a recommendation naming the source; the `envFrom` case also notes that an unset variable means the default (standard mode)
