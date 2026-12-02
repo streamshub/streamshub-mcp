@@ -102,6 +102,11 @@ public class LogCollectionService {
         boolean hasMore = false;
         int failedPods = 0;
         List<String> warnings = new ArrayList<>();
+        String filterProblem = LogFilterUtils.filterProblem(options.filter(),
+            !logProvider.isUnsatisfied() && logProvider.get().evaluatesFilterInProcess());
+        if (filterProblem != null) {
+            warnings.add("Filter ignored: " + filterProblem + "; logs are unfiltered.");
+        }
 
         int podIndex = 0;
         for (Pod pod : pods) {

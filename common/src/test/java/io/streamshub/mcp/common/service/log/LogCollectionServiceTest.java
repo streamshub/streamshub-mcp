@@ -17,6 +17,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.streamshub.mcp.common.dto.LogCollectionParams;
 import io.streamshub.mcp.common.dto.PodLogsResult;
 import jakarta.inject.Inject;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
@@ -249,6 +250,57 @@ class LogCollectionServiceTest {
         assertTrue(result.hasErrors());
     }
 
+    @Test
+    @DisplayName("collectLogs_healthyBrokerLog_errorCountIsZero")
+    void collectLogs_healthyBrokerLog_errorCountIsZero() {
+        stubSinglePodLog(LogLineFixtures.JVM_START_LINE + "\n" + LogLineFixtures.INFO_EXCEPTION_LINE + "\n"
+            + LogLineFixtures.WARN_LINE + "\n");
+
+        PodLogsResult result = logCollectionService.collectLogs("kafka", List.of(createSimplePod("pod-1")),
+            LogCollectionParams.builder(100).build());
+
+        assertEquals(0, result.errorCount());
+        assertEquals(3, result.totalLines());
+        assertFalse(result.hasErrors());
+    }
+
+    @Test
+    @DisplayName("collectLogs_invalidFilter_returnsUnfilteredLogsWithWarning")
+    void collectLogs_invalidFilter_returnsUnfilteredLogsWithWarning() {
+        stubSinglePodLog(LogLineFixtures.WARN_LINE + "\n");
+
+        PodLogsResult result = logCollectionService.collectLogs("kafka", List.of(createSimplePod("pod-1")),
+            LogCollectionParams.builder(100).filter("(?<=a)b").build());
+
+        assertEquals(1, result.filteredLines());
+        assertEquals(1, result.warnings().size());
+        assertTrue(result.warnings().getFirst().startsWith("Filter ignored:"), result.warnings().toString());
+        assertTrue(result.warnings().getFirst().contains("RE2"), result.warnings().toString());
+    }
+
+    @Test
+    @DisplayName("collectLogs_overLengthFilter_returnsUnfilteredLogsWithWarning")
+    void collectLogs_overLengthFilter_returnsUnfilteredLogsWithWarning() {
+        stubSinglePodLog(LogLineFixtures.WARN_LINE + "\n");
+
+        PodLogsResult result = logCollectionService.collectLogs("kafka", List.of(createSimplePod("pod-1")),
+            LogCollectionParams.builder(100).filter("a".repeat(250)).build());
+
+        assertEquals(1, result.warnings().size());
+        assertTrue(result.warnings().getFirst().contains("250 characters"), result.warnings().toString());
+    }
+
+    @Test
+    @DisplayName("collectLogs_validFilter_hasNoWarning")
+    void collectLogs_validFilter_hasNoWarning() {
+        stubSinglePodLog(LogLineFixtures.WARN_LINE + "\n");
+
+        PodLogsResult result = logCollectionService.collectLogs("kafka", List.of(createSimplePod("pod-1")),
+            LogCollectionParams.builder(100).filter("WARN|timeout").build());
+
+        assertTrue(result.warnings().isEmpty(), result.warnings().toString());
+    }
+
     // ---- container filter hint ----
 
     @Test
@@ -287,6 +339,14 @@ class LogCollectionServiceTest {
             LogCollectionParams.builder(100).build());
 
         assertTrue(result.warnings().isEmpty(), result.warnings().toString());
+    }
+
+    private void stubSinglePodLog(final String log) {
+        PodResource podResource = stubPodResource("pod-1");
+        when(podResource.get()).thenReturn(null);
+        PrettyLoggable prettyLoggable = Mockito.mock(PrettyLoggable.class);
+        Mockito.doReturn(prettyLoggable).when(podResource).tailingLines(101);
+        when(prettyLoggable.getLog()).thenReturn(log);
     }
 
     private void stubContainerLog(final String podName, final String container, final String log) {

@@ -84,4 +84,16 @@ public interface LogCollectorProvider {
     default boolean matchesFilterOnWholeLines() {
         return true;
     }
+
+    /**
+     * Whether the provider evaluates a custom {@code filter} regex in the JVM (as the Kubernetes
+     * provider does), so {@link LogCollectionService} can report an expression that is not valid
+     * RE2 syntax as ignored. Providers that pass the filter to a backend leave the syntax check to
+     * the backend.
+     *
+     * @return true when the filter is evaluated in this process; false by default
+     */
+    default boolean evaluatesFilterInProcess() {
+        return false;
+    }
 }

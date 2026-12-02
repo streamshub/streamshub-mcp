@@ -4,12 +4,12 @@
  */
 package io.streamshub.mcp.common.service.log;
 
+import com.google.re2j.Pattern;
+import com.google.re2j.PatternSyntaxException;
 import org.jboss.logging.Logger;
 
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
 import java.util.stream.Collectors;
 
 /**
@@ -23,29 +23,48 @@ import java.util.stream.Collectors;
  * filter shortcuts ({@link #ERRORS_REGEX}, {@link #WARNINGS_REGEX}). The Kubernetes
  * provider, the Loki provider (as a LogQL line filter) and the error counter in
  * {@link LogCollectionService} all use them. The patterns match whole words, so
- * configuration keys such as {@code errors.tolerance} do not count as errors. They use
- * only constructs that both Java regex and RE2 (Loki) support.</p>
+ * configuration keys such as {@code errors.tolerance} do not count as errors, and a JVM option
+ * such as {@code -XX:+ExitOnOutOfMemoryError} is not an error class name. They use only RE2
+ * constructs (no lookaround, no backreferences).</p>
+ *
+ * <p>Custom {@code filter} regexes evaluated in the JVM use RE2/J, a linear-time engine, so a
+ * pathological pattern such as {@code (a+)+$} cannot stall the server. They therefore follow the
+ * RE2 syntax, the same dialect Loki uses: no backreferences and no lookahead or lookbehind.</p>
  */
 public final class LogFilterUtils {
 
     /**
+     * Class-name alternative of the shortcut patterns: an exception/error class name such as
+     * {@code IOException} or {@code OutOfMemoryError} (case-sensitive). The token must not follow
+     * {@code +}, {@code -} or {@code :}, which excludes JVM options such as
+     * {@code -XX:+ExitOnOutOfMemoryError} and {@code -XX:OnOutOfMemoryError=...}. RE2 has no
+     * lookbehind, so the pattern consumes the preceding character instead.
+     */
+    private static final String CLASS_NAME_REGEX = "(?:^|[^\\w+:-])\\w*(?:Exception|Error)\\b";
+
+    /**
      * Pattern for the {@code errors} filter: an ERROR or FATAL level token (any case,
      * e.g. Go's {@code level=error}) or an exception/error class name such as
-     * {@code IOException} or {@code OutOfMemoryError} (case-sensitive).
+     * {@code IOException} or {@code OutOfMemoryError} (case-sensitive). The filter cannot tell an
+     * INFO line that names an exception class from an error line, so it returns such lines too;
+     * {@link #isErrorLine(String)} is level-aware and does not count them.
      */
-    public static final String ERRORS_REGEX = "(?i:\\b(?:ERROR|FATAL)\\b)|\\b\\w*(?:Exception|Error)\\b";
+    public static final String ERRORS_REGEX = "(?i:\\b(?:ERROR|FATAL)\\b)|" + CLASS_NAME_REGEX;
 
     /**
      * Pattern for the {@code warnings} filter: everything {@link #ERRORS_REGEX} matches
      * plus a WARN or WARNING level token (any case).
      */
     public static final String WARNINGS_REGEX =
-        "(?i:\\b(?:ERROR|FATAL|WARN|WARNING)\\b)|\\b\\w*(?:Exception|Error)\\b";
+        "(?i:\\b(?:ERROR|FATAL|WARN|WARNING)\\b)|" + CLASS_NAME_REGEX;
 
     private static final Logger LOG = Logger.getLogger(LogFilterUtils.class);
     private static final int MAX_FILTER_LENGTH = 200;
     private static final Pattern ERRORS_PATTERN = Pattern.compile(ERRORS_REGEX);
     private static final Pattern WARNINGS_PATTERN = Pattern.compile(WARNINGS_REGEX);
+    private static final Pattern ERROR_LEVEL_PATTERN = Pattern.compile("(?i:\\b(?:ERROR|FATAL)\\b)");
+    private static final Pattern LOW_LEVEL_PATTERN = Pattern.compile("(?i:\\b(?:INFO|DEBUG|TRACE)\\b)");
+    private static final Pattern CLASS_NAME_PATTERN = Pattern.compile(CLASS_NAME_REGEX);
 
     private LogFilterUtils() {
     }
@@ -56,7 +75,8 @@ public final class LogFilterUtils {
      * @param filter the filter: {@code errors}, {@code warnings} (trimmed, case-insensitive),
      *               or a custom regex
      * @return {@link #ERRORS_REGEX} or {@link #WARNINGS_REGEX} for the shortcuts, the trimmed
-     *         custom regex otherwise, or null when the filter is null or blank
+     *         custom regex otherwise, or null when the filter is null, blank or a custom regex
+     *         longer than {@value #MAX_FILTER_LENGTH} characters (see {@link #filterProblem})
      */
     public static String resolveFilterRegex(final String filter) {
         if (filter == null || filter.isBlank()) {
@@ -70,7 +90,40 @@ public final class LogFilterUtils {
         if ("warnings".equals(normalized)) {
             return WARNINGS_REGEX;
         }
-        return trimmed;
+        return trimmed.length() > MAX_FILTER_LENGTH ? null : trimmed;
+    }
+
+    /**
+     * Explain why a custom filter is ignored, or return null when it is applied. A custom regex
+     * longer than {@value #MAX_FILTER_LENGTH} characters is ignored by every provider. When
+     * {@code checkSyntax} is set (the provider evaluates the regex in the JVM) an expression that
+     * is not valid RE2 syntax is ignored too. In both cases the logs come back unfiltered.
+     *
+     * @param filter      the filter: {@code errors}, {@code warnings}, a custom regex, or null
+     * @param checkSyntax whether to also validate the regex as RE2 syntax
+     * @return the reason the filter is ignored, or null when it is applied or absent
+     */
+    public static String filterProblem(final String filter, final boolean checkSyntax) {
+        if (filter == null || filter.isBlank()) {
+            return null;
+        }
+        String trimmed = filter.trim();
+        String normalized = trimmed.toLowerCase(Locale.ROOT);
+        if ("errors".equals(normalized) || "warnings".equals(normalized)) {
+            return null;
+        }
+        if (trimmed.length() > MAX_FILTER_LENGTH) {
+            return String.format("the filter is %d characters long, the maximum is %d",
+                trimmed.length(), MAX_FILTER_LENGTH);
+        }
+        if (checkSyntax) {
+            try {
+                Pattern.compile(trimmed);
+            } catch (PatternSyntaxException e) {
+                return "the filter is not a valid RE2 regular expression (" + e.getDescription() + ")";
+            }
+        }
+        return null;
     }
 
     /**
@@ -89,13 +142,31 @@ public final class LogFilterUtils {
     }
 
     /**
-     * Whether a log line counts as an error: it matches {@link #ERRORS_REGEX}.
+     * Whether a log line counts as an error, with the same rules as the {@code errors} filter but
+     * level-aware:
+     * <ol>
+     *   <li>a line with an ERROR or FATAL level token (any case) is an error;</li>
+     *   <li>otherwise a line with an INFO, DEBUG or TRACE level token is not, even when it names an
+     *       exception class (for example a retried {@code CoordinatorLoadInProgressException});</li>
+     *   <li>otherwise (stack-trace lines, WARN lines, lines without a level) it is an error when it
+     *       names an exception or error class. JVM options such as
+     *       {@code -XX:+ExitOnOutOfMemoryError} do not count.</li>
+     * </ol>
      *
      * @param line the log line
-     * @return true if the line has an ERROR/FATAL level or an exception/error class name
+     * @return true if the line counts as an error
      */
     public static boolean isErrorLine(final String line) {
-        return line != null && ERRORS_PATTERN.matcher(line).find();
+        if (line == null) {
+            return false;
+        }
+        if (ERROR_LEVEL_PATTERN.matcher(line).find()) {
+            return true;
+        }
+        if (LOW_LEVEL_PATTERN.matcher(line).find()) {
+            return false;
+        }
+        return CLASS_NAME_PATTERN.matcher(line).find();
     }
 
     /**
@@ -131,8 +202,9 @@ public final class LogFilterUtils {
     /**
      * Compile a log filter string into a regex pattern.
      * Supports "errors", "warnings" shortcuts (see {@link #resolveFilterRegex(String)}),
-     * or a custom regex. Rejects custom patterns longer than {@value #MAX_FILTER_LENGTH}
-     * characters to mitigate ReDoS attacks.
+     * or a custom regex, compiled with RE2/J so that matching is linear-time. A custom pattern
+     * longer than {@value #MAX_FILTER_LENGTH} characters or not valid RE2 syntax is ignored
+     * (null); callers report that with {@link #filterProblem(String, boolean)}.
      *
      * @param filter the filter string
      * @return the compiled pattern, or null for no filtering
@@ -140,6 +212,10 @@ public final class LogFilterUtils {
     static Pattern compileLogFilter(final String filter) {
         String regex = resolveFilterRegex(filter);
         if (regex == null) {
+            if (filter != null && filterProblem(filter, false) != null) {
+                LOG.warnf("Log filter regex too long (%d chars, max %d), returning unfiltered logs",
+                    filter.trim().length(), MAX_FILTER_LENGTH);
+            }
             return null;
         }
         if (ERRORS_REGEX.equals(regex)) {
@@ -147,11 +223,6 @@ public final class LogFilterUtils {
         }
         if (WARNINGS_REGEX.equals(regex)) {
             return WARNINGS_PATTERN;
-        }
-        if (regex.length() > MAX_FILTER_LENGTH) {
-            LOG.warnf("Log filter regex too long (%d chars, max %d), returning unfiltered logs",
-                regex.length(), MAX_FILTER_LENGTH);
-            return null;
         }
         try {
             return Pattern.compile(regex);

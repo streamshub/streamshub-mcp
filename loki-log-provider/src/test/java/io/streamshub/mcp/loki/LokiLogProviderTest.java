@@ -49,6 +49,14 @@ class LokiLogProviderTest {
     }
 
     @Test
+    void testBuildLogQueryOverLengthFilterIsNotSent() {
+        String query = lokiLogCollectorProvider.buildLogQuery(
+            "kafka-prod", "my-cluster-kafka-0", "a".repeat(250), null, null);
+
+        assertEquals("{namespace=\"kafka-prod\", pod=\"my-cluster-kafka-0\"}", query);
+    }
+
+    @Test
     void testBuildLogQueryDefaultLabels() {
         String query = lokiLogCollectorProvider.buildLogQuery(
             "kafka-prod", "my-cluster-kafka-0", null, null, null);
