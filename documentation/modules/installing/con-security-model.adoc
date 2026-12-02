@@ -50,6 +50,8 @@ The server never creates, modifies, or deletes Kubernetes resources.
 Sensitive data is protected by multiple layers:
 
 * *Credential secrets* are never exposed. The server reads Secrets only for certificate metadata (issuer, expiry) -- never for secret data such as passwords, keys, or tokens.
+* *Environment variable values* are redacted at the source when the variable name names a secret (for example `DB_PASSWORD` or `*_TOKEN`), in every pod `env` section and in the `get_strimzi_operator_config` `config` map. Names, `valueFrom` references and the values of names ending in `_SECRET_NAME`, `_SECRETS`, `_KEY_NAME`, `_PATH` or `_FILE`, which name a Secret or a file, are kept.
+* *Operator tools read only operator workloads.* `get_strimzi_operator_pod` describes only Cluster Operator and Entity Operator pods, and `get_strimzi_operator` and `get_strimzi_operator_config` read only Deployments whose pod template carries `strimzi.io/kind=cluster-operator`. Any other pod or Deployment, even one the ServiceAccount can read, is reported as not found.
 * *Log redaction* automatically strips sensitive patterns (tokens, passwords, API keys) and values stored under secret-named keys from tool responses and from the data sent to the client's LLM through Sampling.
 * *Response size limits* truncate large responses to prevent excessive data transfer.
 * *Rate limiting* throttles requests per category to prevent resource exhaustion.

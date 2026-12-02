@@ -305,6 +305,33 @@ To disable (useful for testing):
 MCP_RESOURCE_WATCHES_ENABLED=false
 ----
 
+[id='operator-discovery-configuration-{context}']
+== Operator discovery configuration
+
+Select the Strimzi Cluster Operator Deployments that the operator tools, the cluster overview and diagnostics, `get_strimzi_events` (`StrimziOperator` kind), completions and resource watches find.
+
+[cols="2,1,3",options="header"]
+|===
+|Property |Default |Description
+
+|`mcp.strimzi.operator.selector` |`app=strimzi` |Equality-based Kubernetes label selector matched against Deployment labels, for example `app.kubernetes.io/name=my-strimzi,team=kafka`. Every `key=value` (or `key==value`) pair must match.
+|===
+
+The default matches the `app=strimzi` label of the Strimzi install files and Helm chart.
+Set the selector when the operator Deployment carries other labels, for example when a Helm chart, OLM or an internal chart overrides them:
+
+[source,bash]
+----
+MCP_STRIMZI_OPERATOR_SELECTOR=app.kubernetes.io/name=my-strimzi
+----
+
+The server logs the selector it uses at startup.
+An empty selector, set-based syntax (`in`, `notin`, `!key`), `!=`, a repeated key or an invalid label key or value stops the server at startup with an error naming `mcp.strimzi.operator.selector`.
+
+The selector only controls how operators are found.
+`get_strimzi_operator` and `get_strimzi_operator_config` additionally require the `strimzi.io/kind=cluster-operator` label on the Deployment's pod template, which Strimzi sets on every install method, and `get_strimzi_operator_pod` accepts only Cluster Operator and Entity Operator pods.
+Drain Cleaner discovery still uses the fixed `app=strimzi-drain-cleaner` label.
+
 == Events configuration
 
 Control Kubernetes events collection behavior.

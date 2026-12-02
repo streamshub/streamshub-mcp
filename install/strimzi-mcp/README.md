@@ -120,6 +120,8 @@ data:
   # MCP_LOG_PROVIDER: "streamshub-opensearch"
   # QUARKUS_REST_CLIENT_OPENSEARCH_URL: "http://opensearch.opensearch:9200"
   # MCP_LOG_OPENSEARCH_AUTH_MODE: "none"
+  # Strimzi operator installed with labels other than app=strimzi (default)
+  # MCP_STRIMZI_OPERATOR_SELECTOR: "app.kubernetes.io/name=my-strimzi"
 ```
 
 ## Customization

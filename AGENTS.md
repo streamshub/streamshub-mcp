@@ -93,7 +93,9 @@ Generic, domain-agnostic building blocks shared by every module.
   (PARTITION → TOPIC → BROKER → CLUSTER), `MetricTimeSeries`, `TimeSeriesSummary`, `VolumeUsageResponse`.
 - `guardrail/` — the tool guardrails (see [Guardrails](#guardrails)) and their helpers: `Redactor` (pattern and key-name
   redaction, also used on the diagnostic Sampling path), `SensitiveKeys` (word-based secret key matcher, applied at
-  source to Kafka/Connector/Bridge/Topic configs), `TextTruncator`, `FairShare`, `JsonNodeSanitizer`, `GuardedResponses`.
+  source to Kafka/Connector/Bridge/Topic configs, and by env var name via `redactEnvValue` to every pod `env` section
+  and the operator config; names ending in `_SECRET_NAME`, `_SECRETS`, `_KEY_NAME`, `_PATH`, `_FILE` keep their value),
+  `TextTruncator`, `FairShare`, `JsonNodeSanitizer`, `GuardedResponses`.
 - `observability/` — `MeasuredTool`, `ToolMetricsInterceptor`, `ToolCallMetricsRecorder`, `ToolCallOutcome`, `McpTrafficLogger`.
 - `readiness/` — `KubernetesConnectionReadinessCheck`.
 - `service/` — `KubernetesResourceService`, `PodsService`, `DeploymentService`, `KubernetesEventsService` (core/v1 events by
@@ -156,7 +158,9 @@ Generic, domain-agnostic building blocks shared by every module.
 - `resource/` — `ResourceSubscriptionManager` (Kubernetes watches → MCP notifications); `resource/template/` holds the
   MCP resource templates and their completions.
 - `readiness/` — `WatchHealthReadinessCheck` (health of the resource-subscription watches).
-- `config/` — `StrimziConstants` (labels, resource URIs), `StrimziToolsPrompts`; `config/metrics/` has one
+- `config/` — `StrimziConstants` (labels, resource URIs), `StrimziToolsPrompts`, `OperatorSelector` (the parsed
+  `mcp.strimzi.operator.selector`, default `app=strimzi`; inject it wherever Cluster Operator Deployments are
+  discovered, never hardcode `app=strimzi`); `config/metrics/` has one
   `*MetricCategories` per component (category constants and metric-name mappings).
 - `util/` — `MetricNameResolver`, `MetricsBackend`, `KafkaStorageUtils`, `KafkaClusterChecks`, `ReconciliationStatus` (the `Paused`/`Reconciling` status override).
 
@@ -667,7 +671,7 @@ public class XxxCompletions {
 `ResourceSubscriptionManager` establishes Kubernetes watches on startup and sends
 `notifications/resources/updated` to subscribed MCP clients when resource state changes.
 
-- Watches Kafka CRs, KafkaNodePool CRs, KafkaTopic CRs, KafkaUser CRs, and operator Deployments
+- Watches Kafka CRs, KafkaNodePool CRs, KafkaTopic CRs, KafkaUser CRs, and operator Deployments (selected by `OperatorSelector`)
 - De-duplicates by comparing serialized JSON against last known state
 - Started/stopped via `@Observes StartupEvent` / `@Observes ShutdownEvent`
 - Auto-reconnects with exponential backoff when watches close unexpectedly
@@ -773,7 +777,7 @@ Constants are split across two modules:
 - **`KubernetesConstants`** (common) - standard Kubernetes labels, conditions, phases, container states,
   resource status, health status, and the generic `UNKNOWN` fallback value
 - **`StrimziConstants`** (strimzi-mcp) - Strimzi-specific label keys, kind values, component types,
-  and operator discovery values
+  and Drain Cleaner discovery values
 
 ### Use Strimzi API constants where available
 
@@ -788,7 +792,8 @@ Constants are split across two modules:
 - `StrimziConstants.Labels.POOL_NAME` - `"strimzi.io/pool-name"` (not in ResourceLabels)
 - `StrimziConstants.KindValues.CLUSTER_OPERATOR` - `"cluster-operator"` (label value, no API constant)
 - `StrimziConstants.ComponentTypes.KAFKA` - `"kafka"` (label value, no API constant)
-- `StrimziConstants.Operator.APP_LABEL_VALUE` - `"strimzi"` (label value, no API constant)
+- `StrimziConstants.ComponentTypes.ENTITY_OPERATOR` - `"entity-operator"` (label value, no API constant)
+- Operator discovery labels are configuration, not a constant: use `OperatorSelector.labels()`
 - `StrimziConstants.ResourceUris.*` - MCP resource URI templates and builders (e.g., `KAFKA_STATUS`,
   `kafkaStatus(namespace, name)`). Used in `@ResourceTemplate` annotations and `ResourceSubscriptionManager`.
   All URI patterns are defined once here — never hardcode URI strings elsewhere.
