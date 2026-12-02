@@ -11,7 +11,6 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.streamshub.mcp.common.dto.ConditionInfo;
 import io.streamshub.mcp.common.dto.PaginatedResponse;
 import io.streamshub.mcp.common.dto.PodSummaryResponse;
-import io.streamshub.mcp.common.service.PodsService;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaBootstrapResponse;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaClusterPodsResponse;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaClusterResponse;
@@ -68,9 +67,6 @@ class MetricsToolsTest {
 
     @InjectMock
     StrimziOperatorService operatorService;
-
-    @InjectMock
-    PodsService podsService;
 
     @InjectMock
     KafkaMetricsService kafkaMetricsService;
@@ -367,7 +363,7 @@ class MetricsToolsTest {
 
     @Test
     void testGetStrimziOperatorPod() {
-        when(podsService.describePod("kafka-system", "strimzi-operator-abc123", null)).thenReturn(
+        when(operatorService.getOperatorPod("kafka-system", "strimzi-operator-abc123", null)).thenReturn(
             PodSummaryResponse.of("kafka-system", List.of(
                 PodSummaryResponse.PodInfo.summary(
                     "strimzi-operator-abc123", "Running", true, "operator", 0, 120)

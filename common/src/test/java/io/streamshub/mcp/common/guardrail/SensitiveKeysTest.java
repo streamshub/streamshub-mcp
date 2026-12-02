@@ -4,6 +4,7 @@
  */
 package io.streamshub.mcp.common.guardrail;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
@@ -151,5 +152,37 @@ class SensitiveKeysTest {
             Map.of("bearer.auth.client.id", "my-client", "bearer.auth.token", "t"));
         assertEquals("my-client", redacted.get("bearer.auth.client.id"));
         assertEquals(SensitiveKeys.REDACTED, redacted.get("bearer.auth.token"));
+    }
+
+    @Test
+    @DisplayName("Env names that look secret are sensitive, reference-style names are not")
+    void isSensitiveEnvName_secretAndReferenceNames_classifiedByName() {
+        for (String name : new String[] {
+            "DB_PASSWORD", "STRIMZI_WEBHOOK_TOKEN", "STRIMZI_TLS_KEY", "STRIMZI_CLIENT_SECRET",
+            "AWS_SECRET_ACCESS_KEY", "SASL_JAAS_CONFIG", "db_password"}) {
+            assertTrue(SensitiveKeys.isSensitiveEnvName(name), name);
+        }
+        for (String name : new String[] {
+            "STRIMZI_IMAGE_PULL_SECRETS", "CLUSTER_CA_SECRET_NAME", "STRIMZI_EO_KEY_SECRET_NAME",
+            "STRIMZI_TLS_KEY_NAME", "STRIMZI_SERVICE_ACCOUNT_TOKEN_PATH", "SSL_KEYSTORE_PASSWORD_FILE",
+            "image_pull_secrets", "LOG_LEVEL", "STRIMZI_KAFKA_IMAGES", "STRIMZI_CA_KEY_SIZE",
+            "STRIMZI_CRUISE_CONTROL_AUTH_ENABLED", "STRIMZI_FEATURE_GATES", null, ""}) {
+            assertFalse(SensitiveKeys.isSensitiveEnvName(name), String.valueOf(name));
+        }
+    }
+
+    @Test
+    @DisplayName("Env values are redacted by name; references, empty values and safe names are kept")
+    void redactEnvValue_byName_redactsOnlySecretLiterals() {
+        String secret = "hunter" + 2;
+
+        assertEquals(SensitiveKeys.REDACTED, SensitiveKeys.redactEnvValue("DB_PASSWORD", secret));
+        assertEquals("regcred", SensitiveKeys.redactEnvValue("STRIMZI_IMAGE_PULL_SECRETS", "regcred"));
+        assertEquals("my-ca", SensitiveKeys.redactEnvValue("CLUSTER_CA_SECRET_NAME", "my-ca"));
+        assertEquals("INFO", SensitiveKeys.redactEnvValue("LOG_LEVEL", "INFO"));
+        assertEquals("${secrets:ns/db:password}",
+            SensitiveKeys.redactEnvValue("DB_PASSWORD", "${secrets:ns/db:password}"));
+        assertEquals("", SensitiveKeys.redactEnvValue("DB_PASSWORD", ""));
+        assertNull(SensitiveKeys.redactEnvValue("DB_PASSWORD", null));
     }
 }

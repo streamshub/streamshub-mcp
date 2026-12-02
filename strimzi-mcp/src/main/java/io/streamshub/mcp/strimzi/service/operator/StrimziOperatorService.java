@@ -11,8 +11,11 @@ import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.streamshub.mcp.common.config.KubernetesConstants;
 import io.streamshub.mcp.common.dto.LogCollectionParams;
 import io.streamshub.mcp.common.dto.PodLogsResult;
+import io.streamshub.mcp.common.dto.PodSummaryResponse;
+import io.streamshub.mcp.common.guardrail.SensitiveKeys;
 import io.streamshub.mcp.common.service.DeploymentService;
 import io.streamshub.mcp.common.service.KubernetesResourceService;
+import io.streamshub.mcp.common.service.PodsService;
 import io.streamshub.mcp.common.service.log.LogCollectionService;
 import io.streamshub.mcp.common.util.InputUtils;
 import io.streamshub.mcp.common.util.McpErrors;
@@ -29,6 +32,7 @@ import org.jboss.logging.Logger;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 /**
  * Service for Strimzi operator operations.
@@ -59,6 +63,9 @@ public class StrimziOperatorService {
 
     @Inject
     OperatorSelector operatorSelector;
+
+    @Inject
+    PodsService podsService;
 
     /**
      * No-arg constructor for CDI.
@@ -93,7 +100,8 @@ public class StrimziOperatorService {
     }
 
     /**
-     * Get specific Strimzi operator details.
+     * Get specific Strimzi operator details. Only a Deployment whose pod template carries
+     * {@code strimzi.io/kind=cluster-operator} is returned; any other Deployment is reported as not found.
      *
      * @param namespace    the namespace, or null for auto-discovery
      * @param operatorName the operator deployment name
@@ -118,7 +126,7 @@ public class StrimziOperatorService {
             operator = findOperatorInAllNamespaces(operatorName);
         }
 
-        if (operator == null) {
+        if (operator == null || !isClusterOperatorDeployment(operator)) {
             throw McpErrors.notFound("Strimzi operator", operatorName, ns);
         }
 
@@ -131,7 +139,10 @@ public class StrimziOperatorService {
      * <p>Reads all environment variables from the operator Deployment. Entries whose value
      * comes from a {@code valueFrom} reference (Secret, ConfigMap, field, resource) are
      * represented as a descriptive string (e.g. {@code secretKeyRef:my-secret/timeout})
-     * so that the reference target is visible without leaking the actual value.</p>
+     * so that the reference target is visible without leaking the actual value. A literal value is
+     * replaced with {@code [REDACTED]} when the variable name names a secret
+     * ({@link SensitiveKeys#isSensitiveEnvName(String)}). Only a Deployment whose pod template carries
+     * {@code strimzi.io/kind=cluster-operator} is read.</p>
      *
      * @param namespace    the namespace, or null for auto-discovery
      * @param operatorName the operator deployment name, or null for auto-discovery
@@ -146,7 +157,7 @@ public class StrimziOperatorService {
             operatorName != null ? operatorName : "auto", ns != null ? ns : "auto");
 
         Deployment operator = findOperatorDeployment(ns, operatorName);
-        if (operator == null) {
+        if (operator == null || !isClusterOperatorDeployment(operator)) {
             throw McpErrors.notFound("Strimzi operator", operatorName, ns);
         }
 
@@ -172,7 +183,8 @@ public class StrimziOperatorService {
 
     /**
      * Collect all environment variables from the operator Deployment containers.
-     * Entries with a literal {@code value} are stored as-is. Entries whose value comes
+     * Entries with a literal {@code value} are stored as-is unless the name names a secret, in which
+     * case the value is redacted. Entries whose value comes
      * from a {@code valueFrom} reference are encoded as a descriptive string so the
      * reference target is visible without exposing the resolved value.
      *
@@ -195,7 +207,7 @@ public class StrimziOperatorService {
 
     /**
      * Returns the string representation of an env var's value.
-     * If the entry has a literal value, that value is returned.
+     * If the entry has a literal value, that value is returned, redacted when the name names a secret.
      * If the value comes from a {@code valueFrom} reference, a descriptive string is returned instead.
      *
      * @param env the environment variable entry
@@ -203,7 +215,7 @@ public class StrimziOperatorService {
      */
     private String envValue(final EnvVar env) {
         if (env.getValue() != null) {
-            return env.getValue();
+            return SensitiveKeys.redactEnvValue(env.getName(), env.getValue());
         }
         EnvVarSource source = env.getValueFrom();
         if (source == null) {
@@ -273,6 +285,69 @@ public class StrimziOperatorService {
                 + "; specify operatorName");
         }
         return operators.getFirst();
+    }
+
+    /**
+     * Describe a Strimzi operator pod: a Cluster Operator pod ({@code strimzi.io/kind=cluster-operator})
+     * or an Entity Operator pod ({@code strimzi.io/component-type=entity-operator}). Any other pod,
+     * including Drain Cleaner and Kafka pods, is reported as not found, the same as a missing pod.
+     *
+     * @param namespace the namespace of the pod
+     * @param podName   the pod name
+     * @param sections  comma-separated detail sections, or null for the summary only
+     * @return the pod description
+     */
+    public PodSummaryResponse getOperatorPod(final String namespace, final String podName, final String sections) {
+        String ns = InputUtils.normalizeInput(namespace);
+        if (ns == null) {
+            throw McpErrors.invalidParams("Namespace is required");
+        }
+        if (podName == null || podName.isBlank()) {
+            throw McpErrors.invalidParams("Pod name is required");
+        }
+        InputUtils.validateK8sName(ns, "namespace");
+        InputUtils.validateK8sName(podName, "pod name");
+        Set<String> parsedSections = PodsService.parseSections(sections);
+
+        LOG.infof("Describing Strimzi operator pod=%s in namespace=%s (sections=%s)", podName, ns, sections);
+
+        Pod pod = k8sService.getResource(Pod.class, ns, podName);
+        if (pod == null || !isOperatorPod(pod)) {
+            LOG.debugf("Pod %s/%s is missing or is not a Strimzi operator pod", ns, podName);
+            throw McpErrors.notFound("Strimzi operator pod", podName, ns);
+        }
+        return podsService.extractPodDescribeResult(ns, pod, parsedSections);
+    }
+
+    /**
+     * Whether a pod is a Strimzi Cluster Operator or Entity Operator pod, by the labels Strimzi sets.
+     */
+    private static boolean isOperatorPod(final Pod pod) {
+        Map<String, String> labels = pod.getMetadata() != null ? pod.getMetadata().getLabels() : null;
+        if (labels == null) {
+            return false;
+        }
+        return StrimziConstants.KindValues.CLUSTER_OPERATOR.equals(labels.get(ResourceLabels.STRIMZI_KIND_LABEL))
+            || StrimziConstants.ComponentTypes.ENTITY_OPERATOR.equals(
+                labels.get(ResourceLabels.STRIMZI_COMPONENT_TYPE_LABEL));
+    }
+
+    /**
+     * Whether a Deployment runs the Strimzi Cluster Operator: its pod template carries
+     * {@code strimzi.io/kind=cluster-operator}, which Strimzi sets regardless of the install method.
+     */
+    private static boolean isClusterOperatorDeployment(final Deployment deployment) {
+        boolean match = deployment.getSpec() != null && deployment.getSpec().getTemplate() != null
+            && deployment.getSpec().getTemplate().getMetadata() != null
+            && deployment.getSpec().getTemplate().getMetadata().getLabels() != null
+            && StrimziConstants.KindValues.CLUSTER_OPERATOR.equals(
+                deployment.getSpec().getTemplate().getMetadata().getLabels().get(ResourceLabels.STRIMZI_KIND_LABEL));
+        if (!match) {
+            LOG.debugf("Deployment %s/%s has no pod template label %s=%s; not a Strimzi Cluster Operator",
+                deployment.getMetadata().getNamespace(), deployment.getMetadata().getName(),
+                ResourceLabels.STRIMZI_KIND_LABEL, StrimziConstants.KindValues.CLUSTER_OPERATOR);
+        }
+        return match;
     }
 
     /**

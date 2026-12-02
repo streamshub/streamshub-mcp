@@ -286,7 +286,8 @@ public record PodSummaryResponse(
      * Information about an environment variable.
      *
      * @param name      the environment variable name
-     * @param value     the environment variable value
+     * @param value     the literal value, or {@code [REDACTED]} when the variable name names a secret
+     *                  (see {@code SensitiveKeys.isSensitiveEnvName})
      * @param valueFrom the source reference if the value comes from a reference
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)

@@ -23,6 +23,7 @@ import io.streamshub.mcp.common.config.KubernetesConstants;
 import io.streamshub.mcp.common.dto.ConditionInfo;
 import io.streamshub.mcp.common.dto.PodSummaryResponse;
 import io.streamshub.mcp.common.dto.ResourceInfo;
+import io.streamshub.mcp.common.guardrail.SensitiveKeys;
 import io.streamshub.mcp.common.util.EnvVarUtils;
 import io.streamshub.mcp.common.util.InputUtils;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -539,7 +540,8 @@ public class PodsService {
             String valueFrom = EnvVarUtils.describeSource(env.getValueFrom());
             return new PodSummaryResponse.EnvVarInfo(env.getName(), null, valueFrom);
         }
-        return new PodSummaryResponse.EnvVarInfo(env.getName(), env.getValue(), null);
+        return new PodSummaryResponse.EnvVarInfo(env.getName(),
+            SensitiveKeys.redactEnvValue(env.getName(), env.getValue()), null);
     }
 
     private PodSummaryResponse.VolumeInfo extractVolumeInfo(Volume volume) {

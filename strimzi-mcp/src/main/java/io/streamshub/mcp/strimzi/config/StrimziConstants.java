@@ -193,6 +193,11 @@ public final class StrimziConstants {
         public static final String KAFKA_CRUISE_CONTROL = "cruise-control";
 
         /**
+         * Component type value for Entity Operator (Topic and User Operator) components.
+         */
+        public static final String ENTITY_OPERATOR = "entity-operator";
+
+        /**
          * Component types representing Kafka broker pods.
          */
         public static final java.util.Set<String> BROKER_TYPES =

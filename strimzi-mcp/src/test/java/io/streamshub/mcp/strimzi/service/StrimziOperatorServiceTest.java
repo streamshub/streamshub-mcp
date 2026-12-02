@@ -6,6 +6,7 @@ package io.streamshub.mcp.strimzi.service;
 
 import io.fabric8.kubernetes.api.model.EnvVarBuilder;
 import io.fabric8.kubernetes.api.model.Pod;
+import io.fabric8.kubernetes.api.model.PodBuilder;
 import io.fabric8.kubernetes.api.model.PodList;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.api.model.apps.DeploymentBuilder;
@@ -21,16 +22,22 @@ import io.quarkiverse.mcp.server.McpException;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.streamshub.mcp.common.dto.LogCollectionParams;
+import io.streamshub.mcp.common.dto.PodSummaryResponse;
+import io.streamshub.mcp.common.dto.error.McpErrorCategory;
+import io.streamshub.mcp.common.dto.error.McpErrorData;
+import io.streamshub.mcp.common.guardrail.SensitiveKeys;
 import io.streamshub.mcp.strimzi.dto.operator.StrimziOperatorConfigResponse;
 import io.streamshub.mcp.strimzi.dto.operator.StrimziOperatorLogsResponse;
 import io.streamshub.mcp.strimzi.dto.operator.StrimziOperatorResponse;
 import io.streamshub.mcp.strimzi.service.operator.StrimziOperatorService;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -125,7 +132,7 @@ class StrimziOperatorServiceTest {
         StrimziOperatorConfigResponse result = operatorService.getOperatorConfig(
             "kafka-system", "strimzi-cluster-operator");
 
-        // All env vars are returned, including credential-named ones
+        // All env var names are returned, including credential-named ones
         assertTrue(result.config().containsKey("STRIMZI_FEATURE_GATES"), "Should contain STRIMZI_FEATURE_GATES");
         assertTrue(result.config().containsKey("STRIMZI_NAMESPACE"), "Should contain STRIMZI_NAMESPACE");
         assertTrue(result.config().containsKey("STRIMZI_KAFKA_IMAGES"), "Should contain STRIMZI_KAFKA_IMAGES");
@@ -133,8 +140,106 @@ class StrimziOperatorServiceTest {
         assertTrue(result.config().containsKey("STRIMZI_WEBHOOK_TOKEN"), "Should contain STRIMZI_WEBHOOK_TOKEN");
         assertTrue(result.config().containsKey("STRIMZI_TLS_KEY"), "Should contain STRIMZI_TLS_KEY");
         assertTrue(result.config().containsKey("STRIMZI_CLIENT_SECRET"), "Should contain STRIMZI_CLIENT_SECRET");
-        // Literal values are returned as-is
-        assertEquals("hunter2", result.config().get("STRIMZI_REGISTRY_PASSWORD"));
+    }
+
+    @Test
+    @DisplayName("Literal values of secret-named env vars are redacted, reference-style names are kept")
+    void getOperatorConfig_secretNamedEnv_valuesRedactedByName() {
+        KubernetesMockHelper.setupResourceQuery(kubernetesClient, Deployment.class,
+            List.of(operatorDeployment()));
+
+        StrimziOperatorConfigResponse result = operatorService.getOperatorConfig(
+            "kafka-system", "strimzi-cluster-operator");
+
+        assertEquals(SensitiveKeys.REDACTED, result.config().get("STRIMZI_REGISTRY_PASSWORD"));
+        assertEquals(SensitiveKeys.REDACTED, result.config().get("STRIMZI_WEBHOOK_TOKEN"));
+        assertEquals(SensitiveKeys.REDACTED, result.config().get("STRIMZI_TLS_KEY"));
+        assertEquals(SensitiveKeys.REDACTED, result.config().get("STRIMZI_CLIENT_SECRET"));
+        assertEquals("regcred", result.config().get("STRIMZI_IMAGE_PULL_SECRETS"));
+        assertEquals("my-ca", result.config().get("STRIMZI_CLUSTER_CA_CERT_SECRET_NAME"));
+        assertEquals("120000", result.config().get("STRIMZI_FULL_RECONCILIATION_INTERVAL_MS"));
+    }
+
+    @Test
+    @DisplayName("A Deployment without the cluster-operator pod template label is not an operator")
+    void getOperator_deploymentWithoutOperatorLabel_notFound() {
+        Deployment other = operatorDeployment();
+        other.getSpec().getTemplate().getMetadata().setLabels(Map.of("app", "my-app"));
+        KubernetesMockHelper.setupResourceQuery(kubernetesClient, Deployment.class, List.of(other));
+
+        McpException getEx = assertThrows(McpException.class,
+            () -> operatorService.getOperator("kafka-system", "strimzi-cluster-operator"));
+        McpException configEx = assertThrows(McpException.class,
+            () -> operatorService.getOperatorConfig("kafka-system", "strimzi-cluster-operator"));
+
+        assertEquals(McpErrorCategory.RESOURCE_NOT_FOUND, ((McpErrorData) getEx.getData()).category());
+        assertEquals(McpErrorCategory.RESOURCE_NOT_FOUND, ((McpErrorData) configEx.getData()).category());
+    }
+
+    @Test
+    @DisplayName("A Deployment with the cluster-operator pod template label is returned")
+    void getOperator_clusterOperatorDeployment_returned() {
+        KubernetesMockHelper.setupResourceQuery(kubernetesClient, Deployment.class,
+            List.of(operatorDeployment()));
+
+        StrimziOperatorResponse result = operatorService.getOperator("kafka-system", "strimzi-cluster-operator");
+
+        assertEquals("strimzi-cluster-operator", result.name());
+    }
+
+    @Test
+    @DisplayName("Cluster Operator and Entity Operator pods are described")
+    void getOperatorPod_operatorPods_described() {
+        KubernetesMockHelper.setupResourceQuery(kubernetesClient, Pod.class, List.of(
+            pod("strimzi-cluster-operator-abc", Map.of("strimzi.io/kind", "cluster-operator")),
+            pod("my-cluster-entity-operator-xyz", Map.of("strimzi.io/component-type", "entity-operator"))));
+
+        PodSummaryResponse co = operatorService.getOperatorPod("kafka-system", "strimzi-cluster-operator-abc", null);
+        PodSummaryResponse eo = operatorService.getOperatorPod("kafka-system", "my-cluster-entity-operator-xyz", "env");
+
+        assertEquals("strimzi-cluster-operator-abc", co.pods().getFirst().name());
+        assertEquals("my-cluster-entity-operator-xyz", eo.pods().getFirst().name());
+        assertEquals(SensitiveKeys.REDACTED, eo.pods().getFirst().containers().getFirst().envVars().getFirst().value());
+    }
+
+    @Test
+    @DisplayName("Kafka, Drain Cleaner and missing pods are all reported as not found")
+    void getOperatorPod_nonOperatorOrMissingPod_notFound() {
+        KubernetesMockHelper.setupResourceQuery(kubernetesClient, Pod.class, List.of(
+            pod("my-cluster-broker-0", Map.of("strimzi.io/kind", "Kafka", "strimzi.io/component-type", "kafka")),
+            pod("strimzi-drain-cleaner-abc", Map.of("app", "strimzi-drain-cleaner"))));
+
+        for (String podName : List.of("my-cluster-broker-0", "strimzi-drain-cleaner-abc", "missing-pod")) {
+            McpException ex = assertThrows(McpException.class,
+                () -> operatorService.getOperatorPod("kafka-system", podName, "env"), podName);
+
+            McpErrorData data = (McpErrorData) ex.getData();
+            assertEquals(McpErrorCategory.RESOURCE_NOT_FOUND, data.category(), podName);
+            assertEquals(podName, data.resourceName(), podName);
+        }
+    }
+
+    @Test
+    @DisplayName("Missing namespace or pod name is an invalid-params error")
+    void getOperatorPod_missingArguments_invalidParams() {
+        McpException noNs = assertThrows(McpException.class,
+            () -> operatorService.getOperatorPod(" ", "strimzi-cluster-operator-abc", null));
+        McpException noPod = assertThrows(McpException.class,
+            () -> operatorService.getOperatorPod("kafka-system", "", null));
+
+        assertEquals(McpErrorCategory.INVALID_PARAMS, ((McpErrorData) noNs.getData()).category());
+        assertEquals(McpErrorCategory.INVALID_PARAMS, ((McpErrorData) noPod.getData()).category());
+    }
+
+    private static Pod pod(final String name, final Map<String, String> labels) {
+        return new PodBuilder()
+            .withNewMetadata().withName(name).withNamespace("kafka-system").withLabels(labels).endMetadata()
+            .withNewSpec()
+                .addNewContainer().withName("main").withImage("quay.io/strimzi/operator:0.48.0")
+                    .withEnv(new EnvVarBuilder().withName("STRIMZI_REGISTRY_PASSWORD").withValue("hunter" + 2).build())
+                .endContainer()
+            .endSpec()
+            .build();
     }
 
     @Test
@@ -210,6 +315,9 @@ class StrimziOperatorServiceTest {
             .withNewSpec()
                 .withReplicas(1)
                 .withNewTemplate()
+                    .withNewMetadata()
+                        .withLabels(Map.of("name", "strimzi-cluster-operator", "strimzi.io/kind", "cluster-operator"))
+                    .endMetadata()
                     .withNewSpec()
                         .addNewContainer()
                             .withName("strimzi-cluster-operator")
@@ -231,7 +339,7 @@ class StrimziOperatorServiceTest {
                                     .withNewValueFrom()
                                         .withNewSecretKeyRef("timeout", "operator-config", false)
                                     .endValueFrom().build(),
-                                // Credential-shaped vars with literal values - returned as-is
+                                // Credential-shaped vars with literal values - redacted by name
                                 new EnvVarBuilder().withName("STRIMZI_REGISTRY_PASSWORD")
                                     .withValue("hunter2").build(),
                                 new EnvVarBuilder().withName("STRIMZI_WEBHOOK_TOKEN")
@@ -239,7 +347,12 @@ class StrimziOperatorServiceTest {
                                 new EnvVarBuilder().withName("STRIMZI_TLS_KEY")
                                     .withValue("hunter2").build(),
                                 new EnvVarBuilder().withName("STRIMZI_CLIENT_SECRET")
-                                    .withValue("hunter2").build())
+                                    .withValue("hunter2").build(),
+                                // Reference-style names hold a Secret name, not a secret - kept
+                                new EnvVarBuilder().withName("STRIMZI_IMAGE_PULL_SECRETS")
+                                    .withValue("regcred").build(),
+                                new EnvVarBuilder().withName("STRIMZI_CLUSTER_CA_CERT_SECRET_NAME")
+                                    .withValue("my-ca").build())
                         .endContainer()
                     .endSpec()
                 .endTemplate()

@@ -6,6 +6,7 @@ package io.streamshub.mcp.systemtest.tools;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.fabric8.kubernetes.api.model.Namespace;
+import io.fabric8.kubernetes.client.KubernetesClient;
 import io.qameta.allure.Epic;
 import io.qameta.allure.Feature;
 import io.qameta.allure.Story;
@@ -286,6 +287,70 @@ class StrimziOperatorToolsST extends AbstractST {
                     .thenAssertResults();
             })
             .thenAssertResults();
+    }
+
+    @Test
+    @Story("get_strimzi_operator_pod reports a Kafka broker pod as not found")
+    void testGetStrimziOperatorPodRejectsKafkaPod() {
+        String kafkaNs = kafkaNamespace.getMetadata().getName();
+        String brokerPod = clusterPodName(kafkaNs, "broker");
+
+        mcpClient.when()
+            .toolsCall("get_strimzi_operator_pod")
+            .withArguments(Map.of("namespace", kafkaNs, "podName", brokerPod, "sections", "env"))
+            .withErrorAssert(error -> assertToolProtocolError(error, -32002, "RESOURCE_NOT_FOUND",
+                "not found", brokerPod))
+            .send()
+            .thenAssertResults();
+    }
+
+    @Test
+    @Story("get_strimzi_operator_pod describes an Entity Operator pod")
+    void testGetStrimziOperatorPodAcceptsEntityOperatorPod() {
+        String kafkaNs = kafkaNamespace.getMetadata().getName();
+        String eoPod = clusterPodName(kafkaNs, "entity-operator");
+
+        mcpClient.when()
+            .toolsCall("get_strimzi_operator_pod",
+                Map.of("namespace", kafkaNs, "podName", eoPod, "sections", "env"), response -> {
+                    JsonNode root = assertToolSuccess(response);
+                    LOGGER.info("get_strimzi_operator_pod response (length={})",
+                        response.content().getFirst().asText().text().length());
+                    assertEquals(kafkaNs, root.path("namespace").asText(), "Namespace should match");
+                    assertEquals(eoPod, root.path("pods").get(0).path("name").asText(), "Pod name should match");
+                    assertTrue(root.path("pods").get(0).path("containers").isArray(),
+                        "env section should return containers");
+                })
+            .thenAssertResults();
+    }
+
+    @Test
+    @Story("get_strimzi_operator reports a non-operator Deployment as not found")
+    void testGetStrimziOperatorRejectsEntityOperatorDeployment() {
+        String kafkaNs = kafkaNamespace.getMetadata().getName();
+        String eoDeployment = Constants.KAFKA_CLUSTER_NAME + "-entity-operator";
+
+        for (String tool : new String[] {"get_strimzi_operator", "get_strimzi_operator_config"}) {
+            mcpClient.when()
+                .toolsCall(tool)
+                .withArguments(Map.of("namespace", kafkaNs, "operatorName", eoDeployment))
+                .withErrorAssert(error -> assertToolProtocolError(error, -32002, "RESOURCE_NOT_FOUND",
+                    "not found", eoDeployment))
+                .send()
+                .thenAssertResults();
+        }
+    }
+
+    private static String clusterPodName(final String namespace, final String nameFragment) {
+        KubernetesClient client = KubeResourceManager.get().kubeClient().getClient();
+        return client.pods().inNamespace(namespace)
+            .withLabel("strimzi.io/cluster", Constants.KAFKA_CLUSTER_NAME)
+            .list().getItems().stream()
+            .map(pod -> pod.getMetadata().getName())
+            .filter(name -> name.contains(nameFragment))
+            .findFirst()
+            .orElseThrow(() -> new IllegalStateException(
+                "No " + nameFragment + " pod for " + Constants.KAFKA_CLUSTER_NAME));
     }
 
     @Test
