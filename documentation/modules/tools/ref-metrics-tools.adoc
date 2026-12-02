@@ -25,6 +25,15 @@ The pod-scraping provider returns the running total since the process started.
 The interpretation text says which of the two a response contains.
 ====
 
+[NOTE]
+====
+A range query (`rangeMinutes`, or `startTime` and `endTime`) may return at most 11,000 points per series, the limit that Prometheus and Thanos enforce: the range in seconds divided by `stepSeconds` (default `mcp.metrics.default-step-seconds`, 60) must not exceed 11,000.
+A call above the limit fails with an `INVALID_PARAMS` error (`-32602`) that names the smallest `stepSeconds` for the range, for example at least `55` for the 7-day maximum range.
+`stepSeconds` must be a positive integer.
+The check applies to every metrics provider, so a call gives the same result with the pod-scraping provider, which ignores the range.
+When Prometheus rejects a query for another reason, the error carries Prometheus's own message.
+====
+
 == get_kafka_metrics
 
 Retrieves Prometheus metrics from Kafka cluster pods by category or explicit metric names.

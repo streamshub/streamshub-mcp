@@ -112,9 +112,14 @@ Generic, domain-agnostic building blocks shared by every module.
     answers with an unfiltered refetch) becomes a `Filter ignored:` warning.
     `isErrorLine` (`error_count`/`has_errors`) is level-aware: ERROR/FATAL counts, INFO/DEBUG/TRACE (upper case, or a `level` key value) never does, other
     lines count when they name an exception class. Shortcut regexes must stay RE2-compatible (they go to Loki).
+    A provider's `LogQueryException` message must not name the pod: `LogCollectionService` groups pods that failed
+    with the same message into one warning (and one error when all failed). Build the reason with
+    `ExceptionUtils.backendErrorMessage(e)`, which appends the backend's error text from the HTTP response body.
+    Convert `sinceMinutes` with `LogCollectionParams.toSeconds()` or the builder's `sinceMinutes()` (no `int` overflow).
   - `service/metrics/` — `MetricsProvider` (SPI), `PodScrapingMetricsProvider`, `MetricsQueryService`,
     `VolumeUsageService` (PVC usage from `kubelet_volume_stats_*`; needs a provider whose
-    `supportsQueriesWithoutPodTargets()` is true, i.e. not pod scraping).
+    `supportsQueriesWithoutPodTargets()` is true, i.e. not pod scraping). `MetricsQueryService` rejects a range query
+    with more than 11,000 points per series (range / step, the Prometheus limit) with `INVALID_PARAMS`, for every provider.
 - `util/` — `McpErrors` (error factory), `NamespaceElicitationHelper`, `TimeRangeValidator`, `CertificateUtils`,
   `ExceptionUtils` (backend error text for exception messages), `EnvVarUtils`, `GlobMatcher` (glob-to-regex name matching),
   `PaginationUtils`, `InputUtils`, `QueryLiteralSanitizer` (shared escaping for the PromQL/LogQL sanitizers), and
