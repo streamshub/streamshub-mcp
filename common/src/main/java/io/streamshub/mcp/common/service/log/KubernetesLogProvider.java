@@ -15,6 +15,8 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
 
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 
 /**
@@ -61,7 +63,7 @@ public class KubernetesLogProvider implements LogCollectorProvider {
             return LogFilterUtils.applyFilters(rawLogs, filter, keywords);
         }
 
-        List<String> containerNames = getContainerNames(podResource);
+        List<String> containerNames = getContainerNames(podResource, namespace, podName);
 
         if (containerNames.size() <= 1) {
             String rawLogs = fetchContainerLogs(podResource, null,
@@ -89,7 +91,34 @@ public class KubernetesLogProvider implements LogCollectorProvider {
         return true;
     }
 
-    private List<String> getContainerNames(final PodResource podResource) {
+    /**
+     * Say that the window was not bounded at {@code endTime}. The Kubernetes pod log API has a start
+     * ({@code sinceTime}) but no end, and {@code tailLines} keeps the newest lines, so a window that ended
+     * in the past returns lines up to now and may miss the window's own lines.
+     *
+     * @param request the fetch request
+     * @return the note, or null when the request has no {@code endTime} in the past
+     */
+    @Override
+    public String searchScopeNote(final LogFetchRequest request) {
+        if (request.endTime() == null || Boolean.TRUE.equals(request.previous())) {
+            return null;
+        }
+        try {
+            if (!Instant.parse(request.endTime()).isBefore(Instant.now())) {
+                return null;
+            }
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+        return String.format("The Kubernetes log provider cannot stop at endTime %s: the pod log API has no end"
+            + " bound, so lines logged after it up to now are included and tailLines keeps the newest of them."
+            + " Narrow the window with filter or keywords, or use a log provider that bounds the end (Loki,"
+            + " OpenSearch).", request.endTime());
+    }
+
+    private List<String> getContainerNames(final PodResource podResource, final String namespace,
+                                           final String podName) {
         try {
             Pod pod = podResource.get();
             if (pod != null && pod.getSpec() != null && pod.getSpec().getContainers() != null) {
@@ -101,7 +130,9 @@ public class KubernetesLogProvider implements LogCollectorProvider {
                 }
             }
         } catch (Exception e) {
-            LOG.debugf("Could not list containers for pod: %s", e.getMessage());
+            // Falls back to the pod's default container, which fails for a multi-container pod.
+            LOG.warnf("Could not list the containers of pod %s/%s, reading the default container: %s",
+                namespace, podName, e.getMessage());
         }
         return List.of();
     }
