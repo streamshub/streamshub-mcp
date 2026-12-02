@@ -94,6 +94,8 @@ class MetricsQueryServiceTest {
         IllegalStateException ex = assertThrows(IllegalStateException.class,
             () -> metricsQueryService.queryMetrics(targets, labels, metrics, null, null, null, null));
         assertTrue(ex.getMessage().contains("No metrics provider configured"));
+        assertTrue(ex.getMessage().contains("mcp.metrics.provider='pod-scraping'"), ex.getMessage());
+        assertTrue(ex.getMessage().contains("streamshub-pod-scraping, streamshub-prometheus"), ex.getMessage());
     }
 
     /**

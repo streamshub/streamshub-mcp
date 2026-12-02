@@ -4,6 +4,7 @@
  */
 package io.streamshub.mcp.common.service.metrics;
 
+import io.quarkus.runtime.Startup;
 import io.streamshub.mcp.common.dto.metrics.MetricSample;
 import io.streamshub.mcp.common.dto.metrics.MetricsQueryParams;
 import io.streamshub.mcp.common.dto.metrics.PodTarget;
@@ -30,6 +31,7 @@ import java.util.Set;
  * Domain-specific services (Kafka, operator, etc.) use this service to execute metric queries
  * without needing to manage provider lookup or query parameter construction.
  */
+@Startup
 @ApplicationScoped
 public class MetricsQueryService {
 
@@ -38,6 +40,9 @@ public class MetricsQueryService {
 
     /** Id of the pod-scraping provider ({@code mcp.metrics.provider}), which reads current values only. */
     static final String POD_SCRAPING_PROVIDER = "streamshub-pod-scraping";
+
+    /** Values of {@code mcp.metrics.provider} served by the providers bundled with the server. */
+    static final String BUNDLED_PROVIDERS = POD_SCRAPING_PROVIDER + ", streamshub-prometheus";
 
     /** Label that names the pod a sample came from (added at scrape time by both bundled providers). */
     private static final String POD_LABEL = "pod";
@@ -68,14 +73,14 @@ public class MetricsQueryService {
     }
 
     /**
-     * Validates metrics provider configuration at startup.
-     * Logs a warning if no provider is configured.
+     * Validates the metrics provider configuration when the server starts (the bean is {@link Startup}),
+     * so a misspelt {@code mcp.metrics.provider} is reported at boot rather than at the first metrics
+     * tool call. Startup continues: tools that do not read metrics keep working.
      */
     @PostConstruct
     void validateConfiguration() {
         if (metricsProviderInstance.isUnsatisfied()) {
-            LOG.warnf("No metrics provider configured. Set 'mcp.metrics.provider' to "
-                + "'streamshub-pod-scraping' or 'streamshub-prometheus'. Provider name: %s", providerName);
+            LOG.errorf("%s Metrics tools fail until this is fixed.", missingProviderMessage());
         } else {
             LOG.infof("Metrics provider initialized: %s", providerName);
         }
@@ -282,10 +287,13 @@ public class MetricsQueryService {
 
     private void requireProvider() {
         if (metricsProviderInstance.isUnsatisfied()) {
-            throw new IllegalStateException(
-                "No metrics provider configured."
-                    + " Set 'mcp.metrics.provider' to 'streamshub-pod-scraping' or 'streamshub-prometheus'.");
+            throw new IllegalStateException(missingProviderMessage());
         }
+    }
+
+    private String missingProviderMessage() {
+        return String.format("No metrics provider configured: no provider matches mcp.metrics.provider='%s'."
+            + " Set it to one of the bundled providers: %s.", providerName(), BUNDLED_PROVIDERS);
     }
 
     private MetricsQueryParams buildParams(final List<PodTarget> podTargets,

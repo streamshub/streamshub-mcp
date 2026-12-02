@@ -5,6 +5,7 @@
 package io.streamshub.mcp.common.service.log;
 
 import io.fabric8.kubernetes.api.model.Pod;
+import io.quarkus.runtime.Startup;
 import io.streamshub.mcp.common.dto.LogCollectionParams;
 import io.streamshub.mcp.common.dto.LogFetchRequest;
 import io.streamshub.mcp.common.dto.PodLogsResult;
@@ -28,6 +29,7 @@ import java.util.Map;
  * {@link LogCollectorProvider}, then aggregates results with error counting,
  * deduplication, and progress callbacks.</p>
  */
+@Startup
 @ApplicationScoped
 public class LogCollectionService {
 
@@ -39,6 +41,9 @@ public class LogCollectionService {
      */
     public static final String POD_HEADER_PREFIX = "=== Pod: ";
 
+    /** Values of {@code mcp.log.provider} served by the providers bundled with the server. */
+    static final String BUNDLED_PROVIDERS = "streamshub-kubernetes, streamshub-loki, streamshub-opensearch";
+
     @Inject
     Instance<LogCollectorProvider> logProvider;
 
@@ -49,16 +54,27 @@ public class LogCollectionService {
     }
 
     /**
-     * Validates log provider configuration at startup.
-     * Logs a warning if no provider is configured.
+     * Validates the log provider configuration when the server starts (the bean is {@link Startup}),
+     * so a misspelt {@code mcp.log.provider} is reported at boot rather than at the first log tool call.
+     * Startup continues: tools that do not read logs keep working.
      */
     @PostConstruct
     void validateConfiguration() {
         if (logProvider.isUnsatisfied()) {
-            LOG.warnf("No log provider configured. Set 'mcp.log.provider' to "
-                + "'streamshub-kubernetes'. Provider name: %s", providerName);
+            LOG.errorf("%s Log tools fail until this is fixed.", missingProviderMessage());
         } else {
             LOG.infof("Log provider initialized: %s", providerName);
+        }
+    }
+
+    private String missingProviderMessage() {
+        return String.format("No log provider matches mcp.log.provider='%s'. Set it to one of the bundled"
+            + " providers: %s.", providerName, BUNDLED_PROVIDERS);
+    }
+
+    private void requireProvider() {
+        if (logProvider.isUnsatisfied()) {
+            throw new IllegalStateException(missingProviderMessage());
         }
     }
 
@@ -92,6 +108,8 @@ public class LogCollectionService {
         if (options.tailLines() <= 0) {
             throw new IllegalArgumentException("tailLines must be positive, got: " + options.tailLines());
         }
+        // Once, before the pod loop: a missing provider is a configuration error, not a failure per pod.
+        requireProvider();
 
         List<String> podNames = pods.stream()
             .map(pod -> pod.getMetadata().getName())
