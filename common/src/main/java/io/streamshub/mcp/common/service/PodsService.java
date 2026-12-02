@@ -18,17 +18,13 @@ import io.fabric8.kubernetes.api.model.Quantity;
 import io.fabric8.kubernetes.api.model.ResourceRequirements;
 import io.fabric8.kubernetes.api.model.Volume;
 import io.fabric8.kubernetes.api.model.VolumeMount;
-import io.fabric8.kubernetes.client.KubernetesClient;
 import io.streamshub.mcp.common.config.KubernetesConstants;
 import io.streamshub.mcp.common.dto.ConditionInfo;
 import io.streamshub.mcp.common.dto.PodSummaryResponse;
 import io.streamshub.mcp.common.dto.ResourceInfo;
 import io.streamshub.mcp.common.guardrail.SensitiveKeys;
 import io.streamshub.mcp.common.util.EnvVarUtils;
-import io.streamshub.mcp.common.util.InputUtils;
 import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.inject.Inject;
-import org.jboss.logging.Logger;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -41,19 +37,14 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Service for cross-cutting Kubernetes resource inspection.
- * Handles generic pod description and other infrastructure-level queries
- * that are not specific to the Strimzi operator or Kafka cluster domain.
+ * Service for cross-cutting pod inspection: builds pod summaries and per-section pod details from
+ * Kubernetes Pod objects, independent of the Strimzi operator or Kafka cluster domain.
  */
 @ApplicationScoped
 public class PodsService {
 
     static final Set<String> FULL_SECTIONS = Set.of("full");
     static final Set<String> NO_SECTIONS = Set.of();
-    private static final Logger LOG = Logger.getLogger(PodsService.class);
-
-    @Inject
-    KubernetesClient kubernetesClient;
 
     PodsService() {
     }
@@ -96,57 +87,6 @@ public class PodsService {
             return state.getTerminated().getReason();
         }
         return null;
-    }
-
-    /**
-     * Get detailed description of a specific pod.
-     * Defaults to summary-only when no sections specified.
-     *
-     * @param namespace the namespace to search in
-     * @param podName   the name of the pod to describe
-     * @return structured result containing pod description
-     */
-    public PodSummaryResponse describePod(String namespace, String podName) {
-        return describePod(namespace, podName, null);
-    }
-
-    /**
-     * Get description of a specific pod with section filtering.
-     *
-     * @param namespace the namespace to search in
-     * @param podName   the name of the pod to describe
-     * @param sections  comma-separated sections string (null/blank means summary only)
-     * @return structured result containing pod description
-     */
-    public PodSummaryResponse describePod(String namespace, String podName, String sections) {
-        Set<String> parsedSections = parseSections(sections);
-
-        String normalizedNamespace = InputUtils.normalizeInput(namespace);
-
-        if (normalizedNamespace == null) {
-            throw new IllegalArgumentException("Namespace is required");
-        }
-
-        if (podName == null || podName.isBlank()) {
-            throw new IllegalArgumentException("Pod name is required");
-        }
-        podName = InputUtils.normalizeInput(podName);
-        InputUtils.validateK8sName(normalizedNamespace, "namespace");
-        InputUtils.validateK8sName(podName, "pod name");
-
-        LOG.infof("Describing pod=%s in namespace=%s (sections=%s)",
-            podName, normalizedNamespace, sections);
-
-        Pod pod = kubernetesClient.pods()
-            .inNamespace(normalizedNamespace)
-            .withName(podName)
-            .get();
-
-        if (pod == null) {
-            return PodSummaryResponse.notFound(normalizedNamespace, podName);
-        }
-
-        return extractPodDescribeResult(normalizedNamespace, pod, parsedSections);
     }
 
     /**
@@ -323,18 +263,6 @@ public class PodsService {
             nodeName, hostIP, podIP, serviceAccount, labels, annotations,
             containers, volumes, conditions, startTimeDetail
         );
-    }
-
-    /**
-     * Extract a {@link PodSummaryResponse} wrapping a single pod's full details.
-     * Backward-compatible: includes all detail sections.
-     *
-     * @param namespace the namespace the pod belongs to
-     * @param pod       the Kubernetes Pod object
-     * @return structured result containing pod details
-     */
-    public PodSummaryResponse extractPodDescribeResult(String namespace, Pod pod) {
-        return extractPodDescribeResult(namespace, pod, FULL_SECTIONS);
     }
 
     /**

@@ -45,22 +45,6 @@ public abstract class BaseDiagnosticService {
     protected abstract Logger getLogger();
 
     /**
-     * Send a Sampling request and return the extracted text response.
-     *
-     * <p>Returns {@code null} if Sampling is unavailable, unsupported, or fails.</p>
-     *
-     * @param sampling     MCP Sampling interface (may be null or unsupported)
-     * @param systemPrompt the system prompt for the LLM
-     * @param data         the data map to serialize as JSON input
-     * @param maxTokens    maximum tokens for the response
-     * @return the extracted text, or null on failure
-     */
-    protected String performSampling(Sampling sampling, String systemPrompt,
-                                      Map<String, Object> data, int maxTokens) {
-        return performSampling(sampling, systemPrompt, data, maxTokens, null);
-    }
-
-    /**
      * Send a Sampling request with cancellation support.
      *
      * <p>Checks the cancellation flag before and after the async sampling call.
@@ -79,23 +63,6 @@ public abstract class BaseDiagnosticService {
                                       AtomicBoolean cancelled) {
         return DiagnosticHelper.sendSampling(sampling, objectMapper, redactor, systemPrompt, data,
             maxTokens, cancelled, getLogger());
-    }
-
-    /**
-     * Perform triage Sampling and return the parsed JSON response as a map.
-     *
-     * <p>Returns {@code null} if Sampling is unavailable or the response cannot
-     * be parsed as JSON. Callers should fall back to investigating all areas
-     * when null is returned.</p>
-     *
-     * @param sampling      MCP Sampling interface
-     * @param systemPrompt  the triage system prompt
-     * @param phase1Summary the Phase 1 summary data map
-     * @return the parsed triage response, or null on failure
-     */
-    protected Map<String, Object> performTriage(Sampling sampling, String systemPrompt,
-                                                 Map<String, Object> phase1Summary) {
-        return performTriage(sampling, systemPrompt, phase1Summary, null);
     }
 
     /**

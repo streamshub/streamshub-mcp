@@ -102,16 +102,6 @@ public class PromptCompletions {
     }
 
     /**
-     * Complete arguments for the troubleshoot-mirror-maker prompt.
-     *
-     * <p>Supports completions for {@code namespace} and {@code mirror_maker_name}
-     * arguments.</p>
-     *
-     * @param partial the partial input value
-     * @param context the completion context with argument metadata
-     * @return matching values for the requested argument
-     */
-    /**
      * Complete arguments for the troubleshoot-connect prompt.
      *
      * <p>Supports completions for {@code namespace} and {@code connect_cluster}

@@ -20,7 +20,6 @@ import io.fabric8.kubernetes.api.model.PodSpec;
 import io.fabric8.kubernetes.api.model.PodStatus;
 import io.fabric8.kubernetes.api.model.ResourceRequirements;
 import io.fabric8.kubernetes.client.KubernetesClient;
-import io.quarkiverse.mcp.server.McpException;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.streamshub.mcp.common.dto.PodSummaryResponse;
@@ -39,11 +38,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Tests for {@link PodsService} pod summary extraction and input validation.
+ * Tests for {@link PodsService} pod summary extraction.
  */
 @QuarkusTest
 class PodsServiceTest {
@@ -118,24 +116,6 @@ class PodsServiceTest {
         assertNotNull(info);
         assertEquals("no-spec-pod", info.name());
         assertFalse(info.ready());
-    }
-
-    @Test
-    void testDescribePodNullNamespaceThrows() {
-        assertThrows(IllegalArgumentException.class, () ->
-            podsService.describePod(null, "my-pod"));
-    }
-
-    @Test
-    void testDescribePodInvalidNamesThrowInvalidParams() {
-        assertThrows(McpException.class, () -> podsService.describePod("Bad_NS", "my-pod"));
-        assertThrows(McpException.class, () -> podsService.describePod("kafka", "Bad_Pod"));
-    }
-
-    @Test
-    void testDescribePodBlankNameThrows() {
-        assertThrows(IllegalArgumentException.class, () ->
-            podsService.describePod("kafka", "  "));
     }
 
     @Test

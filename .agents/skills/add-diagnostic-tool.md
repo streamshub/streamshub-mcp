@@ -94,8 +94,8 @@ public class XxxDiagnosticService extends BaseDiagnosticService {
 - `triageMaxTokens` — from `mcp.sampling.triage-max-tokens`
 - `analysisMaxTokens` — from `mcp.sampling.analysis-max-tokens`
 - `defaultTailLines` — from `mcp.log.tail-lines`
-- `performSampling(sampling, systemPrompt, data, maxTokens)` — send Sampling request
-- `performTriage(sampling, systemPrompt, phase1Summary)` — send triage, parse JSON response
+- `performSampling(sampling, systemPrompt, data, maxTokens, cancelled)` — send Sampling request (`cancelled` may be null)
+- `performTriage(sampling, systemPrompt, phase1Summary, cancelled)` — send triage, parse JSON response
 - `performAnalysisMrtr(sampling, systemPrompt, fullData, key, requestState, cancelled)` — send analysis request (stateful and stateless clients)
 
 ---
@@ -132,7 +132,7 @@ Map<String, Object> performTriagePhase(final Sampling sampling, final Map<String
         return investigateAll();
     }
     // Send Phase 1 data to LLM for triage
-    Map<String, Object> triageResult = performTriage(sampling, TRIAGE_PROMPT, phase1Data);
+    Map<String, Object> triageResult = performTriage(sampling, TRIAGE_PROMPT, phase1Data, cancelled);
     // Follow LLM's recommendations for deeper investigation
 }
 ```

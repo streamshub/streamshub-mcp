@@ -106,45 +106,6 @@ public record KafkaMetricsResponse(
     }
 
     /**
-     * Creates a response from pre-grouped time series (avoids re-aggregating).
-     *
-     * @param clusterName      the Kafka cluster name
-     * @param namespace        the Kubernetes namespace
-     * @param provider         the metrics provider name
-     * @param categories       the requested categories
-     * @param series           the pre-grouped time series
-     * @param interpretation   brief guide for interpreting the returned metrics
-     * @param completeness     gaps in the data (sample limit, pods without samples, ignored
-     *                         range), or null when complete
-     * @return a response wrapping the provided time series
-     */
-    public static KafkaMetricsResponse ofTimeSeries(final String clusterName, final String namespace,
-                                                     final String provider, final List<String> categories,
-                                                     final List<AggregatedTimeSeries> series,
-                                                     final String interpretation,
-                                                     final MetricsCompleteness completeness) {
-        long metricCount = series.stream()
-            .map(AggregatedTimeSeries::name)
-            .distinct()
-            .count();
-        int sampleCount = series.stream()
-            .mapToInt(ts -> ts.summary() != null
-                ? ts.summary().originalDataPointCount() : ts.dataPoints().size())
-            .sum();
-
-        String msg = String.format("Retrieved %d samples across %d metrics from cluster '%s'",
-            sampleCount, metricCount, clusterName);
-
-        CommonLabelExtractor.Result extracted = CommonLabelExtractor.extract(series);
-        Map<String, String> common = extracted.commonLabels().isEmpty() ? null : extracted.commonLabels();
-
-        return new KafkaMetricsResponse(clusterName, namespace, provider, categories,
-            metricCount, sampleCount, null, common, extracted.strippedSeries(),
-            interpretation, MetricsCompleteness.flag(completeness), Instant.now(),
-            MetricsCompleteness.appendTo(msg, completeness));
-    }
-
-    /**
      * Creates an empty response when no metrics are available.
      *
      * @param clusterName the Kafka cluster name

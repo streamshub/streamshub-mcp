@@ -139,15 +139,6 @@ class KubernetesResourceServiceTest {
     }
 
     @Test
-    void testQueryClusterScopedResourcesByLabelThrowsOnError() {
-        when(kubernetesClient.resources(Pod.class))
-            .thenThrow(new KubernetesClientException("Forbidden"));
-
-        assertThrows(KubernetesQueryException.class,
-            () -> k8sService.queryClusterScopedResourcesByLabel(Pod.class, "app", "test"));
-    }
-
-    @Test
     void testGetClusterScopedResourceThrowsOnError() {
         when(kubernetesClient.resources(ConfigMap.class))
             .thenThrow(new KubernetesClientException("Forbidden"));

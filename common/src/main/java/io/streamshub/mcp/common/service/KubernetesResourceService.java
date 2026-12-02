@@ -236,36 +236,6 @@ public class KubernetesResourceService {
     }
 
     /**
-     * Query cluster-scoped resources by label.
-     *
-     * @param <T>           the resource type
-     * @param resourceClass the resource class
-     * @param labelKey      the label key
-     * @param labelValue    the label value
-     * @return list of resources found
-     */
-    public <T extends HasMetadata> List<T> queryClusterScopedResourcesByLabel(final Class<T> resourceClass,
-                                                                              final String labelKey,
-                                                                              final String labelValue) {
-        try {
-            return kubernetesClient
-                .resources(resourceClass)
-                .withLabel(labelKey, labelValue)
-                .list()
-                .getItems();
-        } catch (Exception e) {
-            LOG.warnf(
-                "Error querying cluster-scoped %s by %s=%s: %s",
-                resourceClass.getSimpleName(),
-                labelKey, labelValue,
-                e.getMessage());
-            throw new KubernetesQueryException(
-                String.format("Failed to query cluster-scoped %s by %s=%s%s",
-                    resourceClass.getSimpleName(), labelKey, labelValue, formatStatusSuffix(e)), e);
-        }
-    }
-
-    /**
      * Get a cluster-scoped resource by name (no namespace).
      *
      * @param <T>           the resource type

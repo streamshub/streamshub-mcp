@@ -4,7 +4,6 @@
  */
 package io.streamshub.mcp.strimzi.dto.metrics;
 
-import io.streamshub.mcp.common.dto.metrics.AggregatedTimeSeries;
 import io.streamshub.mcp.common.dto.metrics.AggregationLevel;
 import io.streamshub.mcp.common.dto.metrics.MetricSample;
 import org.junit.jupiter.api.Test;
@@ -111,24 +110,5 @@ class KafkaMetricsResponseTest {
         assertEquals(0, response.metricCount());
         assertNull(response.interpretation());
         assertNotNull(response.timestamp());
-    }
-
-    @Test
-    void ofTimeSeriesCreatesResponseFromPreGroupedSeries() {
-        List<MetricSample> samples = List.of(
-            MetricSample.of("metric_a", Map.of("pod", "pod-0"), 10.0),
-            MetricSample.of("metric_a", Map.of("pod", "pod-1"), 20.0)
-        );
-        List<AggregatedTimeSeries> series = AggregatedTimeSeries
-            .fromSamples(samples, AggregationLevel.CLUSTER);
-
-        KafkaMetricsResponse response = KafkaMetricsResponse.ofTimeSeries(
-            "my-cluster", "kafka", "prometheus", List.of("replication"),
-            series, "guide", null);
-
-        assertNotNull(response.timeSeries());
-        assertEquals(1, response.timeSeries().size());
-        assertEquals(1, response.metricCount());
-        assertEquals("guide", response.interpretation());
     }
 }

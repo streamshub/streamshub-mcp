@@ -52,7 +52,7 @@ class KafkaNodePoolAmbiguityMockServerTest {
     void setUp() {
         service = new KafkaNodePoolService();
         service.k8sService = KubernetesResourceServiceTestFactory.forClient(client);
-        service.podsService = KubernetesResourceServiceTestFactory.podsServiceForClient(client);
+        service.podsService = KubernetesResourceServiceTestFactory.podsService();
     }
 
     @Test

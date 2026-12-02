@@ -59,7 +59,7 @@ class BaseDiagnosticServiceMrtrTest {
             InputRequiredException.builder().setRequestState("x").build());
 
         assertThrows(InputRequiredException.class,
-            () -> service.performSampling(sampling, "sys", Map.of("k", "v"), 100));
+            () -> service.performSampling(sampling, "sys", Map.of("k", "v"), 100, null));
     }
 
     @Test
@@ -72,7 +72,7 @@ class BaseDiagnosticServiceMrtrTest {
         Sampling sampling = mock(Sampling.class);
         when(sampling.isServerInitiatedRequestSupported()).thenReturn(false);
 
-        Map<String, Object> result = service.performTriage(sampling, "sys", Map.of("k", "v"));
+        Map<String, Object> result = service.performTriage(sampling, "sys", Map.of("k", "v"), null);
 
         assertNull(result);
         // Triage is stateful-only: a stateless client never attempts a server-initiated call.

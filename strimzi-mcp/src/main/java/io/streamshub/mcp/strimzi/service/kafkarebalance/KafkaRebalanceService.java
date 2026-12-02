@@ -35,7 +35,6 @@ public class KafkaRebalanceService {
 
     private static final Logger LOG = Logger.getLogger(KafkaRebalanceService.class);
     private static final String AUTO_APPROVAL_ANNOTATION = "strimzi.io/rebalance-auto-approval";
-    private static final String REBALANCE_ANNOTATION = "strimzi.io/rebalance";
     private static final String STATE_UNKNOWN = "Unknown";
     private static final Set<String> ACTIVE_REBALANCE_STATES = Set.of(
         KafkaRebalanceState.New.name(),
