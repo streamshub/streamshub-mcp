@@ -2467,6 +2467,24 @@ Parameters: { "clusterName": "mcp-cluster", "namespace": "strimzi-kafka", "categ
 **Expected:**
 - [ ] `message` contains `No samples from 1 of <n> pods (strimzi-kafka/<that pod>)`, and the time series cover the other brokers
 
+### T16.13 - Resource watch recovers after its reconnect attempts run out
+
+Covered by unit tests (`ResourceSubscriptionManagerTest`). A live check needs the server to lose the API server for longer
+than the reconnect backoff, which the dev environment does not set up. When it can be arranged (both environments; on kind
+the CNI must enforce NetworkPolicies, on OpenShift it does), enable watches with short timings and block egress:
+
+```
+kubectl -n streamshub-mcp set env deploy/streamshub-mcp-strimzi MCP_RESOURCE_WATCHES_ENABLED=true \
+  MCP_WATCH_RECONNECT_MAX_ATTEMPTS=2 MCP_WATCH_RECONNECT_MAX_DELAY_MS=2000 MCP_WATCH_RECONCILE_INTERVAL=1m
+kubectl -n streamshub-mcp rollout status deploy/streamshub-mcp-strimzi --timeout=300s
+# deny all egress of the server pod for about 2 minutes, then delete the policy
+```
+
+**Expected:**
+- [ ] While egress is denied, the log shows `watch reconnection failed after 2 attempts; retrying at the next reconciliation` and the pod becomes NotReady
+- [ ] Within one reconcile interval after the policy is deleted, the log shows `watch restarted after exhausting its reconnect attempts` and the pod is Ready again without a restart
+- [ ] Restore: remove the four env vars (`MCP_...-`) and wait for the rollout
+
 ---
 
 ## Phase 17: End-to-End Scenarios

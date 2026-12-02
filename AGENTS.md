@@ -682,14 +682,17 @@ public class XxxCompletions {
 - Watches Kafka CRs, KafkaNodePool CRs, KafkaTopic CRs, KafkaUser CRs, and operator Deployments (selected by `OperatorSelector`)
 - De-duplicates by comparing serialized JSON against last known state
 - Started/stopped via `@Observes StartupEvent` / `@Observes ShutdownEvent`
-- Auto-reconnects with exponential backoff when watches close unexpectedly
+- Auto-reconnects with exponential backoff when watches close unexpectedly (error close, or a graceful
+  `onClose()` while not shutting down); every starter's `onClose` overloads delegate to `onWatchClosed`
+- A watch that exhausts its reconnect attempts is unhealthy (`WatchHealthReadinessCheck`) and is retried once
+  per reconciliation (`restartExhaustedWatches`), so readiness recovers without a restart
 - Periodic reconciliation removes orphaned state for deleted resources
 - Can be disabled via `mcp.resource-watches.enabled=false` (used in tests)
 - Configuration:
   - `mcp.watch.reconnect-initial-delay-ms` (default: 1000) — initial reconnect delay
   - `mcp.watch.reconnect-max-delay-ms` (default: 60000) — maximum reconnect delay
-  - `mcp.watch.reconnect-max-attempts` (default: 10) — maximum reconnect attempts before giving up
-  - `mcp.watch.reconcile-interval` (default: 5m) — interval for orphaned state cleanup
+  - `mcp.watch.reconnect-max-attempts` (default: 10) — reconnect attempts before the watch is marked unhealthy
+  - `mcp.watch.reconcile-interval` (default: 5m) — interval for orphaned state cleanup and for retrying exhausted watches
 
 ## Domain Service Pattern
 

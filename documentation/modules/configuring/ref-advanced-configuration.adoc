@@ -283,8 +283,8 @@ MCP_RESOURCE_WATCHES_ENABLED=true
 |`mcp.resource-watches.enabled` |`false` |Enable resource subscriptions (automatic push notifications on Kubernetes resource changes)
 |`mcp.watch.reconnect-initial-delay-ms` |`1000` |Initial delay (ms) before first reconnect attempt
 |`mcp.watch.reconnect-max-delay-ms` |`60000` |Maximum delay (ms) between reconnect attempts
-|`mcp.watch.reconnect-max-attempts` |`10` |Maximum reconnect attempts before giving up
-|`mcp.watch.reconcile-interval` |`5m` |Interval for cleaning up orphaned state entries
+|`mcp.watch.reconnect-max-attempts` |`10` |Maximum reconnect attempts before the watch is marked unhealthy
+|`mcp.watch.reconcile-interval` |`5m` |Interval for cleaning up orphaned state entries and for retrying watches that used up their reconnect attempts
 |===
 
 When enabled, the server watches:
@@ -296,7 +296,9 @@ When enabled, the server watches:
 * Strimzi operator Deployments
 
 Changes trigger `notifications/resources/updated` messages to subscribed MCP clients.
-If a watch closes unexpectedly, it reconnects automatically with exponential backoff.
+If a watch closes unexpectedly while the server is running, it reconnects automatically with exponential backoff.
+A watch that used up `mcp.watch.reconnect-max-attempts` makes the readiness check (`/q/health/ready`) report the server as not ready.
+The server then retries that watch once per `mcp.watch.reconcile-interval`, and the readiness check recovers when the watch starts again, so the pod does not need a restart.
 
 To disable (useful for testing):
 

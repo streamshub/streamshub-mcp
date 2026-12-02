@@ -111,6 +111,8 @@ public class ResourceSubscriptionManager implements Closeable {
     private final List<Watch> activeWatches = new CopyOnWriteArrayList<>();
     private final Map<String, String> lastKnownState = new ConcurrentHashMap<>();
     private final Map<String, Boolean> watchHealthState = new ConcurrentHashMap<>();
+    /** Watches that used up their reconnect attempts, with the starter that re-creates them. */
+    private final Map<String, Supplier<Boolean>> exhaustedWatches = new ConcurrentHashMap<>();
     private volatile boolean shuttingDown;
 
     void addWatch(final Watch watch) {
@@ -148,7 +150,8 @@ public class ResourceSubscriptionManager implements Closeable {
 
     /**
      * Returns whether all resource watches are healthy.
-     * A watch is unhealthy if it exhausted all reconnection attempts.
+     * A watch is unhealthy if it exhausted all reconnection attempts; the periodic
+     * reconciliation retries it once per {@code mcp.watch.reconcile-interval}.
      * Returns {@code true} if watches are disabled or no watch has failed.
      *
      * @return {@code true} if all watches are healthy or watches are disabled
@@ -171,6 +174,11 @@ public class ResourceSubscriptionManager implements Closeable {
 
     void clearHealthState() {
         watchHealthState.clear();
+        exhaustedWatches.clear();
+    }
+
+    boolean isExhausted(final String watchName) {
+        return exhaustedWatches.containsKey(watchName);
     }
 
     void setShuttingDown(final boolean shuttingDown) {
@@ -277,13 +285,15 @@ public class ResourceSubscriptionManager implements Closeable {
                     }
 
                     @Override
+                    public void onClose() {
+                        onWatchClosed("Kafka", watchRef.get(), ResourceSubscriptionManager.this::startKafkaWatch,
+                            "closed without an error");
+                    }
+
+                    @Override
                     public void onClose(final WatcherException cause) {
-                        if (cause != null) {
-                            LOG.warnf("Kafka watch closed unexpectedly: %s", cause.getMessage());
-                            activeWatches.remove(watchRef.get());
-                            scheduleReconnect("Kafka",
-                                () -> startKafkaWatch(), 1);
-                        }
+                        onWatchClosed("Kafka", watchRef.get(), ResourceSubscriptionManager.this::startKafkaWatch,
+                            cause != null ? cause.getMessage() : "closed with an error");
                     }
                 }));
             activeWatches.add(watchRef.get());
@@ -313,13 +323,15 @@ public class ResourceSubscriptionManager implements Closeable {
                     }
 
                     @Override
+                    public void onClose() {
+                        onWatchClosed("KafkaNodePool", watchRef.get(), ResourceSubscriptionManager.this::startKafkaNodePoolWatch,
+                            "closed without an error");
+                    }
+
+                    @Override
                     public void onClose(final WatcherException cause) {
-                        if (cause != null) {
-                            LOG.warnf("KafkaNodePool watch closed unexpectedly: %s", cause.getMessage());
-                            activeWatches.remove(watchRef.get());
-                            scheduleReconnect("KafkaNodePool",
-                                () -> startKafkaNodePoolWatch(), 1);
-                        }
+                        onWatchClosed("KafkaNodePool", watchRef.get(), ResourceSubscriptionManager.this::startKafkaNodePoolWatch,
+                            cause != null ? cause.getMessage() : "closed with an error");
                     }
                 }));
             activeWatches.add(watchRef.get());
@@ -349,13 +361,15 @@ public class ResourceSubscriptionManager implements Closeable {
                     }
 
                     @Override
+                    public void onClose() {
+                        onWatchClosed("KafkaTopic", watchRef.get(), ResourceSubscriptionManager.this::startKafkaTopicWatch,
+                            "closed without an error");
+                    }
+
+                    @Override
                     public void onClose(final WatcherException cause) {
-                        if (cause != null) {
-                            LOG.warnf("KafkaTopic watch closed unexpectedly: %s", cause.getMessage());
-                            activeWatches.remove(watchRef.get());
-                            scheduleReconnect("KafkaTopic",
-                                () -> startKafkaTopicWatch(), 1);
-                        }
+                        onWatchClosed("KafkaTopic", watchRef.get(), ResourceSubscriptionManager.this::startKafkaTopicWatch,
+                            cause != null ? cause.getMessage() : "closed with an error");
                     }
                 }));
             activeWatches.add(watchRef.get());
@@ -385,13 +399,15 @@ public class ResourceSubscriptionManager implements Closeable {
                     }
 
                     @Override
+                    public void onClose() {
+                        onWatchClosed("KafkaUser", watchRef.get(), ResourceSubscriptionManager.this::startKafkaUserWatch,
+                            "closed without an error");
+                    }
+
+                    @Override
                     public void onClose(final WatcherException cause) {
-                        if (cause != null) {
-                            LOG.warnf("KafkaUser watch closed unexpectedly: %s", cause.getMessage());
-                            activeWatches.remove(watchRef.get());
-                            scheduleReconnect("KafkaUser",
-                                () -> startKafkaUserWatch(), 1);
-                        }
+                        onWatchClosed("KafkaUser", watchRef.get(), ResourceSubscriptionManager.this::startKafkaUserWatch,
+                            cause != null ? cause.getMessage() : "closed with an error");
                     }
                 }));
             activeWatches.add(watchRef.get());
@@ -422,13 +438,15 @@ public class ResourceSubscriptionManager implements Closeable {
                     }
 
                     @Override
+                    public void onClose() {
+                        onWatchClosed("Operator", watchRef.get(), ResourceSubscriptionManager.this::startOperatorWatch,
+                            "closed without an error");
+                    }
+
+                    @Override
                     public void onClose(final WatcherException cause) {
-                        if (cause != null) {
-                            LOG.warnf("Operator watch closed unexpectedly: %s", cause.getMessage());
-                            activeWatches.remove(watchRef.get());
-                            scheduleReconnect("Operator",
-                                () -> startOperatorWatch(), 1);
-                        }
+                        onWatchClosed("Operator", watchRef.get(), ResourceSubscriptionManager.this::startOperatorWatch,
+                            cause != null ? cause.getMessage() : "closed with an error");
                     }
                 }));
             activeWatches.add(watchRef.get());
@@ -443,14 +461,37 @@ public class ResourceSubscriptionManager implements Closeable {
 
     // ---- Reconnection ----
 
+    /**
+     * Handle a closed watch: drop it from the active list and, unless the server is shutting
+     * down, reconnect it. fabric8 reconnects dropped connections itself and calls
+     * {@code onClose(WatcherException)} when it gives up; the no-error {@code onClose()} comes from a
+     * client-side close (for example a closed client during fabric8's own reconnect). Both are
+     * reconnected while the server is running.
+     *
+     * @param watchName the watch name used as the health-state key
+     * @param watch     the closed watch
+     * @param starter   the watch starter, returning {@code true} on success
+     * @param reason    why the watch closed, for the log
+     */
+    void onWatchClosed(final String watchName, final Watch watch, final Supplier<Boolean> starter,
+                       final String reason) {
+        activeWatches.remove(watch);
+        if (shuttingDown) {
+            return;
+        }
+        LOG.warnf("%s watch closed unexpectedly: %s", watchName, reason);
+        scheduleReconnect(watchName, starter, 1);
+    }
+
     void scheduleReconnect(final String watchName, final Supplier<Boolean> starter, final int attempt) {
         if (shuttingDown) {
             return;
         }
         if (attempt > reconnectMaxAttempts) {
-            LOG.errorf("%s watch reconnection failed after %d attempts",
-                watchName, reconnectMaxAttempts);
+            LOG.errorf("%s watch reconnection failed after %d attempts; retrying at the next"
+                + " reconciliation (mcp.watch.reconcile-interval)", watchName, reconnectMaxAttempts);
             watchHealthState.put(watchName, false);
+            exhaustedWatches.put(watchName, starter);
             return;
         }
         long delay = Math.min(
@@ -478,6 +519,7 @@ public class ResourceSubscriptionManager implements Closeable {
         if (!watchesEnabled || shuttingDown) {
             return;
         }
+        restartExhaustedWatches();
         LOG.debug("Running periodic lastKnownState reconciliation");
         int removed = 0;
         for (String uri : lastKnownState.keySet()) {
@@ -497,6 +539,34 @@ public class ResourceSubscriptionManager implements Closeable {
         }
         if (removed > 0) {
             LOG.infof("Reconciliation complete: removed %d orphaned entries", removed);
+        }
+    }
+
+    /**
+     * Try once to start every watch that used up its reconnect attempts. A watch that starts is
+     * healthy again (the readiness check recovers); one that still fails stays unhealthy and is
+     * retried at the next reconciliation.
+     */
+    void restartExhaustedWatches() {
+        for (Map.Entry<String, Supplier<Boolean>> entry : exhaustedWatches.entrySet()) {
+            if (shuttingDown) {
+                return;
+            }
+            String watchName = entry.getKey();
+            boolean started;
+            try {
+                started = entry.getValue().get();
+            } catch (Exception e) {
+                LOG.warnf("Could not restart %s watch: %s", watchName, e.getMessage());
+                started = false;
+            }
+            if (started) {
+                exhaustedWatches.remove(watchName);
+                watchHealthState.put(watchName, true);
+                LOG.infof("%s watch restarted after exhausting its reconnect attempts", watchName);
+            } else {
+                LOG.warnf("%s watch is still down; retrying at the next reconciliation", watchName);
+            }
         }
     }
 
