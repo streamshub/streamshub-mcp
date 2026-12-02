@@ -94,6 +94,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **BREAKING: `certificate_expiration_policy` reports the CRD value** (#360) -- `get_kafka_cluster_certificates` and the reports that embed it (`assess_upgrade_readiness`, `audit_kafka_security`, `diagnose_kafka_connectivity`) return `renew-certificate` / `replace-key` instead of the Java enum names `RENEW_CERTIFICATE` / `REPLACE_KEY`. Clients matching the old values must switch.
 - **BREAKING: `get_kafka_metrics` sums `kafka_log_log_size` and `get_strimzi_operator_metrics` reports the Deployment name** (#363, follow-ups from #362) -- `kafka_log_log_size` is now summed, not averaged, when partitions are combined, so `get_kafka_metrics` with the `storage` category at `TOPIC`, `BROKER` or `CLUSTER` aggregation reports the total log size instead of the mean partition size. `get_strimzi_operator_metrics` names the operator by its Deployment (for example `strimzi-cluster-operator`), as `list_strimzi_operators` does, instead of the fixed `"cluster-operator"`.
 
+### Removed
+
+- **Unused Quarkus archetype Dockerfiles** -- `strimzi-mcp/src/main/docker/Dockerfile.{jvm,legacy-jar,native,native-micro}` and the root `.dockerignore` were never used: the server image is built by Jib (`-Dquarkus.container-image.build=true`), which the release, e2e and container-image workflows and `dev-deploy.sh` use. Build the image with Jib.
+
 ### Security
 
 - **MCP resources are redacted like tool responses** -- the six resource templates (`resources/read` on `strimzi://...` URIs) and the dynamic resources registered by resource watches do not pass through the tool guardrails, so a secret in a condition message or a secret-named config value reached the client unredacted. They now serialize through the same redaction as the tool responses (`mcp.guardrail.log-redaction.*`). Their cache hint is `PRIVATE` instead of `PUBLIC`.
