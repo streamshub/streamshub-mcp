@@ -5,7 +5,6 @@
 package io.streamshub.mcp.strimzi.resource.template;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkiverse.mcp.server.CacheScope;
 import io.quarkiverse.mcp.server.Resource;
 import io.quarkiverse.mcp.server.ResourceResponse;
@@ -14,6 +13,7 @@ import io.quarkiverse.mcp.server.ResourceTemplateArg;
 import io.quarkiverse.mcp.server.TextResourceContents;
 import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaClusterResponse;
+import io.streamshub.mcp.strimzi.resource.ResourceJson;
 import io.streamshub.mcp.strimzi.service.kafka.KafkaService;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -30,7 +30,7 @@ public class KafkaClusterStatusResource {
     KafkaService kafkaService;
 
     @Inject
-    ObjectMapper objectMapper;
+    ResourceJson resourceJson;
 
     KafkaClusterStatusResource() {
     }
@@ -49,14 +49,14 @@ public class KafkaClusterStatusResource {
         description = "Current status and conditions of a Kafka cluster"
             + " including readiness, version, listeners, and replica counts.",
         mimeType = "application/json",
-        cacheControl = @Resource.CacheControl(ttlMs = 30000, cacheScope = CacheScope.PUBLIC)
+        cacheControl = @Resource.CacheControl(ttlMs = 30000, cacheScope = CacheScope.PRIVATE)
     )
     public ResourceResponse getClusterStatus(
         @ResourceTemplateArg(name = "namespace") final String namespace,
         @ResourceTemplateArg(name = "name") final String name
     ) throws JsonProcessingException {
         KafkaClusterResponse cluster = kafkaService.getCluster(namespace, name);
-        String json = objectMapper.writeValueAsString(cluster);
+        String json = resourceJson.write(cluster);
         String uri = StrimziConstants.ResourceUris.kafkaStatus(namespace, name);
         return new ResourceResponse(TextResourceContents.create(uri, json));
     }

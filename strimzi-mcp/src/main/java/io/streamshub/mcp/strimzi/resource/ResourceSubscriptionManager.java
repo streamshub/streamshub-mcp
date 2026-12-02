@@ -5,7 +5,6 @@
 package io.streamshub.mcp.strimzi.resource;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.Watch;
@@ -103,7 +102,7 @@ public class ResourceSubscriptionManager implements Closeable {
     OperatorSelector operatorSelector;
 
     @Inject
-    ObjectMapper objectMapper;
+    ResourceJson resourceJson;
 
     @ConfigProperty(name = "mcp.resource-watches.enabled", defaultValue = "false")
     boolean watchesEnabled;
@@ -703,7 +702,7 @@ public class ResourceSubscriptionManager implements Closeable {
     private void notifyClusterStatus(final String uri, final String namespace, final String name) {
         try {
             KafkaClusterResponse cluster = kafkaService.getCluster(namespace, name);
-            String json = objectMapper.writeValueAsString(cluster);
+            String json = resourceJson.write(cluster);
             registerAndNotify(uri, "Kafka cluster " + namespace + "/" + name + " status", json);
         } catch (JsonProcessingException e) {
             LOG.warnf("Failed to serialize cluster status for %s/%s: %s", namespace, name, e.getMessage());
@@ -715,7 +714,7 @@ public class ResourceSubscriptionManager implements Closeable {
     private void notifyClusterTopology(final String uri, final String namespace, final String clusterName) {
         try {
             List<KafkaNodePoolResponse> nodePools = nodePoolService.listNodePools(namespace, clusterName);
-            String json = objectMapper.writeValueAsString(nodePools);
+            String json = resourceJson.write(nodePools);
             registerAndNotify(uri, "Kafka cluster " + namespace + "/" + clusterName + " topology", json);
         } catch (JsonProcessingException e) {
             LOG.warnf("Failed to serialize topology for %s/%s: %s", namespace, clusterName, e.getMessage());
@@ -727,7 +726,7 @@ public class ResourceSubscriptionManager implements Closeable {
     private void notifyNodePoolStatus(final String uri, final String namespace, final String name) {
         try {
             KafkaNodePoolResponse nodePool = nodePoolService.getNodePool(namespace, null, name);
-            String json = objectMapper.writeValueAsString(nodePool);
+            String json = resourceJson.write(nodePool);
             registerAndNotify(uri, "KafkaNodePool " + namespace + "/" + name + " status", json);
         } catch (JsonProcessingException e) {
             LOG.warnf("Failed to serialize node pool status for %s/%s: %s", namespace, name, e.getMessage());
@@ -739,7 +738,7 @@ public class ResourceSubscriptionManager implements Closeable {
     private void notifyTopicStatus(final String uri, final String namespace, final String name) {
         try {
             KafkaTopicResponse topic = topicService.getTopic(namespace, null, name);
-            String json = objectMapper.writeValueAsString(topic);
+            String json = resourceJson.write(topic);
             registerAndNotify(uri, "KafkaTopic " + namespace + "/" + name + " status", json);
         } catch (JsonProcessingException e) {
             LOG.warnf("Failed to serialize topic status for %s/%s: %s", namespace, name, e.getMessage());
@@ -751,7 +750,7 @@ public class ResourceSubscriptionManager implements Closeable {
     private void notifyUserStatus(final String uri, final String namespace, final String name) {
         try {
             KafkaUserResponse user = userService.getUser(namespace, name);
-            String json = objectMapper.writeValueAsString(user);
+            String json = resourceJson.write(user);
             registerAndNotify(uri, "KafkaUser " + namespace + "/" + name + " status", json);
         } catch (JsonProcessingException e) {
             LOG.warnf("Failed to serialize KafkaUser status for %s/%s: %s", namespace, name, e.getMessage());
@@ -763,7 +762,7 @@ public class ResourceSubscriptionManager implements Closeable {
     private void notifyOperatorStatus(final String uri, final String namespace, final String name) {
         try {
             StrimziOperatorResponse operator = operatorService.getOperator(namespace, name);
-            String json = objectMapper.writeValueAsString(operator);
+            String json = resourceJson.write(operator);
             registerAndNotify(uri, "Strimzi operator " + namespace + "/" + name + " status", json);
         } catch (JsonProcessingException e) {
             LOG.warnf("Failed to serialize operator status for %s: %s", namespace, e.getMessage());

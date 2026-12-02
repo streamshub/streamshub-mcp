@@ -2485,6 +2485,38 @@ kubectl -n streamshub-mcp rollout status deploy/streamshub-mcp-strimzi --timeout
 - [ ] Within one reconcile interval after the policy is deleted, the log shows `watch restarted after exhausting its reconnect attempts` and the pod is Ready again without a restart
 - [ ] Restore: remove the four env vars (`MCP_...-`) and wait for the rollout
 
+### T16.14 - Resources are redacted and cached privately
+
+Both environments. Use an MCP client that can read resources (MCP Inspector, or raw JSON-RPC `resources/read`).
+
+```
+resources/read  uri: strimzi://kafka.strimzi.io/namespaces/strimzi-kafka/kafkas/mcp-cluster/status
+resources/read  uri: strimzi://kafka.strimzi.io/namespaces/strimzi-kafka/kafkatopics/<a topic of mcp-cluster>/status
+resources/templates/list
+```
+
+**Expected:**
+- [ ] Both reads return one JSON text content whose `name` matches the URI; no `[REDACTED]` is expected on the dev resources, and no secret value appears
+- [ ] Each `resources/read` result carries `"cacheScope": "private"` and `"ttlMs": 30000` (raw JSON-RPC)
+- [ ] `resources/templates/list` returns 6 templates
+
+### T16.15 - ServiceAccount token over plain http
+
+kind only (the dev Prometheus there is `http://prometheus-operated.monitoring.svc:9090` without authentication, which ignores the header; on OpenShift the dev Prometheus URL is `https`, so no warning is expected there).
+
+```
+kubectl -n streamshub-mcp set env deploy/streamshub-mcp-strimzi MCP_METRICS_PROMETHEUS_AUTH_MODE=sa-token
+kubectl -n streamshub-mcp rollout status deploy/streamshub-mcp-strimzi --timeout=300s
+Tool: get_kafka_metrics
+Parameters: { "clusterName": "mcp-cluster", "namespace": "strimzi-kafka", "category": "replication" }   (call it twice)
+kubectl -n streamshub-mcp logs deploy/streamshub-mcp-strimzi | grep "sends the server's ServiceAccount token"
+```
+
+**Expected:**
+- [ ] Both calls succeed
+- [ ] The log has exactly one WARN: `Prometheus auth-mode=sa-token sends the server's ServiceAccount token over plain http to prometheus-operated.monitoring.svc:9090; use an https URL so the token is not readable on the network`
+- [ ] Restore: `kubectl -n streamshub-mcp set env deploy/streamshub-mcp-strimzi MCP_METRICS_PROMETHEUS_AUTH_MODE-` and wait for the rollout
+
 ---
 
 ## Phase 17: End-to-End Scenarios

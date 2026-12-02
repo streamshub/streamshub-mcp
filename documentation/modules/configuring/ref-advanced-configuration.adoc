@@ -374,7 +374,7 @@ MCP_COMPLETION_CACHE_TTL_SECONDS=10
 
 Resource template responses (cluster status, topology, node pool status, topic status, user status, operator status) include cache freshness hints so that MCP clients can cache Kubernetes resource state and reduce redundant API calls.
 
-The cache TTL is fixed at 30 seconds with `PUBLIC` scope. It is set as a compile-time constant on each resource template and cannot be changed at runtime.
+The cache TTL is fixed at 30 seconds with `PRIVATE` scope, so a client may reuse a response for its own user but a shared cache must not serve it to others. It is set as a compile-time constant on each resource template and cannot be changed at runtime.
 
 == Topic pagination configuration
 

@@ -8,18 +8,21 @@ import jakarta.ws.rs.client.ClientRequestContext;
 import jakarta.ws.rs.core.MultivaluedHashMap;
 import jakarta.ws.rs.core.MultivaluedMap;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
 import java.io.IOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
 /**
@@ -188,5 +191,37 @@ class AbstractAuthFilterTest {
         protected String bearerTokenPropertyName() {
             return "test.bearer-token";
         }
+    }
+
+    @Test
+    @DisplayName("A ServiceAccount token sent over plain http produces a warning that names the provider and host")
+    void plainHttpTokenWarning_httpUrl_warns() {
+        String warning = AbstractAuthFilter.plainHttpTokenWarning("Loki",
+            URI.create("http://loki.monitoring.svc:3100/loki/api/v1/query_range"));
+
+        assertEquals("Loki auth-mode=sa-token sends the server's ServiceAccount token over plain http to"
+            + " loki.monitoring.svc:3100; use an https URL so the token is not readable on the network", warning);
+    }
+
+    @Test
+    @DisplayName("No warning for https or an unknown URI")
+    void plainHttpTokenWarning_httpsOrNull_noWarning() {
+        assertNull(AbstractAuthFilter.plainHttpTokenWarning("Prometheus", URI.create("https://thanos:9091/api")));
+        assertNull(AbstractAuthFilter.plainHttpTokenWarning("Prometheus", null));
+    }
+
+    @Test
+    @DisplayName("The token is still sent over plain http (warning only)")
+    void saTokenMode_httpUri_tokenStillSent() throws IOException {
+        Path tokenFile = tempDir.resolve("token");
+        Files.writeString(tokenFile, "sa-" + System.nanoTime());
+        when(authConfig.authMode()).thenReturn("sa-token");
+        when(authConfig.saTokenPath()).thenReturn(tokenFile.toString());
+        when(requestContext.getUri()).thenReturn(URI.create("http://prometheus:9090/api/v1/query"));
+
+        filter.filter(requestContext);
+        filter.filter(requestContext);
+
+        assertTrue(String.valueOf(headers.getFirst("Authorization")).startsWith("Bearer sa-"));
     }
 }

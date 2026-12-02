@@ -5,7 +5,6 @@
 package io.streamshub.mcp.strimzi.resource.template;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkiverse.mcp.server.CacheScope;
 import io.quarkiverse.mcp.server.Resource;
 import io.quarkiverse.mcp.server.ResourceResponse;
@@ -14,6 +13,7 @@ import io.quarkiverse.mcp.server.ResourceTemplateArg;
 import io.quarkiverse.mcp.server.TextResourceContents;
 import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.dto.kafkanodepool.KafkaNodePoolResponse;
+import io.streamshub.mcp.strimzi.resource.ResourceJson;
 import io.streamshub.mcp.strimzi.service.kafkanodepool.KafkaNodePoolService;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -30,7 +30,7 @@ public class KafkaNodePoolStatusResource {
     KafkaNodePoolService nodePoolService;
 
     @Inject
-    ObjectMapper objectMapper;
+    ResourceJson resourceJson;
 
     KafkaNodePoolStatusResource() {
     }
@@ -49,14 +49,14 @@ public class KafkaNodePoolStatusResource {
         description = "KafkaNodePool status, ready replicas, roles,"
             + " and storage configuration.",
         mimeType = "application/json",
-        cacheControl = @Resource.CacheControl(ttlMs = 30000, cacheScope = CacheScope.PUBLIC)
+        cacheControl = @Resource.CacheControl(ttlMs = 30000, cacheScope = CacheScope.PRIVATE)
     )
     public ResourceResponse getNodePoolStatus(
         @ResourceTemplateArg(name = "namespace") final String namespace,
         @ResourceTemplateArg(name = "name") final String name
     ) throws JsonProcessingException {
         KafkaNodePoolResponse nodePool = nodePoolService.getNodePool(namespace, null, name);
-        String json = objectMapper.writeValueAsString(nodePool);
+        String json = resourceJson.write(nodePool);
         String uri = StrimziConstants.ResourceUris.nodePoolStatus(namespace, name);
         return new ResourceResponse(TextResourceContents.create(uri, json));
     }

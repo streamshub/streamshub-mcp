@@ -8,7 +8,9 @@ import jakarta.ws.rs.client.ClientRequestContext;
 import jakarta.ws.rs.client.ClientRequestFilter;
 import org.jboss.logging.Logger;
 
+import java.net.URI;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Base JAX-RS client request filter that adds authentication headers to outgoing API calls.
@@ -21,6 +23,8 @@ import java.util.Locale;
 public abstract class AbstractAuthFilter implements ClientRequestFilter {
 
     private static final Logger LOG = Logger.getLogger(AbstractAuthFilter.class);
+
+    private final AtomicBoolean plainHttpWarned = new AtomicBoolean();
 
     /**
      * Returns the authentication configuration for this provider.
@@ -77,6 +81,7 @@ public abstract class AbstractAuthFilter implements ClientRequestFilter {
 
         switch (authMode) {
             case AuthHelper.AUTH_MODE_SA_TOKEN:
+                warnOnceIfPlainHttp(requestContext.getUri());
                 AuthHelper.readServiceAccountToken(authConfig().saTokenPath())
                     .ifPresent(token -> requestContext.getHeaders()
                         .putSingle("Authorization", authScheme + " " + token));
@@ -97,5 +102,30 @@ public abstract class AbstractAuthFilter implements ClientRequestFilter {
                     providerName(), authMode);
                 break;
         }
+    }
+
+    private void warnOnceIfPlainHttp(final URI uri) {
+        String warning = plainHttpTokenWarning(providerName(), uri);
+        if (warning != null && plainHttpWarned.compareAndSet(false, true)) {
+            LOG.warn(warning);
+        }
+    }
+
+    /**
+     * Build the warning for a ServiceAccount token sent over a connection that is not TLS. The
+     * request is still sent: plain {@code http} to an in-cluster backend is a common, deliberate
+     * setup, but anyone on the network path can read the token.
+     *
+     * @param providerName the provider name used in the message (e.g. "Loki")
+     * @param uri          the request URI (may be null)
+     * @return the warning text, or {@code null} when the URI uses {@code https} or is unknown
+     */
+    static String plainHttpTokenWarning(final String providerName, final URI uri) {
+        if (uri == null || uri.getScheme() == null || "https".equalsIgnoreCase(uri.getScheme())) {
+            return null;
+        }
+        return String.format("%s auth-mode=sa-token sends the server's ServiceAccount token over plain %s to %s;"
+            + " use an https URL so the token is not readable on the network", providerName,
+            uri.getScheme(), uri.getHost() + (uri.getPort() > 0 ? ":" + uri.getPort() : ""));
     }
 }

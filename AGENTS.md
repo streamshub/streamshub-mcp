@@ -466,6 +466,9 @@ Shared MCP framework utilities in `common/src/.../service/DiagnosticHelper.java`
 - `putIfNotNull(Map, String, Object)` — conditional map insertion
 - `elicitSelection(Elicitation, message, propertyName, description, options)` — generic single-select Elicitation
 - `extractSamplingText(SamplingResponse)` — safe text extraction from Sampling response
+- Every Sampling request (stateful and MRTR) puts the redacted data between `DATA_START`/`DATA_END`
+  (`<cluster-data>`) and appends `UNTRUSTED_DATA_NOTICE` to the system prompt, so text from logs and events is
+  framed as data, not instructions. Build Sampling requests only through `sendSampling`/`analysisSamplingMrtr`.
 - `MAP_TYPE_REF` — reusable `TypeReference<Map<String, Object>>` for JSON parsing
 
 #### Cancellation Patterns
@@ -636,7 +639,10 @@ public class XxxResource {
 ```
 
 - URI templates use `StrimziConstants.ResourceUris.*` constants — never hardcode URI strings
-- Return serialized JSON strings
+- Serialize the body with `ResourceJson.write(...)` (strimzi `resource/`), never `ObjectMapper` directly: resources
+  bypass the tool guardrails, and `ResourceJson` applies the same `Redactor`. The dynamic resources of
+  `ResourceSubscriptionManager` use it too.
+- Cache hints use `CacheScope.PRIVATE` (`ResourceTemplateEnforcementTest` checks both rules)
 - Resource names use `kebab-case`: `kafka-cluster-status`, `kafka-cluster-topology`
 
 ## MCP Completion Pattern

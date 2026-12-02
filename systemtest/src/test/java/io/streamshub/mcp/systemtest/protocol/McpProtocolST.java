@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static io.streamshub.mcp.systemtest.TestTags.REGRESSION;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -45,6 +46,8 @@ class McpProtocolST extends AbstractST {
     private static final Logger LOGGER = LoggerFactory.getLogger(McpProtocolST.class);
     private static final int MIN_EXPECTED_TOOLS = 50;
     private static final int MIN_EXPECTED_PROMPTS = 8;
+    private static final int EXPECTED_RESOURCE_TEMPLATES = 6;
+    private static final int RESOURCE_NOT_FOUND = -32002;
 
     @ClassNamespace(name = Constants.MCP_NAMESPACE)
     static Namespace mcpNamespace;
@@ -120,6 +123,31 @@ class McpProtocolST extends AbstractST {
                     LOGGER.debug("Prompt: {} — {}", prompt.name(), prompt.description());
                 });
             })
+            .thenAssertResults();
+    }
+
+    // ---- Resources ----
+
+    @Test
+    @Story("Resource templates are listed and resources/read reaches the template over the wire")
+    void testResourceTemplatesAndRead() {
+        mcpClient.when()
+            .resourcesTemplatesList(page -> {
+                LOGGER.info("resources/templates/list returned {} templates", page.size());
+                assertEquals(EXPECTED_RESOURCE_TEMPLATES, page.size(), "Server should register 6 resource templates");
+                assertNotNull(page.findByUriTemplate(
+                    "strimzi://kafka.strimzi.io/namespaces/{namespace}/kafkas/{name}/status"),
+                    "Should register the kafka-cluster-status template");
+            })
+            .resourcesRead("strimzi://kafka.strimzi.io/namespaces/" + mcpNamespace.getMetadata().getName()
+                + "/kafkas/no-such-cluster/status")
+            .withErrorAssert(error -> {
+                LOGGER.info("resources/read error: {} {}", error.code(), error.message());
+                assertEquals(RESOURCE_NOT_FOUND, error.code(), "Missing cluster should be RESOURCE_NOT_FOUND");
+                assertTrue(error.message().contains("no-such-cluster"), "Error should name the cluster");
+                assertTrue(error.message().contains("not found"), "Error should say not found");
+            })
+            .send()
             .thenAssertResults();
     }
 
