@@ -196,7 +196,7 @@ public class KafkaBridgeService {
         }
 
         if (bridge == null) {
-            throw McpErrors.notFound("KafkaBridge", bridgeName, namespace);
+            throw McpErrors.notFoundWithListTool("KafkaBridge", bridgeName, namespace, "list_kafka_bridges");
         }
         return bridge;
     }

@@ -113,7 +113,7 @@ public class KafkaConnectorService {
         }
 
         if (connector == null) {
-            throw McpErrors.notFound("KafkaConnector", normalizedName, ns);
+            throw McpErrors.notFoundWithListTool("KafkaConnector", normalizedName, ns, "list_kafka_connectors");
         }
 
         return createConnectorDetail(connector);

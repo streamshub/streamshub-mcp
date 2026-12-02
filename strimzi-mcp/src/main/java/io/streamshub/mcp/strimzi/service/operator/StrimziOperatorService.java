@@ -130,7 +130,7 @@ public class StrimziOperatorService {
         }
 
         if (operator == null || !isClusterOperatorDeployment(operator)) {
-            throw McpErrors.notFound("Strimzi operator", operatorName, ns);
+            throw McpErrors.notFoundWithListTool("Strimzi operator", operatorName, ns, "list_strimzi_operators");
         }
 
         return createOperatorResponse(operator);
@@ -161,7 +161,7 @@ public class StrimziOperatorService {
 
         Deployment operator = findOperatorDeployment(ns, operatorName);
         if (operator == null || !isClusterOperatorDeployment(operator)) {
-            throw McpErrors.notFound("Strimzi operator", operatorName, ns);
+            throw McpErrors.notFoundWithListTool("Strimzi operator", operatorName, ns, "list_strimzi_operators");
         }
 
         Map<String, String> config = allEnv(operator);

@@ -113,7 +113,7 @@ public class KafkaNodePoolService {
         }
 
         if (nodePool == null) {
-            throw McpErrors.notFound("KafkaNodePool", nodePoolName, ns);
+            throw McpErrors.notFoundWithListTool("KafkaNodePool", nodePoolName, ns, "list_kafka_node_pools");
         }
 
         if (clusterName != null) {
@@ -201,7 +201,7 @@ public class KafkaNodePoolService {
     private String discoverNodePoolNamespace(final String nodePoolName, final String clusterName) {
         KafkaNodePool nodePool = findNodePoolInAllNamespaces(nodePoolName, clusterName);
         if (nodePool == null) {
-            throw McpErrors.notFound("KafkaNodePool", nodePoolName, null);
+            throw McpErrors.notFoundWithListTool("KafkaNodePool", nodePoolName, null, "list_kafka_node_pools");
         }
         return nodePool.getMetadata().getNamespace();
     }

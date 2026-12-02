@@ -139,6 +139,21 @@ class MetricsQueryServiceTest {
     }
 
     @Test
+    @DisplayName("A null metric name list (no name filter) is passed to the provider instead of failing")
+    void queryMetrics_nullMetricNames_delegatesWithoutNameFilter() {
+        List<MetricSample> expected = List.of(MetricSample.of("metric_a", Map.of("namespace", "ns"), 1.0));
+        when(metricsProvider.queryMetrics(any(MetricsQueryParams.class))).thenReturn(expected);
+
+        List<MetricSample> result = metricsQueryService.queryMetrics(
+            List.of(PodTarget.of("ns", "pod")), Map.of("namespace", "ns"), null, null, null, null, null);
+
+        assertEquals(expected, result);
+        ArgumentCaptor<MetricsQueryParams> captor = ArgumentCaptor.forClass(MetricsQueryParams.class);
+        verify(metricsProvider).queryMetrics(captor.capture());
+        assertNull(captor.getValue().metricNames());
+    }
+
+    @Test
     void rangeQueryBuildsCorrectParams() {
         when(metricsProvider.queryMetrics(any(MetricsQueryParams.class)))
             .thenReturn(List.of());

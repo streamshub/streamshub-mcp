@@ -52,6 +52,26 @@ public record StrimziEventsResponse(
     }
 
     /**
+     * Name the searched time window in the message of a response without events, so an empty
+     * result reads as "nothing in this window" rather than "nothing ever happened". Kubernetes
+     * keeps events for a limited time (one hour by default), which also bounds a search without
+     * {@code sinceMinutes}.
+     *
+     * @param sinceMinutes the window the events were filtered to, or null when unfiltered
+     * @return this response when it has events, otherwise a copy with the window in the message
+     */
+    public StrimziEventsResponse withWindow(final Integer sinceMinutes) {
+        if (totalEvents > 0) {
+            return this;
+        }
+        String window = sinceMinutes != null
+            ? String.format(" in the last %d minute%s", sinceMinutes, sinceMinutes == 1 ? "" : "s")
+            : " in the events the API server still keeps (one hour by default)";
+        return new StrimziEventsResponse(resourceName, namespace, totalEvents, resources, timestamp,
+            String.format("No events found for resource '%s'%s", resourceName, window));
+    }
+
+    /**
      * Creates an empty response when no events are found.
      *
      * @param resourceName the Strimzi resource name

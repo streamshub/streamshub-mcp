@@ -86,10 +86,23 @@ public record KafkaCertificateResponse(
             certificates,
             listenerAuthentication,
             errors.isEmpty() ? null : errors,
-            String.format("Found %d certificates and %d listeners for cluster '%s'",
-                certificates.size(), listenerAuthentication.size(), clusterName),
+            summary(clusterName, certificates.size(), listenerAuthentication.size(), errors.size()),
             Instant.now()
         );
+    }
+
+    /**
+     * Summarize the response; certificate Secrets that could not be read are counted so that
+     * "Found 0 certificates" is not mistaken for a cluster without certificates.
+     */
+    private static String summary(final String clusterName, final int certificateCount, final int listenerCount,
+                                  final int errorCount) {
+        String message = String.format("Found %d certificates and %d listeners for cluster '%s'",
+            certificateCount, listenerCount, clusterName);
+        if (errorCount > 0) {
+            message += String.format("; %d certificate Secret(s) could not be read (see errors)", errorCount);
+        }
+        return message;
     }
 
     /**

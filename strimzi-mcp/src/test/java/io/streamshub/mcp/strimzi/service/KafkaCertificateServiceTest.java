@@ -37,6 +37,7 @@ import io.strimzi.api.kafka.model.kafka.listener.KafkaListenerAuthenticationTls;
 import io.strimzi.api.kafka.model.kafka.listener.KafkaListenerType;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
@@ -244,6 +245,20 @@ class KafkaCertificateServiceTest {
         // Listener auth is still available from the Kafka CR (no RBAC needed)
         assertFalse(response.listenerAuthentication().isEmpty());
         assertTrue(response.message().contains("0 certificates"));
+    }
+
+    @Test
+    @DisplayName("Forbidden certificate Secrets are counted in the message, not reported as zero certificates")
+    void getCertificates_secretsForbidden_messageCountsUnreadableSecrets() {
+        mockKafkaResource(buildKafkaWithListeners());
+        mockForbiddenSecret(CLUSTER_NAME + "-cluster-ca-cert");
+        mockForbiddenSecret(CLUSTER_NAME + "-clients-ca-cert");
+
+        KafkaCertificateResponse response = kafkaCertificateService.getCertificates(NAMESPACE, CLUSTER_NAME, null);
+
+        assertEquals(2, response.errors().size());
+        assertTrue(response.message().endsWith("; 2 certificate Secret(s) could not be read (see errors)"),
+            response.message());
     }
 
     @Test

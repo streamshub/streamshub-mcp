@@ -219,7 +219,7 @@ public class KafkaMirrorMaker2Tools {
         final Progress progress,
         final Cancellation cancellation
     ) {
-        TimeRangeValidator.validateTimeRangeParameters(sinceMinutes, startTime, endTime);
+        TimeRangeValidator.validateTimeRangeParameters("sinceMinutes", sinceMinutes, startTime, endTime);
         LogCollectionParams options = LogCollectionParams.builder(tailLines != null ? tailLines : defaultTailLines)
             .filter(filter)
             .keywords(keywords)

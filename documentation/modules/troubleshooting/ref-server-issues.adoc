@@ -110,8 +110,10 @@ curl -X POST http://localhost:8080/mcp \
 *1. "Kafka cluster not found"*
 
 ----
-Error: Kafka cluster 'my-cluster' not found
+Kafka cluster 'my-cluster' not found in namespace kafka. Call list_kafka_clusters to see the available names, or omit namespace to search all namespaces.
 ----
+
+A not-found error names the tool that lists the resources of that kind, both in the message and in `error.data.remediation`, so the AI assistant can look up the right name.
 
 Solution:
 
@@ -127,8 +129,12 @@ kubectl get kafka -n strimzi-kafka
 *2. "Permission denied"*
 
 ----
-Error: User cannot list kafkas in namespace 'kafka-ns'
+Failed to query Kafka across all namespaces (403 Forbidden); pass namespace to query one namespace, or grant the server's ServiceAccount read access (see the RBAC documentation)
 ----
+
+The server's ServiceAccount is not allowed to read the resource.
+A query without `namespace` needs cluster-wide `list` permission; under namespace-scoped RBAC, pass the `namespace` argument.
+A query in one namespace (`Failed to get Kafka 'my-cluster' in namespace 'kafka-ns' (403 Forbidden); grant the server's ServiceAccount read access ...`) needs a Role in that namespace.
 
 Solution:
 

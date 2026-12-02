@@ -212,6 +212,8 @@ class NamespaceScopedRbacST extends AbstractST {
                     "Error should mention the cluster name");
                 assertTrue(text.contains(Constants.KAFKA_NAMESPACE_2),
                     "Error should mention the inaccessible namespace");
+                assertTrue(text.contains("grant the server's ServiceAccount read access"),
+                    "Error should say how to fix the RBAC");
             })
             .thenAssertResults();
     }
@@ -227,6 +229,8 @@ class NamespaceScopedRbacST extends AbstractST {
                 String text = response.content().getFirst().asText().text();
                 assertTrue(text.contains("across all namespaces"),
                     "Error should mention cluster-wide query failure");
+                assertTrue(text.contains("pass namespace to query one namespace"),
+                    "Error should tell the client to pass a namespace");
             })
             .thenAssertResults();
     }

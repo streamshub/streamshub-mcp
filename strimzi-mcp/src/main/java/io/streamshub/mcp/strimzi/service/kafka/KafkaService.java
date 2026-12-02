@@ -522,7 +522,7 @@ public class KafkaService {
     private String discoverClusterNamespace(final String clusterName) {
         Kafka kafka = findClusterInAllNamespaces(clusterName);
         if (kafka == null) {
-            throw McpErrors.notFound("Kafka cluster", clusterName, null);
+            throw McpErrors.notFoundWithListTool("Kafka cluster", clusterName, null, "list_kafka_clusters");
         }
         return kafka.getMetadata().getNamespace();
     }
@@ -880,7 +880,7 @@ public class KafkaService {
         }
 
         if (kafka == null) {
-            throw McpErrors.notFound("Kafka cluster", clusterName, namespace);
+            throw McpErrors.notFoundWithListTool("Kafka cluster", clusterName, namespace, "list_kafka_clusters");
         }
         return kafka;
     }

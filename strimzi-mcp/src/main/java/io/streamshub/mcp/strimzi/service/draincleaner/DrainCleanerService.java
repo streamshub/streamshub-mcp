@@ -111,7 +111,7 @@ public class DrainCleanerService {
         }
 
         if (deployment == null) {
-            throw McpErrors.notFound("Strimzi Drain Cleaner", name, ns);
+            throw McpErrors.notFoundWithListTool("Strimzi Drain Cleaner", name, ns, "list_drain_cleaners");
         }
 
         ValidatingWebhookConfiguration webhook = k8sService.getClusterScopedResource(

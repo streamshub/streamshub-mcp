@@ -8,6 +8,7 @@ import io.quarkiverse.mcp.server.JsonRpcErrorCodes;
 import io.quarkiverse.mcp.server.McpException;
 import io.streamshub.mcp.common.dto.error.McpErrorCategory;
 import io.streamshub.mcp.common.dto.error.McpErrorData;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -110,5 +111,29 @@ class McpErrorsTest {
         assertEquals("Topic 'orders' not found in namespace kafka. It exists in cluster(s) 'a'", e.getMessage());
         assertEquals("Retry with that clusterName and namespace.", ((McpErrorData) e.getData()).remediation());
         assertEquals(McpErrorCategory.RESOURCE_NOT_FOUND, ((McpErrorData) e.getData()).category());
+    }
+
+    @Test
+    @DisplayName("A not-found error in a namespace names the list tool and the option to omit the namespace")
+    void notFoundWithListTool_namespace_messageAndRemediationNameListTool() {
+        McpException e = McpErrors.notFoundWithListTool("KafkaUser", "alice", "kafka", "list_kafka_users");
+
+        assertEquals("KafkaUser 'alice' not found in namespace kafka. Call list_kafka_users to see the available"
+            + " names, or omit namespace to search all namespaces.", e.getMessage());
+        McpErrorData data = (McpErrorData) e.getData();
+        assertEquals("Call list_kafka_users to see the available names, or omit namespace to search all namespaces",
+            data.remediation());
+        assertEquals(McpErrorCategory.RESOURCE_NOT_FOUND, data.category());
+        assertEquals(JsonRpcErrorCodes.RESOURCE_NOT_FOUND, e.getJsonRpcErrorCode());
+    }
+
+    @Test
+    @DisplayName("A not-found error across all namespaces names only the list tool")
+    void notFoundWithListTool_allNamespaces_remediationNamesListToolOnly() {
+        McpException e = McpErrors.notFoundWithListTool("KafkaBridge", "b", null, "list_kafka_bridges");
+
+        assertEquals("KafkaBridge 'b' not found in any namespace. Call list_kafka_bridges to see the available names.",
+            e.getMessage());
+        assertEquals("Call list_kafka_bridges to see the available names", ((McpErrorData) e.getData()).remediation());
     }
 }

@@ -34,17 +34,35 @@ public final class TimeRangeValidator {
     public static void validateTimeRangeParameters(final Integer rangeMinutes,
                                                     final String startTime,
                                                     final String endTime) {
+        validateTimeRangeParameters("rangeMinutes", rangeMinutes, startTime, endTime);
+    }
+
+    /**
+     * Same as {@link #validateTimeRangeParameters(Integer, String, String)}, with the name of the
+     * relative-range parameter as the caller's tool calls it ({@code sinceMinutes} on the log
+     * tools), so the error names the argument the client actually passed.
+     *
+     * @param relativeName    the tool argument name of the relative range (e.g. {@code sinceMinutes})
+     * @param relativeMinutes relative time range in minutes (optional)
+     * @param startTime       absolute start time in ISO 8601 format (optional)
+     * @param endTime         absolute end time in ISO 8601 format (optional)
+     * @throws io.quarkiverse.mcp.server.McpException if validation fails
+     */
+    public static void validateTimeRangeParameters(final String relativeName,
+                                                    final Integer relativeMinutes,
+                                                    final String startTime,
+                                                    final String endTime) {
         // Ensure only one time range method is used
-        if (rangeMinutes != null && (startTime != null || endTime != null)) {
+        if (relativeMinutes != null && (startTime != null || endTime != null)) {
             throw McpErrors.invalidParams(
-                "Cannot specify both rangeMinutes and absolute time range (startTime/endTime). "
-                    + "Use rangeMinutes for relative ranges or startTime/endTime for absolute ranges.");
+                "Cannot specify both " + relativeName + " and absolute time range (startTime/endTime). "
+                    + "Use " + relativeName + " for relative ranges or startTime/endTime for absolute ranges.");
         }
 
-        // Validate rangeMinutes is positive
-        if (rangeMinutes != null && rangeMinutes <= 0) {
+        // Validate the relative range is positive
+        if (relativeMinutes != null && relativeMinutes <= 0) {
             throw McpErrors.invalidParams(
-                "rangeMinutes must be a positive integer, got: " + rangeMinutes);
+                relativeName + " must be a positive integer, got: " + relativeMinutes);
         }
 
         // Ensure both startTime and endTime are provided together

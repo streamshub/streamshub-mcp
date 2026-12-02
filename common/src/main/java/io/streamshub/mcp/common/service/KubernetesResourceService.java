@@ -13,6 +13,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
 
+import java.net.HttpURLConnection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -31,12 +32,33 @@ public class KubernetesResourceService {
     KubernetesResourceService() {
     }
 
+    /** Appended to a 403 on a query in one namespace or a cluster-scoped query. */
+    static final String FORBIDDEN_HINT =
+        "; grant the server's ServiceAccount read access (see the RBAC documentation)";
+
+    /** Appended to a 403 on a query across all namespaces. */
+    static final String FORBIDDEN_ALL_NAMESPACES_HINT =
+        "; pass namespace to query one namespace, or grant the server's ServiceAccount read access"
+            + " (see the RBAC documentation)";
+
     private String formatStatusSuffix(final Exception e) {
+        return formatStatusSuffix(e, FORBIDDEN_HINT);
+    }
+
+    private String formatAllNamespacesSuffix(final Exception e) {
+        return formatStatusSuffix(e, FORBIDDEN_ALL_NAMESPACES_HINT);
+    }
+
+    private String formatStatusSuffix(final Exception e, final String forbiddenHint) {
         if (e instanceof KubernetesClientException kce && kce.getCode() > 0) {
             String reason = kce.getStatus() != null && kce.getStatus().getReason() != null
                 ? kce.getStatus().getReason()
                 : String.valueOf(kce.getCode());
-            return " (" + kce.getCode() + " " + reason + ")";
+            String suffix = " (" + kce.getCode() + " " + reason + ")";
+            if (kce.getCode() == HttpURLConnection.HTTP_FORBIDDEN) {
+                suffix += forbiddenHint;
+            }
+            return suffix;
         }
         return "";
     }
@@ -88,7 +110,7 @@ public class KubernetesResourceService {
                 e.getMessage());
             throw new KubernetesQueryException(
                 String.format("Failed to query %s across all namespaces%s",
-                    resourceClass.getSimpleName(), formatStatusSuffix(e)), e);
+                    resourceClass.getSimpleName(), formatAllNamespacesSuffix(e)), e);
         }
     }
 
@@ -151,7 +173,7 @@ public class KubernetesResourceService {
                 e.getMessage());
             throw new KubernetesQueryException(
                 String.format("Failed to query %s by %s=%s across all namespaces%s",
-                    resourceClass.getSimpleName(), labelKey, labelValue, formatStatusSuffix(e)), e);
+                    resourceClass.getSimpleName(), labelKey, labelValue, formatAllNamespacesSuffix(e)), e);
         }
     }
 
@@ -209,7 +231,7 @@ public class KubernetesResourceService {
                 labels, e.getMessage());
             throw new KubernetesQueryException(
                 String.format("Failed to query %s by labels %s across all namespaces%s",
-                    resourceClass.getSimpleName(), labels, formatStatusSuffix(e)), e);
+                    resourceClass.getSimpleName(), labels, formatAllNamespacesSuffix(e)), e);
         }
     }
 

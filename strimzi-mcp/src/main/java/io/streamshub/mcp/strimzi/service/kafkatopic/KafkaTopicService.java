@@ -155,8 +155,11 @@ public class KafkaTopicService {
 
         if (topic == null) {
             String hint = otherClusterHint(ns, clusterNameNormalized, topicNameNormalized);
+            if (hint == null) {
+                throw McpErrors.notFoundWithListTool("Topic", topicNameNormalized, ns, "list_kafka_topics");
+            }
             throw McpErrors.notFound("Topic", topicNameNormalized, ns, hint,
-                hint != null ? "Retry with the clusterName and namespace of an owning cluster." : null);
+                "Retry with the clusterName and namespace of an owning cluster.");
         }
 
         return createTopicResponse(topic);

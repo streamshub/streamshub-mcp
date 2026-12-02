@@ -42,6 +42,7 @@ import io.strimzi.api.kafka.model.rebalance.KafkaRebalance;
 import io.strimzi.api.kafka.model.rebalance.KafkaRebalanceBuilder;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
@@ -148,7 +149,22 @@ class StrimziEventsServiceTest {
         assertNotNull(result);
         assertEquals(0, result.totalEvents());
         assertTrue(result.resources().isEmpty());
-        assertTrue(result.message().contains("No events found"));
+        assertEquals("No events found for resource 'my-cluster' in the events the API server still keeps"
+            + " (one hour by default)", result.message());
+    }
+
+    @Test
+    @DisplayName("An empty result names the sinceMinutes window")
+    void getEvents_noEventsInWindow_messageNamesWindow() {
+        Kafka kafka = new KafkaBuilder()
+            .withNewMetadata().withName("my-cluster").withNamespace("kafka").endMetadata()
+            .build();
+        setupKafkaCRLookup(kafka);
+        setupEventsResponse(List.of());
+
+        StrimziEventsResponse result = eventsService.getEvents("kafka", "my-cluster", "Kafka", 15);
+
+        assertEquals("No events found for resource 'my-cluster' in the last 15 minutes", result.message());
     }
 
     @SuppressWarnings("unchecked")

@@ -273,8 +273,10 @@ public class MetricsQueryService {
         MetricsQueryParams params = buildParams(podTargets, labelMatchers, metricNames,
             rangeMinutes, startTime, endTime, stepSeconds).withLabelRegexMatchers(labelRegexMatchers);
 
-        LOG.debugf("Querying metrics: %d metric names, %d pod targets (provider=%s)",
-            metricNames.size(), podTargets.size(), providerName);
+        // A null name list means "no name filter"; a null target list means "no pod targets".
+        LOG.debugf("Querying metrics: %s metric names, %d pod targets (provider=%s)",
+            metricNames != null ? String.valueOf(metricNames.size()) : "all",
+            podTargets != null ? podTargets.size() : 0, providerName);
 
         List<MetricSample> samples = metricsProviderInstance.get().queryMetrics(params);
 

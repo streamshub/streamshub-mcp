@@ -300,7 +300,8 @@ Parameters: { "clusterName": "nonexistent-cluster-xyz" }
 ```
 
 **Expected:**
-- [ ] Returns descriptive error indicating cluster not found
+- [ ] Returns descriptive error indicating cluster not found: `-32002`, message `Kafka cluster 'nonexistent-cluster-xyz' not found in any namespace. Call list_kafka_clusters to see the available names.`, the same sentence (without the period) in `error.data.remediation`
+- [ ] With `"namespace": "strimzi-kafka"` the message and remediation add `, or omit namespace to search all namespaces`
 - [ ] No stack trace in response
 
 ### T2.4 - Get Kafka Cluster (wrong namespace)
@@ -1266,6 +1267,7 @@ Parameters: {
 **Expected:**
 - [ ] Only events from the last 60 minutes
 - [ ] Scheduler `Scheduled`/`FailedScheduling` events older than the window are absent
+- [ ] With `"sinceMinutes": 1` on a quiet cluster, `total_events` is 0 and `message` is `No events found for resource 'mcp-cluster' in the last 1 minute`
 
 ### T7.3 - Get Events for Operator
 
@@ -2652,7 +2654,7 @@ This phase tests all three server-side error handling patterns under RBAC restri
 ### T18.2 — list_kafka_clusters (inaccessible namespace)
 - **Tool:** `list_kafka_clusters`
 - **Args:** `namespace: strimzi-kafka-2`
-- **Expected:** `isError=true`, message contains "403 Forbidden"
+- **Expected:** `isError=true`, message contains "403 Forbidden" and ends with `; grant the server's ServiceAccount read access (see the RBAC documentation)`
 
 ### T18.3 — list_kafka_clusters (cluster-wide, no namespace)
 - **Tool:** `list_kafka_clusters`
@@ -2672,7 +2674,7 @@ This phase tests all three server-side error handling patterns under RBAC restri
 ### T18.6 — get_kafka_cluster (auto-discover, no namespace)
 - **Tool:** `get_kafka_cluster`
 - **Args:** `clusterName: mcp-cluster`
-- **Expected:** `isError=true` (auto-discover uses `.inAnyNamespace()`)
+- **Expected:** `isError=true` (auto-discover uses `.inAnyNamespace()`); the message contains `across all namespaces (403 Forbidden); pass namespace to query one namespace, or grant the server's ServiceAccount read access`
 
 ### T18.7 — get_kafka_fleet_overview (accessible namespace)
 - **Tool:** `get_kafka_fleet_overview`
@@ -2712,7 +2714,7 @@ This phase tests all three server-side error handling patterns under RBAC restri
 ### T18.13 — get_kafka_cluster_certificates (no sensitive RBAC)
 - **Tool:** `get_kafka_cluster_certificates`
 - **Args:** `clusterName: mcp-cluster, namespace: strimzi-kafka`
-- **Expected:** success (`isError=false`) with `certificates: []` and one 403 entry per CA Secret in `errors` (cluster CA and clients CA), as in the sensitive RBAC prerequisite. The `message` ("Found 0 certificates and N listeners") does not mention the 403s
+- **Expected:** success (`isError=false`) with `certificates: []` and one 403 entry per CA Secret in `errors` (cluster CA and clients CA), as in the sensitive RBAC prerequisite. The `message` ends with `; 2 certificate Secret(s) could not be read (see errors)`
 
 ### T18.14 — get_kafka_cluster_certificates (with sensitive RBAC)
 - **Tool:** `get_kafka_cluster_certificates`

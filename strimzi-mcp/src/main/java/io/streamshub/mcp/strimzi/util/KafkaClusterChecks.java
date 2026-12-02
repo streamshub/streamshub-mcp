@@ -64,7 +64,11 @@ public final class KafkaClusterChecks {
             return;
         }
         if (!exists) {
-            throw McpErrors.notFound("Kafka cluster", clusterName, namespace, hint);
+            if (hint == null) {
+                throw McpErrors.notFoundWithListTool("Kafka cluster", clusterName, namespace, "list_kafka_clusters");
+            }
+            throw McpErrors.notFound("Kafka cluster", clusterName, namespace, hint,
+                McpErrors.listToolRemediation(namespace, "list_kafka_clusters"));
         }
     }
 

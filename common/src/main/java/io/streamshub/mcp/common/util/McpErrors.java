@@ -74,6 +74,37 @@ public final class McpErrors {
     }
 
     /**
+     * Build a resource-not-found error that points at the tool listing the existing resources of
+     * this kind. The message ends with the hint and {@code error.data.remediation} carries it.
+     *
+     * @param resourceKind the resource kind (e.g. {@code KafkaTopic})
+     * @param resourceName the resource name
+     * @param namespace    the namespace searched, or {@code null} if all namespaces were searched
+     * @param listTool     the MCP tool that lists resources of this kind (e.g. {@code list_kafka_topics})
+     * @return an McpException with the RESOURCE_NOT_FOUND code and structured data
+     */
+    public static McpException notFoundWithListTool(final String resourceKind, final String resourceName,
+                                                    final String namespace, final String listTool) {
+        String remediation = listToolRemediation(namespace, listTool);
+        return notFound(resourceKind, resourceName, namespace, remediation + ".", remediation);
+    }
+
+    /**
+     * The remediation of a not-found error for a resource kind that has a list tool.
+     *
+     * @param namespace the namespace searched, or {@code null} if all namespaces were searched
+     * @param listTool  the MCP tool that lists resources of the kind
+     * @return the remediation sentence, without a final period
+     */
+    public static String listToolRemediation(final String namespace, final String listTool) {
+        String remediation = "Call " + listTool + " to see the available names";
+        if (namespace != null) {
+            remediation += ", or omit namespace to search all namespaces";
+        }
+        return remediation;
+    }
+
+    /**
      * Build an ambiguity error for a resource found in multiple namespaces.
      *
      * @param resourceKind the resource kind
