@@ -21,6 +21,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -42,7 +44,9 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -371,6 +375,22 @@ class CruiseControlMetricsServiceTest {
         }
         pod.setMetadata(meta);
         return pod;
+    }
+
+    @ParameterizedTest(name = "rangeMinutes={0}, startTime={1}, endTime={2}")
+    @MethodSource("io.streamshub.mcp.strimzi.service.metrics.InvalidTimeRanges#cases")
+    @DisplayName("An invalid time range is rejected with INVALID_PARAMS before any lookup or query")
+    void getCruiseControlMetrics_invalidTimeRange_throwsInvalidParams(final Integer rangeMinutes, final String startTime,
+            final String endTime, final String expectedMessage) {
+        McpException ex = assertThrows(McpException.class,
+            () -> cruiseControlMetricsService.getCruiseControlMetrics("kafka", "my-cluster", null, null, rangeMinutes,
+                startTime, endTime, null, null));
+
+        assertEquals(JsonRpcErrorCodes.INVALID_PARAMS, ex.getJsonRpcErrorCode());
+        assertTrue(ex.getMessage().contains(expectedMessage), ex.getMessage());
+        verifyNoInteractions(kafkaService);
+        verify(metricsQueryService, never())
+            .queryMetrics(anyList(), anyMap(), anyMap(), anyList(), any(), any(), any(), any());
     }
 
     private static void setField(final Object target, final String fieldName,
