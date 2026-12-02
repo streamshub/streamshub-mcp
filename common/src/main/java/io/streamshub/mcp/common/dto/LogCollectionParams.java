@@ -36,6 +36,8 @@ public record LogCollectionParams(
     String container
 ) {
 
+    private static final long SECONDS_PER_MINUTE = 60L;
+
     /**
      * Callback for per-pod progress during log collection.
      */
@@ -64,6 +66,21 @@ public record LogCollectionParams(
                                          final int tailLines, final Boolean previous) {
         return new LogCollectionParams(filter, null, sinceSeconds, null, null,
             tailLines, previous, null, null, null);
+    }
+
+    /**
+     * Convert a {@code sinceMinutes} argument to seconds without {@code int} overflow. A window
+     * longer than {@link Integer#MAX_VALUE} seconds (about 68 years) is capped there, which still
+     * means "all retained logs".
+     *
+     * @param minutes the window in minutes, or null
+     * @return the window in seconds, or null when {@code minutes} is null
+     */
+    public static Integer toSeconds(final Integer minutes) {
+        if (minutes == null) {
+            return null;
+        }
+        return (int) Math.min((long) minutes * SECONDS_PER_MINUTE, Integer.MAX_VALUE);
     }
 
     /**
@@ -126,6 +143,17 @@ public record LogCollectionParams(
          */
         public Builder sinceSeconds(final Integer sinceSeconds) {
             this.sinceSeconds = sinceSeconds;
+            return this;
+        }
+
+        /**
+         * Set the time range for log retrieval in minutes; see {@link LogCollectionParams#toSeconds(Integer)}.
+         *
+         * @param sinceMinutes only return logs newer than this many minutes, or null
+         * @return this builder
+         */
+        public Builder sinceMinutes(final Integer sinceMinutes) {
+            this.sinceSeconds = toSeconds(sinceMinutes);
             return this;
         }
 

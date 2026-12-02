@@ -50,7 +50,6 @@ public class KafkaConnectDiagnosticService extends BaseDiagnosticService {
     private static final Logger LOG = Logger.getLogger(KafkaConnectDiagnosticService.class);
     private static final int PHASE1_STEPS = 2;
     private static final int PHASE2_STEPS = 4;
-    private static final int SECONDS_PER_MINUTE = 60;
     private static final String STEP_CONNECT_STATUS = "connect_status";
     private static final String STEP_CONNECTORS = "connectors";
     private static final String STEP_CONNECT_PODS = "connect_pods";
@@ -235,7 +234,7 @@ public class KafkaConnectDiagnosticService extends BaseDiagnosticService {
         try {
             LogCollectionParams options = LogCollectionParams.builder(defaultTailLines)
                 .filter("errors")
-                .sinceSeconds(sinceMinutes != null ? sinceMinutes * SECONDS_PER_MINUTE : null)
+                .sinceMinutes(sinceMinutes)
                 .build();
             KafkaConnectLogsResponse result = connectService.getConnectLogs(
                 namespace, connectName, options);

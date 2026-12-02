@@ -414,9 +414,10 @@ class PrometheusMetricsProviderTest {
     void rateWindowIsAtLeastFiveMinutesAndTwoSteps() {
         java.time.Instant end = java.time.Instant.parse("2026-01-01T01:00:00Z");
         java.time.Instant start = end.minusSeconds(1800);
-        assertEquals(300, PrometheusMetricsProvider.rateWindowSeconds(
+        assertEquals(300L, PrometheusMetricsProvider.rateWindowSeconds(
             MetricsQueryParams.instant(List.of("c_total"), null, null, 0)));
-        assertEquals(List.of(300, 300, 600, 7200), List.of(1, 60, 300, 3600).stream()
+        assertEquals(List.of(300L, 300L, 600L, 7200L, 4_294_967_294L),
+            List.of(1, 60, 300, 3600, Integer.MAX_VALUE).stream()
             .map(step -> PrometheusMetricsProvider.rateWindowSeconds(
                 MetricsQueryParams.range(List.of("c_total"), null, null, start, end, step, 0)))
             .toList());

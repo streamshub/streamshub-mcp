@@ -141,7 +141,7 @@ public class KafkaRebalanceDiagnosticService extends BaseDiagnosticService {
         PodLogsResult ccLogs = null;
         if (areas.cruiseControlLogs && rebalance.cluster() != null) {
             ccLogs = gatherCruiseControlLogs(resolvedNs, rebalance.cluster(),
-                sinceMinutes != null ? sinceMinutes * 60 : null, completed, failed);
+                LogCollectionParams.toSeconds(sinceMinutes), completed, failed);
             DiagnosticHelper.sendProgress(progress, ++stepIndex, totalSteps,
                 ccLogs != null ? "Collected Cruise Control logs" : "Failed to collect Cruise Control logs");
             DiagnosticHelper.checkCancellation(cancellation);

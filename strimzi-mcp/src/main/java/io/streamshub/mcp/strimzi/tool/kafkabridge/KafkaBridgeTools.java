@@ -46,7 +46,6 @@ import java.util.List;
 @WrapBusinessError(value = Exception.class, unless = {ToolCallException.class, McpException.class})
 public class KafkaBridgeTools {
 
-    private static final int SECONDS_PER_MINUTE = 60;
 
     @Inject
     KafkaBridgeService bridgeService;
@@ -254,7 +253,7 @@ public class KafkaBridgeTools {
                 tailLines != null ? tailLines : defaultTailLines)
             .filter(filter)
             .keywords(keywords)
-            .sinceSeconds(sinceMinutes != null ? sinceMinutes * SECONDS_PER_MINUTE : null)
+            .sinceMinutes(sinceMinutes)
             .startTime(startTime)
             .endTime(endTime)
             .previous(previous)

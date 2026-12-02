@@ -558,7 +558,7 @@ public class KafkaClusterDiagnosticService extends BaseDiagnosticService {
     private LogCollectionParams buildErrorLogParams(final Integer sinceMinutes) {
         return LogCollectionParams.builder(defaultTailLines)
             .filter("errors")
-            .sinceSeconds(sinceMinutes != null ? sinceMinutes * SECONDS_PER_MINUTE : null)
+            .sinceMinutes(sinceMinutes)
             .build();
     }
 
@@ -704,7 +704,7 @@ public class KafkaClusterDiagnosticService extends BaseDiagnosticService {
             }
             return LogCollectionParams.builder(params.tailLines())
                 .filter(params.filter())
-                .sinceSeconds(expanded * SECONDS_PER_MINUTE)
+                .sinceMinutes(expanded)
                 .build();
         }
         return buildErrorLogParams(ESCALATED_TIME_WINDOW_MINUTES);
@@ -722,12 +722,12 @@ public class KafkaClusterDiagnosticService extends BaseDiagnosticService {
             int currentMinutes = params.sinceSeconds() / SECONDS_PER_MINUTE;
             return LogCollectionParams.builder(params.tailLines())
                 .filter(params.filter())
-                .sinceSeconds((currentMinutes + expansionMinutes) * SECONDS_PER_MINUTE)
+                .sinceMinutes(currentMinutes + expansionMinutes)
                 .build();
         }
         return LogCollectionParams.builder(params.tailLines())
             .filter(params.filter())
-            .sinceSeconds(expansionMinutes * SECONDS_PER_MINUTE)
+            .sinceMinutes(expansionMinutes)
             .build();
     }
 

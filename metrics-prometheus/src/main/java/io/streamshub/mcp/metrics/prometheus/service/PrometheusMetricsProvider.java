@@ -109,11 +109,12 @@ public class PrometheusMetricsProvider implements MetricsProvider {
      * @param params the query parameters
      * @return the window length in seconds
      */
-    static int rateWindowSeconds(final MetricsQueryParams params) {
+    static long rateWindowSeconds(final MetricsQueryParams params) {
         if (!params.isRangeQuery() || params.stepSeconds() == null) {
             return MIN_RATE_WINDOW_SECONDS;
         }
-        return Math.max(MIN_RATE_WINDOW_SECONDS, RATE_WINDOW_STEPS * params.stepSeconds());
+        // long arithmetic: 2 x a step above Integer.MAX_VALUE / 2 would overflow to a negative window.
+        return Math.max(MIN_RATE_WINDOW_SECONDS, (long) RATE_WINDOW_STEPS * params.stepSeconds());
     }
 
     private PrometheusResponse executeQuery(final PrometheusClient client,

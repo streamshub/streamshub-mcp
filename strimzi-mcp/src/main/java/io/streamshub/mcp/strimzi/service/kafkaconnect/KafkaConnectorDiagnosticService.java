@@ -47,7 +47,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class KafkaConnectorDiagnosticService extends BaseDiagnosticService {
 
     private static final Logger LOG = Logger.getLogger(KafkaConnectorDiagnosticService.class);
-    private static final int SECONDS_PER_MINUTE = 60;
     private static final int PHASE1_STEPS = 2;
     private static final int MAX_PHASE2_STEPS = 3;
     private static final String STEP_CONNECTOR_STATUS = "connector_status";
@@ -250,7 +249,7 @@ public class KafkaConnectorDiagnosticService extends BaseDiagnosticService {
         try {
             LogCollectionParams.Builder builder = LogCollectionParams.builder(defaultTailLines)
                 .filter("errors")
-                .sinceSeconds(sinceMinutes != null ? sinceMinutes * SECONDS_PER_MINUTE : null);
+                .sinceMinutes(sinceMinutes);
 
             if (connectorClassName != null) {
                 String shortName = connectorClassName.contains(".")

@@ -303,7 +303,7 @@ public class KafkaNodePoolDiagnosticService extends BaseDiagnosticService {
 
             LogCollectionParams options = LogCollectionParams.builder(defaultTailLines)
                 .filter("errors")
-                .sinceSeconds(sinceMinutes != null ? sinceMinutes * SECONDS_PER_MINUTE : null)
+                .sinceMinutes(sinceMinutes)
                 .build();
             PodLogsResult result = logCollectionService.collectLogs(namespace, pods, options);
             KafkaNodePoolLogsResponse response = KafkaNodePoolLogsResponse.of(name, namespace, result.podNames(),
