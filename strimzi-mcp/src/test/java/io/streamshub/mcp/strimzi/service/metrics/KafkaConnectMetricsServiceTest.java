@@ -239,6 +239,12 @@ class KafkaConnectMetricsServiceTest {
             null, null, null, null, null);
 
         assertNotNull(response);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<String>> metricNames = ArgumentCaptor.forClass(List.class);
+        verify(metricsQueryService).queryMetrics(anyList(), anyMap(), anyMap(), metricNames.capture(),
+            isNull(), isNull(), isNull(), isNull());
+        assertTrue(metricNames.getValue().containsAll(List.of("kafka_connect_worker_connector_count", "custom_metric")),
+            "explicit metric names must reach the query: " + metricNames.getValue());
     }
 
     /**
@@ -260,6 +266,7 @@ class KafkaConnectMetricsServiceTest {
             "kafka", "my-connect", "worker", null, 60, null, null, 15, null);
 
         assertNotNull(response);
+        verify(metricsQueryService).queryMetrics(anyList(), anyMap(), anyMap(), anyList(), eq(60), isNull(), isNull(), eq(15));
     }
 
     /**

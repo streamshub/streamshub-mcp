@@ -272,6 +272,12 @@ class KafkaExporterMetricsServiceTest {
             "kafka", "my-cluster", null, "kafka_consumergroup_lag,custom_metric", null, null, null, null, null);
 
         assertNotNull(response);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<String>> metricNames = ArgumentCaptor.forClass(List.class);
+        verify(metricsQueryService).queryMetrics(anyList(), anyMap(), anyMap(), metricNames.capture(),
+            isNull(), isNull(), isNull(), isNull());
+        assertTrue(metricNames.getValue().containsAll(List.of("kafka_consumergroup_lag", "custom_metric")),
+            "explicit metric names must reach the query: " + metricNames.getValue());
     }
 
     @Test
@@ -291,6 +297,7 @@ class KafkaExporterMetricsServiceTest {
             "kafka", "my-cluster", "consumer_lag", null, 60, null, null, 15, null);
 
         assertNotNull(response);
+        verify(metricsQueryService).queryMetrics(anyList(), anyMap(), anyMap(), anyList(), eq(60), isNull(), isNull(), eq(15));
     }
 
     @Test

@@ -270,6 +270,12 @@ class KafkaBridgeMetricsServiceTest {
             null, null, null, null, null);
 
         assertNotNull(response);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<String>> metricNames = ArgumentCaptor.forClass(List.class);
+        verify(metricsQueryService).queryMetrics(anyList(), anyMap(), anyMap(), metricNames.capture(),
+            isNull(), isNull(), isNull(), isNull());
+        assertTrue(metricNames.getValue().containsAll(List.of("strimzi_bridge_http_server_requestCount_total", "custom_metric")),
+            "explicit metric names must reach the query: " + metricNames.getValue());
     }
 
     /**
@@ -292,6 +298,7 @@ class KafkaBridgeMetricsServiceTest {
             "kafka", "my-bridge", "http", null, 60, null, null, 15, null);
 
         assertNotNull(response);
+        verify(metricsQueryService).queryMetrics(anyList(), anyMap(), anyMap(), anyList(), eq(60), isNull(), isNull(), eq(15));
     }
 
     /**

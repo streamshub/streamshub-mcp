@@ -22,10 +22,12 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.IntStream;
 
 import static io.streamshub.mcp.systemtest.TestTags.REGRESSION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -48,6 +50,7 @@ class McpProtocolST extends AbstractST {
     private static final int MIN_EXPECTED_PROMPTS = 8;
     private static final int EXPECTED_RESOURCE_TEMPLATES = 6;
     private static final int RESOURCE_NOT_FOUND = -32002;
+    private static final int CONCURRENT_CALLS = 4;
 
     @ClassNamespace(name = Constants.MCP_NAMESPACE)
     static Namespace mcpNamespace;
@@ -156,43 +159,44 @@ class McpProtocolST extends AbstractST {
     @Test
     @Story("Concurrent MCP tool calls do not crash or leak data")
     void testConcurrentToolCalls() throws InterruptedException {
-        AtomicBoolean call1Ok = new AtomicBoolean(false);
-        AtomicBoolean call2Ok = new AtomicBoolean(false);
-        CountDownLatch latch = new CountDownLatch(2);
-        Thread t1 = new Thread(() -> {
-            try {
-                mcpClient.when()
-                    .toolsCall("list_kafka_clusters",
-                        Map.of("namespace", "nonexistent-ns-1"), response -> {
-                            // Expected to error (no cluster) but should not crash
-                            call1Ok.set(true);
-                            LOGGER.info("Concurrent call 1 completed (isError={})",
-                                response.isError());
+        String namespace = mcpNamespace.getMetadata().getName();
+        List<String> clusterNames = IntStream.range(0, CONCURRENT_CALLS)
+            .mapToObj(i -> "concurrent-cluster-" + i)
+            .toList();
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        CountDownLatch latch = new CountDownLatch(clusterNames.size());
+        for (String clusterName : clusterNames) {
+            Thread worker = new Thread(() -> {
+                try {
+                    mcpClient.when()
+                        .toolsCall("get_kafka_cluster")
+                        .withArguments(Map.of("clusterName", clusterName, "namespace", namespace))
+                        .withErrorAssert(error -> {
+                            LOGGER.info("Concurrent get_kafka_cluster {}: {} {}", clusterName, error.code(),
+                                error.message());
+                            assertToolProtocolError(error, RESOURCE_NOT_FOUND, "RESOURCE_NOT_FOUND",
+                                "not found", clusterName);
+                            assertEquals(clusterName, error.data().getString("resource_name"),
+                                "Each response must name the cluster its own call asked for");
+                            clusterNames.stream()
+                                .filter(other -> !other.equals(clusterName))
+                                .forEach(other -> assertFalse(error.message().contains(other),
+                                    "Response for " + clusterName + " leaked " + other + ": " + error.message()));
                         })
-                    .thenAssertResults();
-            } finally {
-                latch.countDown();
-            }
-        });
-        Thread t2 = new Thread(() -> {
-            try {
-                mcpClient.when()
-                    .toolsCall("get_kafka_fleet_overview",
-                        Map.of("namespace", "nonexistent-ns-2"), response -> {
-                            call2Ok.set(true);
-                            LOGGER.info("Concurrent call 2 completed (isError={})",
-                                response.isError());
-                        })
-                    .thenAssertResults();
-            } finally {
-                latch.countDown();
-            }
-        });
-        t1.start();
-        t2.start();
+                        .send()
+                        .thenAssertResults();
+                } catch (Throwable t) {
+                    failure.compareAndSet(null, t);
+                } finally {
+                    latch.countDown();
+                }
+            });
+            worker.start();
+        }
         assertTrue(latch.await(60, TimeUnit.SECONDS),
-            "Both concurrent calls should complete within 60 seconds");
-        assertTrue(call1Ok.get(), "Concurrent call 1 should have completed");
-        assertTrue(call2Ok.get(), "Concurrent call 2 should have completed");
+            "All concurrent calls should complete within 60 seconds");
+        if (failure.get() != null) {
+            throw new AssertionError("A concurrent call failed", failure.get());
+        }
     }
 }

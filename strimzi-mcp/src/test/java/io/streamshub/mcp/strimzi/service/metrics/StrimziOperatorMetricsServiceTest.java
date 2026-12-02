@@ -174,6 +174,12 @@ class StrimziOperatorMetricsServiceTest {
             "kafka-system", null, null, null, "strimzi_resources,strimzi_resource_state", null, null, null, null, null);
 
         assertNotNull(response);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<String>> metricNames = ArgumentCaptor.forClass(List.class);
+        verify(metricsQueryService).queryMetrics(anyList(), anyMap(), anyMap(), metricNames.capture(),
+            isNull(), isNull(), isNull(), isNull());
+        assertTrue(metricNames.getValue().containsAll(List.of("strimzi_resources", "strimzi_resource_state")),
+            "explicit metric names must reach the query: " + metricNames.getValue());
     }
 
     @Test
@@ -214,6 +220,7 @@ class StrimziOperatorMetricsServiceTest {
             "kafka-system", null, null, "reconciliation", null, 30, null, null, 10, null);
 
         assertNotNull(response);
+        verify(metricsQueryService).queryMetrics(anyList(), anyMap(), anyMap(), anyList(), eq(30), isNull(), isNull(), eq(10));
     }
 
     @Test

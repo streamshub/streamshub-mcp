@@ -258,6 +258,12 @@ class KafkaMetricsServiceTest {
             "kafka", "my-cluster", null, "custom_metric_a,custom_metric_b", null, null, null, null, null, null);
 
         assertNotNull(response);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<String>> metricNames = ArgumentCaptor.forClass(List.class);
+        verify(metricsQueryService).queryMetrics(anyList(), anyMap(), anyMap(), metricNames.capture(),
+            isNull(), isNull(), isNull(), isNull());
+        assertTrue(metricNames.getValue().containsAll(List.of("custom_metric_a", "custom_metric_b")),
+            "explicit metric names must reach the query: " + metricNames.getValue());
     }
 
     @Test

@@ -5,7 +5,10 @@
 package io.streamshub.mcp.common.util;
 
 import io.streamshub.mcp.common.dto.PaginatedResponse;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -70,6 +73,19 @@ class PaginationUtilsTest {
 
         assertEquals(0, result.offset());
         assertEquals(3, result.items().size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -3})
+    @DisplayName("A limit below 1 is raised to 1, so a page always makes progress")
+    void paginate_nonPositiveLimit_returnsOneItemPage(final int limit) {
+        List<String> items = List.of("a", "b", "c");
+
+        PaginatedResponse<String> result = PaginationUtils.paginate(items, 1, limit, 100, 5000);
+
+        assertEquals(List.of("b"), result.items());
+        assertEquals(1, result.limit());
+        assertTrue(result.hasMore());
     }
 
     @Test
