@@ -177,6 +177,24 @@ class StrimziOperatorServiceTest {
     }
 
     @Test
+    @DisplayName("Auto-discovery skips selector matches that do not run the Cluster Operator")
+    void getOperatorConfig_selectorMatchWithoutOperatorLabel_ignoredInDiscovery() {
+        Deployment operator = operatorDeployment();
+        operator.getMetadata().setLabels(Map.of("app", "strimzi"));
+        Deployment other = operatorDeployment();
+        other.getMetadata().setName("strimzi-helper");
+        other.getMetadata().setLabels(Map.of("app", "strimzi"));
+        other.getSpec().getTemplate().getMetadata().setLabels(Map.of("app", "strimzi-helper"));
+        KubernetesMockHelper.setupResourceQuery(kubernetesClient, Deployment.class, List.of(other, operator));
+
+        StrimziOperatorConfigResponse inNamespace = operatorService.getOperatorConfig("kafka-system", null);
+        StrimziOperatorConfigResponse anyNamespace = operatorService.getOperatorConfig(null, null);
+
+        assertEquals("strimzi-cluster-operator", inNamespace.name());
+        assertEquals("strimzi-cluster-operator", anyNamespace.name());
+    }
+
+    @Test
     @DisplayName("A Deployment with the cluster-operator pod template label is returned")
     void getOperator_clusterOperatorDeployment_returned() {
         KubernetesMockHelper.setupResourceQuery(kubernetesClient, Deployment.class,

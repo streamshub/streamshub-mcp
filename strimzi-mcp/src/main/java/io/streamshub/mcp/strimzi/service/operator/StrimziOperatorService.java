@@ -276,7 +276,9 @@ public class StrimziOperatorService {
         }
 
         List<Deployment> operators = k8sService.queryResourcesByLabels(
-            Deployment.class, ns, operatorSelector.labels());
+                Deployment.class, ns, operatorSelector.labels()).stream()
+            .filter(StrimziOperatorService::isClusterOperatorDeployment)
+            .toList();
         if (operators.isEmpty()) {
             return null;
         }
@@ -465,8 +467,8 @@ public class StrimziOperatorService {
     }
 
     /**
-     * Find a Strimzi operator deployment across all namespaces.
-     * When {@code operatorName} is null, matches any operator.
+     * Find a Strimzi operator deployment across all namespaces: a Deployment that matches the
+     * discovery selector and runs the Cluster Operator. When {@code operatorName} is null, matches any operator.
      * Throws if multiple matching operators exist in different namespaces.
      *
      * @param operatorName the operator name, or null for any operator
@@ -478,6 +480,7 @@ public class StrimziOperatorService {
 
         List<Deployment> matching = allOperators.stream()
             .filter(op -> operatorName == null || operatorName.equals(op.getMetadata().getName()))
+            .filter(StrimziOperatorService::isClusterOperatorDeployment)
             .toList();
 
         if (matching.isEmpty()) {
