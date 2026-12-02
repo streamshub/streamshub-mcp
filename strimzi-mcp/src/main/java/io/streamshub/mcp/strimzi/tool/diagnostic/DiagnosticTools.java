@@ -192,9 +192,7 @@ public class DiagnosticTools {
         name = "diagnose_kafka_connector",
         description = "Runs a multi-step diagnostic workflow for a KafkaConnector."
             + " Gathers connector status, parent KafkaConnect cluster health,"
-            + " Connect pod status, logs, and events in a single call."
-            + " Uses Sampling for LLM analysis and Elicitation for disambiguation."
-            + " Falls back to gathering all data when Sampling is not supported.",
+            + " Connect pod status, logs, and events in a single call.",
         structuredContent = true,
         annotations = @Tool.Annotations(
             readOnlyHint = true,
@@ -254,10 +252,7 @@ public class DiagnosticTools {
         name = "diagnose_kafka_cluster",
         description = "Runs a multi-step diagnostic workflow for a Kafka cluster."
             + " Gathers cluster status, node pools, pods, operator logs, cluster logs,"
-            + " events, and metrics in a single call."
-            + " Uses Sampling to get LLM analysis of intermediate results"
-            + " and Elicitation to resolve ambiguity (e.g., multiple namespaces)."
-            + " Falls back to gathering all data when Sampling is not supported.",
+            + " events, and metrics in a single call.",
         structuredContent = true,
         annotations = @Tool.Annotations(
             readOnlyHint = true,
@@ -317,9 +312,7 @@ public class DiagnosticTools {
         name = "compare_kafka_clusters",
         description = "Compares the effective configuration of two Kafka clusters."
             + " Gathers broker config, resources, JVM options, listeners,"
-            + " and component settings for both clusters."
-            + " Uses Sampling to analyze differences by impact."
-            + " Returns both configs side-by-side when Sampling is not supported.",
+            + " and component settings for both clusters.",
         structuredContent = true,
         annotations = @Tool.Annotations(
             readOnlyHint = true,
@@ -377,9 +370,7 @@ public class DiagnosticTools {
         name = "diagnose_kafka_connectivity",
         description = "Runs a multi-step connectivity diagnostic for a Kafka cluster."
             + " Checks listeners, bootstrap addresses, TLS certificates,"
-            + " authentication, pod health, and connection-related logs."
-            + " Uses Sampling for analysis and Elicitation for disambiguation."
-            + " Falls back to gathering all data when Sampling is not supported.",
+            + " authentication, pod health, and connection-related logs.",
         structuredContent = true,
         annotations = @Tool.Annotations(
             readOnlyHint = true,
@@ -437,9 +428,7 @@ public class DiagnosticTools {
             + " Cross-checks PersistentVolumeClaims, storage capacity, volume expansion capability,"
             + " node pool storage specifications, pod health, disk metrics (log size per broker),"
             + " PVC usage against capacity (kubelet volume stats; Prometheus provider only),"
-            + " and Kubernetes events."
-            + " Uses Sampling for analysis and Elicitation for disambiguation."
-            + " Falls back to gathering all data when Sampling is not supported.",
+            + " and Kubernetes events.",
         structuredContent = true,
         annotations = @Tool.Annotations(
             readOnlyHint = true,
@@ -502,9 +491,7 @@ public class DiagnosticTools {
         name = "diagnose_kafka_metrics",
         description = "Runs a multi-step metrics diagnostic for a Kafka cluster."
             + " Gathers cluster status and pod health, then selectively queries"
-            + " replication, performance, resource, and throughput metrics."
-            + " Uses Sampling for analysis and Elicitation for disambiguation."
-            + " Falls back to gathering all metric categories when Sampling is not supported.",
+            + " replication, performance, resource, and throughput metrics.",
         structuredContent = true,
         annotations = @Tool.Annotations(
             readOnlyHint = true,
@@ -580,9 +567,7 @@ public class DiagnosticTools {
         name = "diagnose_operator_metrics",
         description = "Runs a multi-step metrics diagnostic for a Strimzi operator."
             + " Gathers operator status, then selectively queries reconciliation,"
-            + " resource, and JVM metrics along with operator logs."
-            + " Uses Sampling for analysis."
-            + " Falls back to gathering all data when Sampling is not supported.",
+            + " resource, and JVM metrics along with operator logs.",
         structuredContent = true,
         annotations = @Tool.Annotations(
             readOnlyHint = true,
@@ -661,9 +646,7 @@ public class DiagnosticTools {
             + " Gathers topic status, related topics, cluster health,"
             + " operator logs, events for the topic and its Entity Operator,"
             + " the topic's Kafka Exporter partition metrics and its consumer group lag"
-            + " (last 15 minutes; without a Prometheus backend only a point-in-time sample is returned) in a single call."
-            + " Uses Sampling for LLM analysis and Elicitation for disambiguation."
-            + " Falls back to gathering all data when Sampling is not supported.",
+            + " (last 15 minutes; without a Prometheus backend only a point-in-time sample is returned) in a single call.",
         structuredContent = true,
         annotations = @Tool.Annotations(
             readOnlyHint = true,
@@ -722,9 +705,7 @@ public class DiagnosticTools {
         name = "assess_upgrade_readiness",
         description = "Assesses whether a Kafka cluster is ready for a Strimzi or Kafka upgrade."
             + " Checks cluster health, operator status, pod health, replication,"
-            + " resource headroom, Drain Cleaner, and certificates."
-            + " Uses Sampling for GO/NO-GO verdict and Elicitation for disambiguation."
-            + " Falls back to gathering all data when Sampling is not supported.",
+            + " resource headroom, Drain Cleaner, and certificates.",
         structuredContent = true,
         annotations = @Tool.Annotations(
             readOnlyHint = true,
@@ -781,9 +762,7 @@ public class DiagnosticTools {
         description = "Runs a multi-step security audit of a Kafka cluster."
             + " Gathers listener authentication/TLS configuration, authorization type,"
             + " certificate expiry, the KafkaUser inventory, and the ACL matrix with"
-            + " over-broad grants pre-flagged, in a single call."
-            + " Uses Sampling to produce an LLM security analysis and Elicitation to resolve"
-            + " namespace ambiguity. Falls back to gathering all data when Sampling is not supported.",
+            + " over-broad grants pre-flagged, in a single call.",
         structuredContent = true,
         annotations = @Tool.Annotations(
             readOnlyHint = true,

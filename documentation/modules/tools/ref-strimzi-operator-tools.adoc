@@ -19,6 +19,10 @@ Operators are discovered by the label selector in `mcp.strimzi.operator.selector
 
 *Returns:* List of Strimzi operator deployments with name, namespace, status, version, and readiness
 
+The operator `status` reflects replica readiness only: `HEALTHY` when every desired replica of the Deployment is ready, `DEGRADED` otherwise.
+It does not look at the JVM, so an operator that is ready but spends most of its time in garbage collection, or whose reconciliations fail, is still `HEALTHY`.
+Use `get_strimzi_operator_metrics` or `diagnose_operator_metrics` for JVM, memory and reconciliation health.
+
 .Example
 ----
 List all Strimzi operators

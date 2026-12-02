@@ -37,7 +37,7 @@ import java.util.Objects;
  * @param ageMinutes                    the age of the cluster in minutes
  * @param managedBy                     the Strimzi operator version managing this cluster
  * @param autoRebalance                 auto-rebalance status information from status
- * @param clusterSecurity               cluster security information from status
+ * @param clusterSecurity               security of the internal cluster communication, from status
  * @param reconciliation                reconciliation status tracking (generation vs observedGeneration)
  * @param warnings                      data gathering issues (omitted when empty)
  */
@@ -85,10 +85,14 @@ public record KafkaClusterResponse(
     }
 
     /**
-     * Cluster security status from Kafka status.
+     * Security of the internal communication between the cluster's own components (brokers,
+     * controllers, Cruise Control, operators), from {@code status.clusterSecurity}. It does not
+     * describe the client listeners: a cluster whose client listeners are plain still reports
+     * {@code strimzi-tls}/{@code strimzi-mtls} here. Client-facing security is in {@code listeners},
+     * {@code authentication_enabled} and {@code unauthenticated_listeners}.
      *
-     * @param encryption     encryption status
-     * @param authentication authentication status
+     * @param encryption     encryption type of the internal communication (e.g. {@code strimzi-tls})
+     * @param authentication authentication type of the internal communication (e.g. {@code strimzi-mtls})
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record ClusterSecurityInfo(

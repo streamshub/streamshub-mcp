@@ -63,7 +63,7 @@ Get detailed information about a specific Kafka cluster including status, versio
 * *Security flags* -- `external_access`, `authentication_enabled` (true when at least one listener has authentication), `unauthenticated_listeners` (names of listeners without authentication, omitted when there are none), `authorization_enabled`
 * *Age* -- `creation_time` and `age_minutes`
 * *Auto-rebalance status* -- `auto_rebalance` with `state`, `modes`, and `last_transition_time` (when Cruise Control auto-rebalance is configured)
-* *Cluster security status* -- `cluster_security` with `encryption` and `authentication` values from status
+* *Internal cluster communication security* -- `cluster_security` with the `encryption` and `authentication` types (for example `strimzi-tls` and `strimzi-mtls`) that Strimzi reports in `status.clusterSecurity` for the communication between the cluster's own components. It does not describe client listeners: a cluster whose client listeners are plain still reports TLS here. Use `listeners`, `authentication_enabled` and `unauthenticated_listeners` (or `audit_kafka_security`) for client-facing security.
 * *Reconciliation* -- `reconciliation` object with `generation`, `observed_generation`, and `up_to_date` flag
 * *Warnings* -- data gathering issues, omitted when empty
 

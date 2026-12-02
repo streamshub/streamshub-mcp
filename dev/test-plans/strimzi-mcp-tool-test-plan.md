@@ -168,6 +168,15 @@ Phase 14+ are cross-cutting.
 
 ## Phase 1: Fleet Overview and Discovery
 
+### T1.0 - Server instructions and diagnostic descriptions
+
+Both environments. Read the `initialize` result (MCP Inspector shows it, or raw JSON-RPC `initialize`) and `tools/list`.
+
+**Expected:**
+- [ ] `instructions` name `get_kafka_cluster`, `get_strimzi_kafka_cluster_overview`, `get_kafka_fleet_overview`, `diagnose_*` with examples, the `diagnose-cluster-issue` prompt and `get_kafka_cluster_logs`
+- [ ] No `diagnose_*`, `assess_upgrade_readiness`, `audit_kafka_security` or `compare_kafka_clusters` description mentions Sampling or Elicitation
+- [ ] Manual, LLM client: "Tell me about Kafka cluster mcp-cluster" leads to `get_kafka_cluster` or `get_strimzi_kafka_cluster_overview` as the first tool call; note which (client-dependent, not a pass/fail check)
+
 ### T1.1 - Fleet Overview (all namespaces)
 
 ```
@@ -208,7 +217,7 @@ Parameters: {}
 - [ ] If `--mirror-maker` deployed: also contains `mcp-cluster-mirror` (namespace: `strimzi-kafka-mirror`)
 - [ ] Each object has: name, namespace, `readiness`, `kafka_version` (`4.3.1`), listeners
 - [ ] Each entry includes: `running_kafka_version`, `kafka_metadata_version`, `operator_last_successful_version`, `cluster_id`
-- [ ] Each entry includes: `cluster_security` (encryption, authentication)
+- [ ] Each entry includes: `cluster_security` (encryption, authentication); the values describe the internal cluster communication (`strimzi-tls`/`strimzi-mtls`) even though `mcp-cluster` has a plain client listener
 - [ ] `auto_rebalance` is absent (Strimzi only sets `status.autoRebalance` when `spec.cruiseControl.autoRebalance` is configured, which the dev cluster does not do)
 - [ ] Each entry includes: `reconciliation` (generation, observed_generation, up_to_date)
 
