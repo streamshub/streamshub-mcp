@@ -183,6 +183,22 @@ class StrimziOperatorMetricsServiceTest {
     }
 
     @Test
+    @DisplayName("A metrics provider failure propagates with its message instead of an empty response")
+    void getOperatorMetrics_providerFails_propagatesFailure() {
+        Pod pod = createPod("strimzi-cluster-operator-abc123", "kafka-system");
+        when(strimziOperatorService.findClusterOperatorPods("kafka-system", null))
+            .thenReturn(List.of(pod));
+        when(metricsQueryService.queryMetrics(anyList(), anyMap(), anyMap(), anyList(), any(), any(), any(), any()))
+            .thenThrow(new IllegalStateException("Prometheus query failed: connection refused"));
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+            () -> strimziOperatorMetricsService.getOperatorMetrics(
+                "kafka-system", null, null, "reconciliation", null, null, null, null, null, null));
+
+        assertEquals("Prometheus query failed: connection refused", ex.getMessage());
+    }
+
+    @Test
     void operatorPodsInMultipleNamespacesWithoutClusterName() {
         Pod pod1 = createPod("strimzi-cluster-operator-abc", "ns-a");
         Pod pod2 = createPod("strimzi-cluster-operator-def", "ns-b");
