@@ -12,7 +12,7 @@ Choose how the server collects logs from your Kafka pods.
 |===
 |Property |Default |Description
 
-|`mcp.log.provider` |`streamshub-kubernetes` |Log provider: `streamshub-kubernetes`, `streamshub-loki`, or `streamshub-opensearch`
+|`mcp.log.provider` |`streamshub-kubernetes` |Log provider: `streamshub-kubernetes`, `streamshub-loki`, or `streamshub-opensearch`. The value is checked when the server starts: a value that matches no provider is logged as an ERROR that lists the valid values, and the log tools then fail once with the same message instead of once per pod. The server still starts, so the other tools keep working.
 |`mcp.log.tail-lines` |`200` |Default number of log lines to retrieve per pod
 |===
 
@@ -20,6 +20,8 @@ Choose how the server collects logs from your Kafka pods.
 
 The default provider reads logs directly from Kubernetes pods through the API.
 No additional configuration is required.
+The pod log API can start at `startTime` but cannot stop at `endTime`: for a window that ended in the past, the logs include lines up to now, the newest `tailLines` of them are kept, and `warnings` says so.
+Use the Loki or OpenSearch provider to read a past window exactly.
 
 To change the default number of log lines:
 

@@ -1838,6 +1838,7 @@ Parameters: { "clusterName": "mcp-cluster" }
 - [ ] Returns broker metrics from `mcp-cluster`; without `category` the tool returns the `replication` category only (there is no "all categories" mode)
 - [ ] Repeating the call with `"category"` set to `throughput`, `performance` and `resources` returns data for each
 - [ ] Each metric has interpretation hints
+- [ ] No `message` contains `No samples from`: with `throughput` the controller-only pods return no samples, which is not reported because they are compared only with other controllers
 
 ### T14.2 - Get Kafka Metrics (replication)
 
@@ -1889,6 +1890,8 @@ Parameters: {
 - [ ] Returns time-series metrics for the last 30 minutes
 - [ ] Data points spaced ~60 seconds apart
 - [ ] Throughput values present (bytes in/out rates)
+- [ ] With the Prometheus provider (the dev default), `message` does not mention an ignored range
+- [ ] With the pod-scraping provider (`MCP_METRICS_PROVIDER=streamshub-pod-scraping`), `message` ends with `The pod-scraping metrics provider returns current values only: the requested time range was ignored.`
 
 ### T14.4 - Get Kafka Exporter Metrics
 
@@ -2412,6 +2415,57 @@ Parameters: { "clusterName": "mcp-cluster", "namespace": "strimzi-kafka", "since
 **Expected:**
 - [ ] With the Kubernetes log provider: success with the newest lines (40,000,000 minutes overflowed `int` seconds and became a negative window before; it is now capped at about 68 years)
 - [ ] `[OpenShift]` `[kind]` with the Loki provider: a failed tool response whose reason is Loki's time-range limit message (such as `the query time range exceeds the limit ...`, see the Loki 400 troubleshooting), not a negative-window error
+
+### T16.10 - Provider name that matches no provider
+
+Setup (restore afterwards with the original values, `streamshub-loki` and `streamshub-prometheus` on the dev deployment):
+
+```
+kubectl -n streamshub-mcp set env deploy/streamshub-mcp-strimzi MCP_LOG_PROVIDER=streamshub-lokki MCP_METRICS_PROVIDER=streamshub-prometheuss
+kubectl -n streamshub-mcp rollout status deploy/streamshub-mcp-strimzi --timeout=300s
+kubectl -n streamshub-mcp logs deploy/streamshub-mcp-strimzi | grep -E "No (log|metrics) provider"
+```
+
+```
+Tool: get_kafka_cluster_logs
+Parameters: { "clusterName": "mcp-cluster", "namespace": "strimzi-kafka", "tailLines": 5 }
+Tool: get_kafka_metrics
+Parameters: { "clusterName": "mcp-cluster", "namespace": "strimzi-kafka" }
+```
+
+**Expected:**
+- [ ] The server becomes Ready; its log has two ERROR lines at startup, before any tool call: `No log provider matches mcp.log.provider='streamshub-lokki'. Set it to one of the bundled providers: streamshub-kubernetes, streamshub-loki, streamshub-opensearch. Log tools fail until this is fixed.` and the metrics one naming `streamshub-pod-scraping, streamshub-prometheus`
+- [ ] `get_kafka_cluster_logs` is a failed tool response with exactly the log message above (once, no pod names, no class names)
+- [ ] `get_kafka_metrics` is a failed tool response starting with `No metrics provider configured: no provider matches mcp.metrics.provider='streamshub-prometheuss'`
+- [ ] `list_kafka_clusters` still works
+
+### T16.11 - Kubernetes log provider and a past endTime
+
+Setup: `kubectl -n streamshub-mcp set env deploy/streamshub-mcp-strimzi MCP_LOG_PROVIDER=streamshub-kubernetes` and wait for the rollout; restore `MCP_LOG_PROVIDER=streamshub-loki` afterwards.
+
+```
+Tool: get_kafka_cluster_logs
+Parameters: { "clusterName": "mcp-cluster", "namespace": "strimzi-kafka", "startTime": "<now - 2h, ISO 8601>", "endTime": "<now - 1h, ISO 8601>", "tailLines": 5 }
+```
+
+**Expected:**
+- [ ] `warnings` holds one entry starting with `The Kubernetes log provider cannot stop at endTime <endTime>`
+- [ ] With `endTime` in the future, or with the Loki provider, there is no such entry
+
+### T16.12 - Metrics from a pod that cannot be scraped
+
+Covered by unit tests (`MetricsQueryServiceTest`, `KafkaMetricsServiceTest`); a live check needs one broker of `mcp-cluster`
+to stop answering on its metrics port, which the dev environment does not set up. When it can be arranged (for example a
+NetworkPolicy that denies ingress to the metrics port of one `broker-np1` pod on a CNI that enforces it, pod-scraping
+provider):
+
+```
+Tool: get_kafka_metrics
+Parameters: { "clusterName": "mcp-cluster", "namespace": "strimzi-kafka", "category": "throughput" }
+```
+
+**Expected:**
+- [ ] `message` contains `No samples from 1 of <n> pods (strimzi-kafka/<that pod>)`, and the time series cover the other brokers
 
 ---
 

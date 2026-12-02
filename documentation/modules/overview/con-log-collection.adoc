@@ -72,6 +72,9 @@ With `filter` or `keywords`, searches only the last `mcp.log.loki.filter-lookbac
 With `filter` or `keywords`, searches only the last `mcp.log.opensearch.filter-lookback` (default 1 hour) and adds a note about it to `warnings`.
 |===
 
+With `startTime` and `endTime`, Loki and OpenSearch return the lines of that window.
+The Kubernetes provider starts at `startTime` but cannot stop at `endTime`, because the pod log API has no end bound: when `endTime` is in the past, the result also holds the lines logged after it, `tailLines` keeps the newest lines, and `warnings` carries a note that starts with `The Kubernetes log provider cannot stop at endTime`.
+
 == Pods whose logs cannot be read
 
 When the logs of some pods cannot be read, the log tools return the logs of the other pods, count the failed pods in `failed_pods`, and add a `warnings` entry for each distinct reason.

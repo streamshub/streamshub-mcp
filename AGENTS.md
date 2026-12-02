@@ -189,6 +189,13 @@ Generic, domain-agnostic building blocks shared by every module.
   regex with `|` (for example `Produce|FetchConsumer|`) to keep metrics without that label in the same query.
   Scope a component's query with `ComponentScope.matchers(label, value)` (`label=~"value|"`), since components of
   one cluster share names such as `jvm_*`; the empty alternative keeps series from setups without the `strimzi_io_*` relabeling.
+  Build the response's `MetricsCompleteness` with `MetricsQueryService.completeness(truncated, rawSamples, peerGroups,
+  range...)` on the raw samples, before any service-side filtering, and pass it to the `*MetricsResponse.of()` factory.
+  It carries the sample-limit truncation and notes for pods without samples (found by comparing the targets with the
+  samples' `pod` label within each peer group, so pass brokers and controller-only nodes, or Cluster and Entity
+  Operator, as separate groups) and for a range served as current values by the pod-scraping provider (derived from
+  `mcp.metrics.provider`; the `MetricsProvider` SPI has no hook for either). `MetricsQueryService` and
+  `LogCollectionService` are `@Startup` beans that log an ERROR at boot when their provider property matches no bean.
 - **Metrics aggregation** uses `AggregatedTimeSeries.fromSamples(samples, level)` to group and average
   metric samples by `AggregationLevel` (PARTITION → TOPIC → BROKER → CLUSTER). `MetricLabelFilter.labelsForAggregation()`
   strips labels at each level. Each `*MetricCategories` class defines `maxGranularity(category)` per category so the

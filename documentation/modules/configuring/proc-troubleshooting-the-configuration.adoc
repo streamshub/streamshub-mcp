@@ -4,6 +4,18 @@
 [id='proc-troubleshooting-the-configuration-{context}']
 = Troubleshooting the configuration
 
+== Provider not found
+
+If a log or metrics tool fails with `No log provider matches mcp.log.provider='<value>'` or `No metrics provider configured: no provider matches mcp.metrics.provider='<value>'`, the property names no provider of the server.
+The server logs the same message as an ERROR when it starts, and keeps running so the other tools work.
+Check the value against the list in the message (`streamshub-kubernetes`, `streamshub-loki` or `streamshub-opensearch` for logs; `streamshub-pod-scraping` or `streamshub-prometheus` for metrics):
+
+[source,bash]
+----
+kubectl -n streamshub-mcp logs deployment/streamshub-mcp-strimzi | grep -E "No (log|metrics) provider"
+kubectl -n streamshub-mcp set env deployment/streamshub-mcp-strimzi --list | grep -E "MCP_(LOG|METRICS)_PROVIDER"
+----
+
 == Loki connection issues
 
 If you cannot connect to Loki:

@@ -34,6 +34,14 @@ The check applies to every metrics provider, so a call gives the same result wit
 When Prometheus rejects a query for another reason, the error carries Prometheus's own message.
 ====
 
+[NOTE]
+====
+The `message` of a metrics response says when the data has gaps:
+
+* `No samples from <n> of <m> pods (<namespace>/<pod>, ...)`: some pods returned no sample, because their scrape failed, the backend has no series for them, or they do not expose the requested metrics. Aggregated values then cover the other pods only. A pod is compared only with pods of its own kind (brokers, controller-only nodes, the Cluster Operator, the Entity Operator), and only when another pod of that kind returned samples, so controllers without broker metrics, or a single pod without data, are not reported. The note is left out when the result was truncated at `mcp.metrics.max-samples`.
+* `The pod-scraping metrics provider returns current values only: the requested time range was ignored.`: a range query (`rangeMinutes`, or `startTime` and `endTime`) with `mcp.metrics.provider=streamshub-pod-scraping`.
+====
+
 == get_kafka_metrics
 
 Retrieves Prometheus metrics from Kafka cluster pods by category or explicit metric names.
