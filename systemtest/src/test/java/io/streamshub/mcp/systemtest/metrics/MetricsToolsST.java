@@ -170,6 +170,33 @@ class MetricsToolsST extends AbstractST {
                 // Every name the replication catalog advertises must actually come back —
                 // this is what catches a metric name that no longer exists on the broker.
                 assertAllMetricsPresent(root, root.path("provider").asText(), CatalogNames.KAFKA_REPLICATION);
+                assertFalse(root.path("message").asText().contains("No samples from"),
+                    "Every Kafka node pod was scraped, so no pod should be reported without samples");
+            })
+            .thenAssertResults();
+    }
+
+    @Test
+    @Story("get_kafka_metrics with rangeMinutes says the pod-scraping provider returned current values")
+    void testGetKafkaMetricsRangeIgnoredByPodScraping() {
+        // Throughput metrics are broker-only: the controller pool returns none, which is not a gap.
+        Map<String, Object> args = Map.of(
+            "clusterName", Constants.KAFKA_CLUSTER_NAME,
+            "category", "throughput",
+            "rangeMinutes", 5);
+        mcpClient.when()
+            .toolsCall("get_kafka_metrics", args, response -> {
+                JsonNode root = assertToolSuccess(response);
+                LOGGER.info("get_kafka_metrics throughput range response (length={})",
+                    response.content().getFirst().asText().text().length());
+
+                assertEquals(Constants.KAFKA_CLUSTER_NAME, root.path("cluster_name").asText(), "cluster_name should match");
+                assertEquals("streamshub-pod-scraping", root.path("provider").asText());
+                String message = root.path("message").asText();
+                assertTrue(message.contains("returns current values only: the requested time range was ignored"),
+                    "message should say the range was ignored: " + message);
+                assertFalse(message.contains("No samples from"),
+                    "controller pods without broker metrics must not be reported: " + message);
             })
             .thenAssertResults();
     }

@@ -13,6 +13,7 @@ import io.streamshub.mcp.common.service.metrics.MetricsQueryService;
 import io.streamshub.mcp.common.util.InputUtils;
 import io.streamshub.mcp.common.util.McpErrors;
 import io.streamshub.mcp.common.util.TimeRangeValidator;
+import io.streamshub.mcp.common.util.metrics.MetricsCompleteness;
 import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.config.metrics.KafkaBridgeMetricCategories;
 import io.streamshub.mcp.strimzi.dto.metrics.KafkaBridgeMetricsResponse;
@@ -139,6 +140,8 @@ public class KafkaBridgeMetricsService {
             ComponentScope.matchers("strimzi_io_component_type", StrimziConstants.ComponentTypes.KAFKA_BRIDGE),
             resolvedMetrics, rangeMinutes, startTime, endTime, stepSeconds);
         boolean truncated = metricsQueryService.reachedSampleLimit(samples);
+        MetricsCompleteness completeness = metricsQueryService.completeness(
+            truncated, samples, List.of(podTargets), rangeMinutes, startTime, endTime);
 
         List<String> effectiveCategories = new ArrayList<>(categories);
         if (effectiveCategories.isEmpty() && (metricNames == null || metricNames.isBlank())) {
@@ -162,6 +165,6 @@ public class KafkaBridgeMetricsService {
         }
         return KafkaBridgeMetricsResponse.of(name, resolvedNs,
             metricsQueryService.providerName(), effectiveCategories, samples, interpretation, level,
-            truncated ? metricsQueryService.maxSamples() : null);
+            completeness);
     }
 }

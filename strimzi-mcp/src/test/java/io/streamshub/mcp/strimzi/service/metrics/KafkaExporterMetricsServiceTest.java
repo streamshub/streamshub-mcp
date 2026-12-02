@@ -34,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
@@ -67,6 +68,9 @@ class KafkaExporterMetricsServiceTest {
         kafkaExporterMetricsService = new KafkaExporterMetricsService();
         setField(kafkaExporterMetricsService, "k8sService", k8sService);
         setField(kafkaExporterMetricsService, "metricsQueryService", metricsQueryService);
+        // The data-gap notes are computed by the real service from the stubbed accessors.
+        when(metricsQueryService.completeness(anyBoolean(), any(), any(), any(), any(), any())).thenCallRealMethod();
+        when(metricsQueryService.podsWithoutSamples(any(), any())).thenCallRealMethod();
         setField(kafkaExporterMetricsService, "kafkaService", kafkaService);
 
         when(metricsQueryService.providerName()).thenReturn("pod-scraping");

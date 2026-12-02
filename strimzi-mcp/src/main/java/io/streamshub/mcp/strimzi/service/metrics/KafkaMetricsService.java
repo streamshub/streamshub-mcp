@@ -13,6 +13,7 @@ import io.streamshub.mcp.common.service.metrics.MetricsQueryService;
 import io.streamshub.mcp.common.util.InputUtils;
 import io.streamshub.mcp.common.util.McpErrors;
 import io.streamshub.mcp.common.util.TimeRangeValidator;
+import io.streamshub.mcp.common.util.metrics.MetricsCompleteness;
 import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.config.metrics.KafkaMetricCategories;
 import io.streamshub.mcp.strimzi.dto.metrics.KafkaMetricsResponse;
@@ -166,6 +167,8 @@ public class KafkaMetricsService {
         List<MetricSample> samples = metricsQueryService.queryMetrics(
             podTargets, labelMatchers, regexMatchers, resolvedMetrics, rangeMinutes, startTime, endTime, stepSeconds);
         boolean truncated = metricsQueryService.reachedSampleLimit(samples);
+        MetricsCompleteness completeness = metricsQueryService.completeness(
+            truncated, samples, peerGroupsByRole(pods), rangeMinutes, startTime, endTime);
 
         samples = filterByKafkaNodePods(samples, pods);
         samples = filterByRequestTypes(samples, types);
@@ -203,7 +206,7 @@ public class KafkaMetricsService {
         AggregationLevel level = resolveAggregation(cat, metricNames, aggregation);
         return KafkaMetricsResponse.of(name, resolvedNs,
             metricsQueryService.providerName(), effectiveCategories, samples, interpretation, level,
-            truncated ? metricsQueryService.maxSamples() : null);
+            completeness);
     }
 
     private List<Pod> findKafkaNodePods(final String namespace, final String clusterName) {
@@ -220,6 +223,20 @@ public class KafkaMetricsService {
                     && StrimziConstants.ComponentTypes.BROKER_TYPES.contains(componentType);
             })
             .toList();
+    }
+
+    /**
+     * Groups the Kafka node pods into brokers and controller-only nodes. The two kinds expose different
+     * metrics (a controller has no replica manager or topic metrics), so a pod without samples is
+     * compared only with pods of its own kind.
+     */
+    static List<List<PodTarget>> peerGroupsByRole(final List<Pod> pods) {
+        Map<Boolean, List<PodTarget>> byRole = pods.stream().collect(Collectors.partitioningBy(
+            pod -> pod.getMetadata().getLabels() != null
+                && "true".equals(pod.getMetadata().getLabels().get(StrimziConstants.Labels.BROKER_ROLE)),
+            Collectors.mapping(pod -> PodTarget.of(pod.getMetadata().getNamespace(), pod.getMetadata().getName()),
+                Collectors.toList())));
+        return List.of(byRole.get(true), byRole.get(false));
     }
 
     private static String unavailableMessage(final List<String> unavailable, final String clusterName) {

@@ -13,6 +13,7 @@ import io.streamshub.mcp.common.service.metrics.MetricsQueryService;
 import io.streamshub.mcp.common.util.InputUtils;
 import io.streamshub.mcp.common.util.McpErrors;
 import io.streamshub.mcp.common.util.TimeRangeValidator;
+import io.streamshub.mcp.common.util.metrics.MetricsCompleteness;
 import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.config.metrics.CruiseControlMetricCategories;
 import io.streamshub.mcp.strimzi.dto.metrics.CruiseControlMetricsResponse;
@@ -136,6 +137,8 @@ public class CruiseControlMetricsService {
             ComponentScope.matchers("strimzi_io_component_type", StrimziConstants.ComponentTypes.KAFKA_CRUISE_CONTROL),
             resolvedMetrics, rangeMinutes, startTime, endTime, stepSeconds);
         boolean truncated = metricsQueryService.reachedSampleLimit(samples);
+        MetricsCompleteness completeness = metricsQueryService.completeness(
+            truncated, samples, List.of(podTargets), rangeMinutes, startTime, endTime);
 
         // Build interpretation from effective categories
         List<String> effectiveCategories = new ArrayList<>(categories);
@@ -160,6 +163,6 @@ public class CruiseControlMetricsService {
         }
         return CruiseControlMetricsResponse.of(name, resolvedNs,
             metricsQueryService.providerName(), effectiveCategories, samples, interpretation, level,
-            truncated ? metricsQueryService.maxSamples() : null);
+            completeness);
     }
 }

@@ -9,6 +9,7 @@ import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.streamshub.mcp.common.dto.metrics.AggregationLevel;
 import io.streamshub.mcp.common.dto.metrics.MetricSample;
+import io.streamshub.mcp.common.util.metrics.MetricsCompleteness;
 import io.streamshub.mcp.strimzi.dto.metrics.KafkaExporterMetricsResponse;
 import io.streamshub.mcp.strimzi.service.metrics.KafkaExporterMetricsService;
 import io.streamshub.mcp.strimzi.service.operator.StrimziEventsService;
@@ -131,6 +132,7 @@ class KafkaTopicDiagnosticScopingTest {
         return KafkaExporterMetricsResponse.of("my-cluster", "kafka", "streamshub-pod-scraping", List.of(),
             List.of(MetricSample.of("kafka_consumergroup_lag", Map.of("topic", "orders", "consumergroup", "billing"),
                 42.0)),
-            null, AggregationLevel.TOPIC, truncatedAtLimit);
+            null, AggregationLevel.TOPIC,
+            truncatedAtLimit != null ? MetricsCompleteness.truncatedAt(truncatedAtLimit) : null);
     }
 }

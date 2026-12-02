@@ -17,6 +17,7 @@ import io.streamshub.mcp.strimzi.service.kafkaconnect.KafkaConnectService;
 import io.strimzi.api.ResourceLabels;
 import io.strimzi.api.kafka.model.connect.KafkaConnect;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -34,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
@@ -66,6 +68,9 @@ class KafkaConnectMetricsServiceTest {
         kafkaConnectMetricsService = new KafkaConnectMetricsService();
         setField(kafkaConnectMetricsService, "k8sService", k8sService);
         setField(kafkaConnectMetricsService, "metricsQueryService", metricsQueryService);
+        // The data-gap notes are computed by the real service from the stubbed accessors.
+        when(metricsQueryService.completeness(anyBoolean(), any(), any(), any(), any(), any())).thenCallRealMethod();
+        when(metricsQueryService.podsWithoutSamples(any(), any())).thenCallRealMethod();
         setField(kafkaConnectMetricsService, "kafkaConnectService", kafkaConnectService);
 
         when(metricsQueryService.providerName()).thenReturn("pod-scraping");
@@ -289,6 +294,25 @@ class KafkaConnectMetricsServiceTest {
             "kafka", "my-connect", null, null, null, null, null, null, null);
 
         assertEquals("cluster", response.aggregation());
+    }
+
+    @Test
+    @DisplayName("getKafkaConnectMetrics names the worker that returned no samples")
+    void getKafkaConnectMetrics_workerWithoutSamples_notesThatWorker() {
+        when(kafkaConnectService.findKafkaConnect("kafka", "my-connect"))
+            .thenReturn(createConnect("my-connect", "kafka"));
+        when(k8sService.queryResourcesByLabels(eq(Pod.class), eq("kafka"), anyMap()))
+            .thenReturn(List.of(createConnectPod("my-connect-connect-0", "kafka", "my-connect"),
+                createConnectPod("my-connect-connect-1", "kafka", "my-connect")));
+        when(metricsQueryService.queryMetrics(anyList(), anyMap(), anyMap(), anyList(), isNull(), isNull(), isNull(), isNull()))
+            .thenReturn(List.of(MetricSample.of("kafka_connect_worker_connector_count",
+                Map.of("namespace", "kafka", "pod", "my-connect-connect-0"), 2.0)));
+
+        KafkaConnectMetricsResponse response = kafkaConnectMetricsService.getKafkaConnectMetrics(
+            "kafka", "my-connect", "worker", null, null, null, null, null, null);
+
+        assertTrue(response.message().contains("No samples from 1 of 2 pods (kafka/my-connect-connect-1)"),
+            response.message());
     }
 
     private KafkaConnect createConnect(final String name, final String namespace) {

@@ -24,6 +24,11 @@ public final class StrimziConstants {
          */
         public static final String POOL_NAME = "strimzi.io/pool-name";
 
+        /**
+         * Strimzi label key set to {@code "true"} on Kafka node pods that have the broker role.
+         */
+        public static final String BROKER_ROLE = "strimzi.io/broker-role";
+
         private Labels() {
         }
     }

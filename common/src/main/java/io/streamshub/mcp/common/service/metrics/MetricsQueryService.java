@@ -9,6 +9,7 @@ import io.streamshub.mcp.common.dto.metrics.MetricsQueryParams;
 import io.streamshub.mcp.common.dto.metrics.PodTarget;
 import io.streamshub.mcp.common.util.InputUtils;
 import io.streamshub.mcp.common.util.McpErrors;
+import io.streamshub.mcp.common.util.metrics.MetricsCompleteness;
 import io.streamshub.mcp.common.util.metrics.PerMetricSampleLimit;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -18,8 +19,11 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * General-purpose metrics query service that delegates to a pluggable {@link MetricsProvider}.
@@ -31,6 +35,12 @@ public class MetricsQueryService {
 
     private static final Logger LOG = Logger.getLogger(MetricsQueryService.class);
     private static final int SECONDS_PER_MINUTE = 60;
+
+    /** Id of the pod-scraping provider ({@code mcp.metrics.provider}), which reads current values only. */
+    static final String POD_SCRAPING_PROVIDER = "streamshub-pod-scraping";
+
+    /** Label that names the pod a sample came from (added at scrape time by both bundled providers). */
+    private static final String POD_LABEL = "pod";
 
     /**
      * Most points per series a range query may return. Prometheus (and Thanos) reject a query whose
@@ -90,6 +100,88 @@ public class MetricsQueryService {
      */
     public boolean reachedSampleLimit(final List<MetricSample> samples) {
         return PerMetricSampleLimit.reachedLimit(samples, maxSamples);
+    }
+
+    /**
+     * Lists the requested pods that returned no sample, by comparing the targets with the {@code pod}
+     * label of the samples. A pod is missing when its scrape failed, when the backend has no series for
+     * it, or when it does not expose any of the requested metrics; the samples cannot tell these apart.
+     *
+     * @param podTargets the pods the query asked for
+     * @param rawSamples the samples returned by {@link #queryMetrics}, before any filtering by the caller
+     * @return the missing pods as {@code namespace/pod}, in target order; empty when every pod returned
+     *         samples, or when no sample carries a {@code pod} label (so pods cannot be told apart)
+     */
+    public List<String> podsWithoutSamples(final List<PodTarget> podTargets, final List<MetricSample> rawSamples) {
+        if (podTargets == null || podTargets.isEmpty() || rawSamples == null) {
+            return List.of();
+        }
+        Set<String> seenPods = new LinkedHashSet<>();
+        for (MetricSample sample : rawSamples) {
+            String pod = sample.labels() != null ? sample.labels().get(POD_LABEL) : null;
+            if (pod != null && !pod.isEmpty()) {
+                seenPods.add(pod);
+            }
+        }
+        if (seenPods.isEmpty()) {
+            return List.of();
+        }
+        Set<String> missing = new LinkedHashSet<>();
+        for (PodTarget target : podTargets) {
+            if (!seenPods.contains(target.podName())) {
+                missing.add(target.namespace() + "/" + target.podName());
+            }
+        }
+        return List.copyOf(missing);
+    }
+
+    /**
+     * Describes the gaps in a query result for the response message: the per-metric sample limit, the
+     * pods that returned no sample, and a time range that the pod-scraping provider ignored.
+     *
+     * <p>Pods are compared within each peer group only: a pod without samples is reported when another
+     * pod of its group returned samples. Pods of different kinds, such as KRaft controllers and brokers,
+     * expose different metrics, so a controller without broker metrics is not a gap. A group in which no
+     * pod returned samples is not reported. Missing pods are not reported for a truncated result either,
+     * because the sample limit, not the pod, may have dropped them.</p>
+     *
+     * @param truncated    whether {@link #reachedSampleLimit} is true for the raw samples
+     * @param rawSamples   the samples returned by {@link #queryMetrics}, before any filtering by the caller
+     * @param peerGroups   the requested pod targets, grouped by kind
+     * @param rangeMinutes the requested relative range, or null
+     * @param startTime    the requested absolute start time, or null
+     * @param endTime      the requested absolute end time, or null
+     * @return the completeness to pass to the response factory
+     */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public MetricsCompleteness completeness(final boolean truncated, final List<MetricSample> rawSamples,
+                                            final List<List<PodTarget>> peerGroups,
+                                            final Integer rangeMinutes, final String startTime,
+                                            final String endTime) {
+        List<String> notes = new ArrayList<>();
+        if (!truncated && peerGroups != null) {
+            Set<String> requestedPods = new LinkedHashSet<>();
+            List<String> missing = new ArrayList<>();
+            for (List<PodTarget> group : peerGroups) {
+                group.forEach(t -> requestedPods.add(t.namespace() + "/" + t.podName()));
+                List<String> groupMissing = podsWithoutSamples(group, rawSamples);
+                long distinctPods = group.stream().map(PodTarget::podName).distinct().count();
+                if (!groupMissing.isEmpty() && groupMissing.size() < distinctPods) {
+                    missing.addAll(groupMissing);
+                }
+            }
+            if (!missing.isEmpty()) {
+                notes.add(String.format("No samples from %d of %d pods (%s): the scrape failed or the pod"
+                        + " does not expose the requested metrics, so aggregated values may be incomplete.",
+                    missing.size(), requestedPods.size(), String.join(", ", missing)));
+            }
+        }
+        if (POD_SCRAPING_PROVIDER.equals(providerName())
+                && (rangeMinutes != null && rangeMinutes > 0 || startTime != null && endTime != null)) {
+            notes.add("The pod-scraping metrics provider returns current values only:"
+                + " the requested time range was ignored.");
+        }
+        return new MetricsCompleteness(truncated ? maxSamples() : null, notes);
     }
 
     /**
