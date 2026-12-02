@@ -5,6 +5,7 @@
 package io.streamshub.mcp.strimzi.service.kafka;
 
 import io.streamshub.mcp.common.config.KubernetesConstants;
+import io.streamshub.mcp.common.service.KubernetesQueryException;
 import io.streamshub.mcp.common.service.KubernetesResourceService;
 import io.streamshub.mcp.common.util.ExceptionUtils;
 import io.streamshub.mcp.common.util.InputUtils;
@@ -325,7 +326,18 @@ public class KafkaClusterOverviewService {
         }
     }
 
+    /**
+     * Builds a {@code "section: lookup failed: reason"} warning. The reason is the message of the first
+     * {@link KubernetesQueryException} in the cause chain (for example {@code Failed to query Deployment
+     * by app=strimzi across all namespaces (403 Forbidden)}), not the raw Kubernetes client message with
+     * the API server URL and the full status object.
+     */
     private static String warning(final String section, final Exception e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof KubernetesQueryException kqe && kqe.getMessage() != null) {
+                return section + ": lookup failed: " + kqe.getMessage();
+            }
+        }
         return section + ": lookup failed: " + ExceptionUtils.rootCauseMessage(e);
     }
 

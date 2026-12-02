@@ -4,10 +4,12 @@
  */
 package io.streamshub.mcp.strimzi.service.kafka;
 
+import io.fabric8.kubernetes.client.KubernetesClientException;
 import io.quarkiverse.mcp.server.McpException;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.streamshub.mcp.common.dto.ReplicasInfo;
+import io.streamshub.mcp.common.service.KubernetesQueryException;
 import io.streamshub.mcp.common.service.KubernetesResourceService;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaClusterOverviewResponse;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaClusterResponse;
@@ -267,6 +269,22 @@ class KafkaClusterOverviewServiceTest {
             default -> response.drainCleaner();
         };
         assertNull(value, "A failed lookup omits the section");
+    }
+
+    @Test
+    @DisplayName("getOverview_kubernetesQueryFails_warnsWithQueryMessageNotRawClientMessage")
+    void getOverview_kubernetesQueryFails_warnsWithQueryMessageNotRawClientMessage() {
+        KubernetesClientException raw = new KubernetesClientException(
+            "Failure executing: GET at: https://10.96.0.1:443/apis/apps/v1/deployments?labelSelector=app%3Dstrimzi."
+                + " Message: deployments.apps is forbidden. Received status: Status(apiVersion=v1, code=403, ...)",
+            403, null);
+        when(operatorService.listOperators(any())).thenThrow(new KubernetesQueryException(
+            "Failed to query Deployment by app=strimzi across all namespaces (403 Forbidden)", raw));
+
+        KafkaClusterOverviewResponse response = overviewService.getOverview(NS, CLUSTER);
+
+        assertEquals(List.of("operator: lookup failed: Failed to query Deployment by app=strimzi"
+            + " across all namespaces (403 Forbidden)"), response.warnings());
     }
 
     @Test
