@@ -20,27 +20,35 @@ class LogCollectionParamsTest {
 
     @Test
     @DisplayName("Minutes are converted to seconds")
-    void toSeconds_minutes_returnsSeconds() {
+    void testToSecondsMinutesReturnsSeconds() {
         assertEquals(1800, LogCollectionParams.toSeconds(30));
     }
 
     @Test
     @DisplayName("Null minutes stay null")
-    void toSeconds_null_returnsNull() {
+    void testToSecondsNullReturnsNull() {
         assertNull(LogCollectionParams.toSeconds(null));
     }
 
     @Test
     @DisplayName("A window whose seconds overflow int is capped instead of turning negative")
-    void toSeconds_overflowingMinutes_capsAtIntMax() {
+    void testToSecondsOverflowingMinutesCapsAtIntMax() {
         // 35,791,395 minutes * 60 = 2,147,483,700 > Integer.MAX_VALUE; int arithmetic gave -2,147,483,596.
         assertEquals(Integer.MAX_VALUE, LogCollectionParams.toSeconds(35_791_395));
         assertEquals(Integer.MAX_VALUE, LogCollectionParams.toSeconds(Integer.MAX_VALUE));
     }
 
     @Test
+    @DisplayName("A large negative window is capped instead of wrapping to a positive value")
+    void testToSecondsLargeNegativeMinutesCapsAtIntMin() {
+        // -35,791,395 minutes * 60 = -2,147,483,700 < Integer.MIN_VALUE; int arithmetic wrapped positive.
+        assertEquals(Integer.MIN_VALUE, LogCollectionParams.toSeconds(-35_791_395));
+        assertEquals(Integer.MIN_VALUE, LogCollectionParams.toSeconds(Integer.MIN_VALUE));
+    }
+
+    @Test
     @DisplayName("The builder's sinceMinutes sets sinceSeconds without overflow")
-    void builderSinceMinutes_largeValue_setsCappedSinceSeconds() {
+    void testBuilderSinceMinutesLargeValueSetsCappedSinceSeconds() {
         assertEquals(Integer.MAX_VALUE,
             LogCollectionParams.builder(10).sinceMinutes(100_000_000).build().sinceSeconds());
         assertEquals(600, LogCollectionParams.builder(10).sinceMinutes(10).build().sinceSeconds());

@@ -37,7 +37,7 @@ class ExceptionUtilsTest {
 
     @Test
     @DisplayName("A plain-text body is appended to the status message")
-    void backendErrorMessage_plainTextBody_appendsBody() {
+    void testBackendErrorMessagePlainTextBodyAppendsBody() {
         String message = ExceptionUtils.backendErrorMessage(httpError("max entries limit per query exceeded\n"));
 
         assertEquals(STATUS + ": max entries limit per query exceeded", message);
@@ -45,7 +45,7 @@ class ExceptionUtilsTest {
 
     @Test
     @DisplayName("The Prometheus error field is taken from a JSON body")
-    void backendErrorMessage_prometheusJsonBody_appendsErrorField() {
+    void testBackendErrorMessagePrometheusJsonBodyAppendsErrorField() {
         String body = "{\"status\":\"error\",\"errorType\":\"bad_data\",\"error\":\"invalid parameter \\\"step\\\"\"}";
 
         assertEquals(STATUS + ": invalid parameter \"step\"", ExceptionUtils.backendErrorMessage(httpError(body)));
@@ -53,7 +53,7 @@ class ExceptionUtilsTest {
 
     @Test
     @DisplayName("The OpenSearch error reason is used when there is no root cause")
-    void backendErrorMessage_openSearchJsonWithoutRootCause_appendsReason() {
+    void testBackendErrorMessageOpenSearchJsonWithoutRootCauseAppendsReason() {
         String body = "{\"error\":{\"type\":\"index_not_found_exception\",\"reason\":\"no such index [logs-x]\"},"
             + "\"status\":404}";
 
@@ -62,21 +62,21 @@ class ExceptionUtilsTest {
 
     @Test
     @DisplayName("A JSON body with a message field contributes that message")
-    void backendErrorMessage_jsonMessageField_appendsMessage() {
+    void testBackendErrorMessageJsonMessageFieldAppendsMessage() {
         assertEquals(STATUS + ": quota exceeded",
             ExceptionUtils.backendErrorMessage(httpError("{\"message\":\"quota exceeded\"}")));
     }
 
     @Test
     @DisplayName("A multi-line body is reduced to one line")
-    void backendErrorMessage_multiLineBody_collapsesWhitespace() {
+    void testBackendErrorMessageMultiLineBodyCollapsesWhitespace() {
         assertEquals(STATUS + ": parse error at line 1: unexpected \"}\"",
             ExceptionUtils.backendErrorMessage(httpError("parse error\tat line 1:\r\n  unexpected \"}\"\n")));
     }
 
     @Test
     @DisplayName("A long body is cut to the maximum length")
-    void backendErrorMessage_longBody_isTruncated() {
+    void testBackendErrorMessageLongBodyIsTruncated() {
         String message = ExceptionUtils.backendErrorMessage(httpError("x".repeat(1000)));
 
         assertEquals(STATUS + ": " + "x".repeat(ExceptionUtils.MAX_BACKEND_MESSAGE_LENGTH) + "...", message);
@@ -84,13 +84,21 @@ class ExceptionUtilsTest {
 
     @Test
     @DisplayName("A blank body leaves the status message unchanged")
-    void backendErrorMessage_blankBody_returnsStatusMessage() {
+    void testBackendErrorMessageBlankBodyReturnsStatusMessage() {
         assertEquals(STATUS, ExceptionUtils.backendErrorMessage(httpError("  \n")));
     }
 
     @Test
+    @DisplayName("An HTML error page is not appended to the status message")
+    void testBackendErrorMessageHtmlBodyReturnsStatusMessage() {
+        String html = "  <html><body><h1>502 Bad Gateway</h1></body></html>\n";
+
+        assertEquals(STATUS, ExceptionUtils.backendErrorMessage(httpError(html)));
+    }
+
+    @Test
     @DisplayName("A response without an entity leaves the status message unchanged")
-    void backendErrorMessage_noEntity_returnsStatusMessage() {
+    void testBackendErrorMessageNoEntityReturnsStatusMessage() {
         WebApplicationException e = httpError(null);
 
         assertEquals(STATUS, ExceptionUtils.backendErrorMessage(e));
@@ -98,7 +106,7 @@ class ExceptionUtilsTest {
 
     @Test
     @DisplayName("The HTTP error is found further down the cause chain")
-    void backendErrorMessage_wrappedHttpError_appendsBody() {
+    void testBackendErrorMessageWrappedHttpErrorAppendsBody() {
         RuntimeException wrapped = new RuntimeException("query failed", httpError("too many outstanding requests"));
 
         assertEquals(STATUS + ": too many outstanding requests", ExceptionUtils.backendErrorMessage(wrapped));
@@ -106,7 +114,7 @@ class ExceptionUtilsTest {
 
     @Test
     @DisplayName("A failure without an HTTP response returns the root cause message")
-    void backendErrorMessage_noHttpError_returnsRootCauseMessage() {
+    void testBackendErrorMessageNoHttpErrorReturnsRootCauseMessage() {
         RuntimeException e = new RuntimeException("outer", new IOException("Connection refused"));
 
         assertEquals("Connection refused", ExceptionUtils.backendErrorMessage(e));
@@ -114,7 +122,7 @@ class ExceptionUtilsTest {
 
     @Test
     @DisplayName("Without a message the root cause's simple class name is returned")
-    void rootCauseMessage_nullMessage_returnsSimpleClassName() {
+    void testRootCauseMessageNullMessageReturnsSimpleClassName() {
         assertEquals("IllegalStateException",
             ExceptionUtils.rootCauseMessage(new RuntimeException("outer", new IllegalStateException())));
     }

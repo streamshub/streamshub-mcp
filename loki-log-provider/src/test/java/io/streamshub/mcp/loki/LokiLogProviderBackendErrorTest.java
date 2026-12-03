@@ -88,7 +88,7 @@ class LokiLogProviderBackendErrorTest {
 
     @Test
     @DisplayName("A query Loki rejects fails with Loki's reason from the response body")
-    void fetchLogs_lokiRejectsQuery_messageCarriesResponseBody() {
+    void testFetchLogsLokiRejectsQueryMessageCarriesResponseBody() {
         statusCode = 400;
         body = LIMIT_BODY;
 
@@ -99,7 +99,7 @@ class LokiLogProviderBackendErrorTest {
 
     @Test
     @DisplayName("A failure without a response body keeps the status message")
-    void fetchLogs_errorWithoutBody_messageHasStatusOnly() {
+    void testFetchLogsErrorWithoutBodyMessageHasStatusOnly() {
         statusCode = 502;
         body = "";
 

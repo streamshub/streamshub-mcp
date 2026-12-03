@@ -225,7 +225,7 @@ class PrometheusMetricsProviderTest {
     @Test
     @DisplayName("A range query Prometheus rejects fails with the error text from the response body")
     @SuppressWarnings("unchecked")
-    void queryMetrics_prometheusRejectsQuery_messageCarriesErrorFromBody() throws Exception {
+    void testQueryMetricsPrometheusRejectsQueryMessageCarriesErrorFromBody() throws Exception {
         injectMockClient();
         org.mockito.Mockito.when(prometheusClientInstance.isUnsatisfied()).thenReturn(false);
         org.mockito.Mockito.when(prometheusClientInstance.get()).thenReturn(prometheusClient);

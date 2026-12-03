@@ -158,7 +158,7 @@ class MetricsQueryServiceTest {
 
     @Test
     @DisplayName("A step that gives more than 11,000 points is rejected with the smallest step that fits")
-    void queryMetrics_stepTooSmallForRelativeRange_throwsInvalidParamsNamingMinimumStep() {
+    void testQueryMetricsStepTooSmallForRelativeRangeThrowsInvalidParamsNamingMinimumStep() {
         List<PodTarget> targets = List.of(PodTarget.of("ns", "pod"));
         List<String> metrics = List.of("metric_a");
 
@@ -173,7 +173,7 @@ class MetricsQueryServiceTest {
 
     @Test
     @DisplayName("The smallest step named in the error is accepted for the same range")
-    void queryMetrics_minimumStepForMaximumRange_isAccepted() {
+    void testQueryMetricsMinimumStepForMaximumRangeIsAccepted() {
         when(metricsProvider.queryMetrics(any(MetricsQueryParams.class))).thenReturn(List.of());
 
         metricsQueryService.queryMetrics(List.of(PodTarget.of("ns", "pod")), Map.of(), List.of("metric_a"),
@@ -184,7 +184,7 @@ class MetricsQueryServiceTest {
 
     @Test
     @DisplayName("Exactly 11,000 points per series is accepted, one more is rejected")
-    void queryMetrics_absoluteRangeAtPointLimit_acceptsBoundary() {
+    void testQueryMetricsAbsoluteRangeAtPointLimitAcceptsBoundary() {
         when(metricsProvider.queryMetrics(any(MetricsQueryParams.class))).thenReturn(List.of());
         List<PodTarget> targets = List.of(PodTarget.of("ns", "pod"));
         List<String> metrics = List.of("metric_a");
@@ -200,8 +200,25 @@ class MetricsQueryServiceTest {
     }
 
     @Test
+    @DisplayName("Sub-second endpoints count whole epoch seconds, as the Prometheus provider sends them")
+    void testQueryMetricsSubSecondEndpointsUseEpochSeconds() {
+        when(metricsProvider.queryMetrics(any(MetricsQueryParams.class))).thenReturn(List.of());
+        List<PodTarget> targets = List.of(PodTarget.of("ns", "pod"));
+        List<String> metrics = List.of("metric_a");
+        // Epoch seconds: 330,000 (11,000 points at 30 s) although the instants are 330,000.9 s apart.
+        metricsQueryService.queryMetrics(targets, Map.of(), metrics, null,
+            "2026-12-01T00:00:00.9Z", "2026-12-04T19:40:00.8Z", 30);
+        // Epoch seconds: 330,030 (11,001 points), although the instants are only 330,029.9 s apart.
+        McpException ex = assertThrows(McpException.class, () -> metricsQueryService.queryMetrics(
+            targets, Map.of(), metrics, null, "2026-12-01T00:00:00.9Z", "2026-12-04T19:40:30.8Z", 30));
+
+        verify(metricsProvider).queryMetrics(any(MetricsQueryParams.class));
+        assertTrue(ex.getMessage().contains("gives 11001 points"), ex.getMessage());
+    }
+
+    @Test
     @DisplayName("The default step is accepted over the maximum range")
-    void queryMetrics_defaultStepOverMaximumRange_isAccepted() {
+    void testQueryMetricsDefaultStepOverMaximumRangeIsAccepted() {
         when(metricsProvider.queryMetrics(any(MetricsQueryParams.class))).thenReturn(List.of());
 
         metricsQueryService.queryMetrics(List.of(PodTarget.of("ns", "pod")), Map.of(), List.of("metric_a"),
@@ -212,7 +229,7 @@ class MetricsQueryServiceTest {
 
     @Test
     @DisplayName("A step that is not positive is rejected")
-    void queryMetrics_zeroStep_throwsInvalidParams() {
+    void testQueryMetricsZeroStepThrowsInvalidParams() {
         McpException ex = assertThrows(McpException.class, () -> metricsQueryService.queryMetrics(
             List.of(PodTarget.of("ns", "pod")), Map.of(), List.of("metric_a"), 60, null, null, 0));
 

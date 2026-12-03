@@ -71,7 +71,8 @@ public record LogCollectionParams(
     /**
      * Convert a {@code sinceMinutes} argument to seconds without {@code int} overflow. A window
      * longer than {@link Integer#MAX_VALUE} seconds (about 68 years) is capped there, which still
-     * means "all retained logs".
+     * means "all retained logs". A large negative value is capped at {@link Integer#MIN_VALUE}
+     * instead of wrapping; the value is not validated here.
      *
      * @param minutes the window in minutes, or null
      * @return the window in seconds, or null when {@code minutes} is null
@@ -80,7 +81,8 @@ public record LogCollectionParams(
         if (minutes == null) {
             return null;
         }
-        return (int) Math.min((long) minutes * SECONDS_PER_MINUTE, Integer.MAX_VALUE);
+        long seconds = (long) minutes * SECONDS_PER_MINUTE;
+        return (int) Math.max(Integer.MIN_VALUE, Math.min(seconds, Integer.MAX_VALUE));
     }
 
     /**

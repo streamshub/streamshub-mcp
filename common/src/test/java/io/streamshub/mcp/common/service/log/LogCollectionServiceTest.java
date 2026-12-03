@@ -147,8 +147,8 @@ class LogCollectionServiceTest {
     }
 
     @Test
-    @DisplayName("collectLogs_sameFailureOnEveryPod_throwsOneReasonNamingAllPods")
-    void collectLogs_sameFailureOnEveryPod_throwsOneReasonNamingAllPods() {
+    @DisplayName("testCollectLogsSameFailureOnEveryPodThrowsOneReasonNamingAllPods")
+    void testCollectLogsSameFailureOnEveryPodThrowsOneReasonNamingAllPods() {
         String reason = "Loki query failed: Bad Request, status code 400: max entries limit per query exceeded";
         when(kubernetesClient.pods()).thenThrow(new IllegalStateException(reason));
         List<Pod> pods = List.of(createSimplePod("pod-1"), createSimplePod("pod-2"), createSimplePod("pod-3"));
@@ -160,8 +160,8 @@ class LogCollectionServiceTest {
     }
 
     @Test
-    @DisplayName("collectLogs_sameFailureOnSomePods_reportsOneWarningForThesePods")
-    void collectLogs_sameFailureOnSomePods_reportsOneWarningForThesePods() {
+    @DisplayName("testCollectLogsSameFailureOnSomePodsReportsOneWarningForThesePods")
+    void testCollectLogsSameFailureOnSomePodsReportsOneWarningForThesePods() {
         String reason = "OpenSearch query failed: Service Unavailable, status code 503";
         PodResource healthy = stubPodResource("pod-1");
         when(healthy.get()).thenReturn(null);

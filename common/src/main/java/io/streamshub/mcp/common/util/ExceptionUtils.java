@@ -103,6 +103,10 @@ public final class ExceptionUtils {
             return null;
         }
         String text = body.strip();
+        if (text.startsWith("<")) {
+            // An HTML or XML error page from a proxy or gateway: no readable error text.
+            return null;
+        }
         if (text.startsWith("{")) {
             String fromJson = jsonErrorText(text);
             if (fromJson != null) {

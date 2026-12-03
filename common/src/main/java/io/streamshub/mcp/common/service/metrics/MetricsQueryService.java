@@ -255,7 +255,8 @@ public class MetricsQueryService {
         if (step <= 0) {
             throw McpErrors.invalidParams("stepSeconds must be a positive integer, got: " + step);
         }
-        long rangeSeconds = java.time.Duration.between(start, end).getSeconds();
+        // Whole epoch seconds, as PrometheusMetricsProvider sends them
+        long rangeSeconds = end.getEpochSecond() - start.getEpochSecond();
         long points = rangeSeconds / step;
         if (points > MAX_POINTS_PER_SERIES) {
             // Smallest step s with rangeSeconds / s <= MAX_POINTS_PER_SERIES (integer division, as Prometheus does).

@@ -61,7 +61,7 @@ class OpenSearchLogProviderBackendErrorTest {
 
     @Test
     @DisplayName("A rejected search fails with the root cause reason from OpenSearch's error body")
-    void fetchLogs_openSearchRejectsSearch_messageCarriesRootCauseReason() {
+    void testFetchLogsOpenSearchRejectsSearchMessageCarriesRootCauseReason() {
         String body = "{\"error\":{\"root_cause\":[{\"type\":\"illegal_argument_exception\","
             + "\"reason\":\"Result window is too large, from + size must be less than or equal to: [10000]\"}],"
             + "\"type\":\"search_phase_execution_exception\",\"reason\":\"all shards failed\"},\"status\":400}";
