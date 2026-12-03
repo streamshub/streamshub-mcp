@@ -5,7 +5,7 @@
 = Option A: Deploy to Kubernetes
 
 Deploy the MCP server directly to your Kubernetes cluster using the published container image.
-No Java or Maven build tools are required: the container image is pulled from the registry, and the steps below use only `kubectl` and the manifests and scripts from a clone or download of the repository.
+No Java or Maven build tools are required: the container image is pulled from the registry, and the steps below use only `kubectl` (plus `curl` to check the health endpoint) and the manifests and scripts from a clone or download of the repository.
 
 .Prerequisites
 [cols="1,1,2",options="header"]

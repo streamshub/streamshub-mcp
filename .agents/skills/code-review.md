@@ -149,7 +149,7 @@ Scan the changed files and classify into categories. This guides which checks ap
 - [ ] New MCP tools documented in `documentation/` (the appropriate `ref-*-tools.adoc` module; `{ToolCount}`/`{DiagnosticToolCount}` in `shared/attributes.adoc` bumped; `./mvnw -N -Pdocs package` passes).
 - [ ] New config properties documented.
 - [ ] `CHANGELOG.md` updated under `## [Unreleased]` with appropriate Keep a Changelog category.
-- [ ] Changelog bullets are at most three lines and name no test classes.
+- [ ] Changelog bullets are short (a few sentences on the user-visible effect) and name no test classes.
 - [ ] `AGENTS.md` updated if architecture, patterns, or module structure changed.
 - [ ] Test plan (`dev/test-plans/strimzi-mcp-tool-test-plan.md`) updated for new/modified tools.
 

@@ -44,8 +44,8 @@ git push origin release-0.1
 git push origin release-0.1
 # Wait for CI, then trigger Release workflow again (creates full release)
 
-# 8. Bump main to next SNAPSHOT via a PR, and add an empty `## [Unreleased]` section
-#    to CHANGELOG.md again (see "Changelog" below)
+# 8. Bump main to next SNAPSHOT via a PR, and fix up CHANGELOG.md on main
+#    (rename the released section, add an empty `## [Unreleased]`; see "Changelog" below)
 ```
 
 ## Changelog
@@ -57,9 +57,14 @@ that makes it (see `AGENTS.md`), so there is nothing to collect at release time.
    Removed, Fixed, Security) and that breaking changes are marked **BREAKING**.
 2. Run `./dev/scripts/release.sh X.Y.Z` for the final version. It renames `## [Unreleased]` to `## [X.Y.Z] - <date>` and
    points the link reference at `compare/<previous tag>...vX.Y.Z`. Release candidates (`X.Y.Z-RC1`) leave the changelog alone.
-3. Review the changelog hunk in the release commit, and add the release date and link manually if the script found no previous tag.
-4. After the release, the PR that bumps `main` to the next SNAPSHOT adds a new empty `## [Unreleased]` section above the
-   released one and a `[Unreleased]: .../compare/vX.Y.Z...main` link reference at the bottom.
+3. Review the changelog hunk in the release commit. The date is always written; add the compare link manually if the
+   script found no previous tag below the release version.
+4. The script renames the section on the release branch only, so `main` still has `## [Unreleased]` holding the released
+   entries. In the PR that bumps `main` to the next SNAPSHOT, apply the same rename on `main`
+   (`## [X.Y.Z] - <date>` and its `[X.Y.Z]: .../compare/<previous tag>...vX.Y.Z` link), move entries merged after the
+   branch cut back up into a new empty `## [Unreleased]` section above it, and add a
+   `[Unreleased]: .../compare/vX.Y.Z...main` link reference at the bottom. Otherwise `main` ends up with two
+   `[Unreleased]` headings and later entries under X.Y.Z.
 
 ## Patch releases
 
@@ -76,6 +81,10 @@ git push origin release-0.1
 # Wait for CI, then trigger Release workflow
 ```
 
+After `X.Y.0` the release branch no longer has an `## [Unreleased]` section (new entries land on `main`), so the script
+skips the changelog for patch releases. Add the patch section to `CHANGELOG.md` by hand, in the cherry-picked fix commits or
+in the release commit.
+
 ## What the release script does
 
 1. Validates version format
@@ -83,7 +92,7 @@ git push origin release-0.1
 3. Sets all `pom.xml` versions via `mvn versions:set`
 4. Updates kustomize base image tag in `install/strimzi-mcp/base/kustomization.yaml`
 5. Verifies the build compiles
-6. For final releases, renames the `## [Unreleased]` changelog section to the release version and date
+6. For final releases, renames the `## [Unreleased]` changelog section (only when it exists as an exact line) to the release version and date, linking to the highest final tag below it
 7. Commits — but does **not** push (you review first)
 
 ## What CI does on push to `release-*`

@@ -70,9 +70,19 @@ echo "==> Verifying build compiles"
 ./mvnw package -DskipTests -Dquarkus.container-image.build=false -q
 
 # Final releases only: turn the "Unreleased" changelog section into the release section.
-if [[ "$RELEASE_VERSION" != *-* ]] && grep -q '^## \[Unreleased\]' CHANGELOG.md; then
+if [[ "$RELEASE_VERSION" != *-* ]] && grep -q '^## \[Unreleased\]$' CHANGELOG.md; then
     echo "==> Renaming the changelog section [Unreleased] to [$RELEASE_VERSION]"
-    PREVIOUS_TAG=$(git tag --list 'v[0-9]*' --sort=-v:refname | grep -v -e '-' | head -n 1 || true)
+    # Highest final tag below the release version (not the highest overall, which would
+    # link a patch release of an older line to a newer minor).
+    PREVIOUS_TAG=""
+    RELEASE_KEY=$(printf '%s' "$RELEASE_VERSION" | awk -F. '{ printf "%05d%05d%05d", $1, $2, $3 }')
+    for tag in $(git tag --list 'v[0-9]*' --sort=-v:refname | grep -v -e '-' || true); do
+        TAG_KEY=$(printf '%s' "${tag#v}" | awk -F. '{ printf "%05d%05d%05d", $1, $2, $3 }')
+        if [ "$TAG_KEY" -lt "$RELEASE_KEY" ]; then
+            PREVIOUS_TAG="$tag"
+            break
+        fi
+    done
     sed -i.bak "s/^## \[Unreleased\]\$/## [${RELEASE_VERSION}] - $(date +%Y-%m-%d)/" CHANGELOG.md
     if [ -n "$PREVIOUS_TAG" ]; then
         sed -i.bak "s|^\[Unreleased\]: \(.*\)/compare/.*|[${RELEASE_VERSION}]: \1/compare/${PREVIOUS_TAG}...v${RELEASE_VERSION}|" CHANGELOG.md

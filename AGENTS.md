@@ -38,6 +38,7 @@ streaming platforms. Java 21, Quarkus 3.x, Strimzi API 1.3.x, Fabric8 Kubernetes
    - Changing configuration options or defaults
    - Making any user-visible change
    - Add entries under the `## [Unreleased]` section using Keep a Changelog categories: Added, Changed, Deprecated, Removed, Fixed, Security
+   - Keep each entry short (a few sentences describing the user-visible effect) and name no test classes
 
 4. **Developer documentation** (`dev/docs/`) -- Update when:
    - Changing build, test, or CI workflows (`TESTING.md`)
@@ -77,8 +78,8 @@ Checkstyle runs during compile phase. Fix all violations before committing.
 ## Architecture
 
 Each module follows the package layout `config/`, `dto/`, `service/`, `util/` (plus `tool/`, `prompt/`,
-`resource/` in the server module). Look up individual classes with `git grep`; this section names only the
-classes that the rules below refer to.
+`resource/` in the server module). Look up individual classes with `git grep`; this section lists the main classes
+of each package, not every class.
 
 ### Common module (`common/`, `io.streamshub.mcp.common`)
 
@@ -98,7 +99,7 @@ Generic, domain-agnostic building blocks shared by every module.
 - `service/` — `KubernetesResourceService`, `PodsService`, `DeploymentService`, `KubernetesEventsService` (core/v1 events by
   resource name and kind; time is the last observation), `OpenShiftDetector` (cached `build.openshift.io` probe),
   `ImageBuildInspectionService` (builder-pod / OpenShift Build introspection, failure-only log excerpts),
-  `CompletionHelper`/`CompletionCache`, `DiagnosticHelper` and `BaseDiagnosticService` (see
+  `CompletionHelper`/`CompletionCache` (short-lived cache of completion results), `DiagnosticHelper` and `BaseDiagnosticService` (see
   [Composite Diagnostic Tool Pattern](#composite-diagnostic-tool-pattern)).
   - `service/log/` — `LogCollectionService`, `LogCollectorProvider` (SPI), `KubernetesLogProvider`, `LogFilterUtils`.
     `fetchLogs` takes a single `LogFetchRequest`. Optional provider hooks: `searchScopeNote` (default `null`; a limit the
@@ -108,10 +109,11 @@ Generic, domain-agnostic building blocks shared by every module.
     `VolumeUsageService` (PVC usage from `kubelet_volume_stats_*`; needs a provider whose
     `supportsQueriesWithoutPodTargets()` is true, i.e. not pod scraping).
 - `util/` — `McpErrors` (error factory), `NamespaceElicitationHelper`, `TimeRangeValidator`, `CertificateUtils`,
-  `ExceptionUtils`, `EnvVarUtils`, `GlobMatcher`, `PaginationUtils`, `InputUtils`, `QueryLiteralSanitizer`, and
+  `ExceptionUtils` (backend error text for exception messages), `EnvVarUtils`, `GlobMatcher` (glob-to-regex name matching),
+  `PaginationUtils`, `InputUtils`, `QueryLiteralSanitizer` (shared escaping for the PromQL/LogQL sanitizers), and
   `DiagnosticSteps` (completed / degraded / failed step lists, empty lists omitted); `util/metrics/` holds
   `PrometheusTextParser`, `MetricLabelFilter`, `MetricAggregation`, `CommonLabelExtractor`, `TimeSeriesCompressor`,
-  `LabelValueRegex`.
+  `LabelValueRegex` (literal-match regex builder for label matchers).
 
 ### Provider modules
 
@@ -131,8 +133,8 @@ Generic, domain-agnostic building blocks shared by every module.
   `strimzipodset`, `diagnostic` (`DiagnosticTools`), `metrics` (`MetricsTools`). Enum-typed arguments such as
   `TopicStatusFilter`, `AggregationLevel` and `AclResourceType` render as schema enums.
 - `service/<domain>/` — business logic with the same domains. Diagnostic services extend `BaseDiagnosticService` and are
-  named `*DiagnosticService` (cluster, connectivity, metrics, security audit, storage, upgrade readiness, config
-  comparison, topic, node pool, rebalance, bridge, connect, connector, MirrorMaker 2, operator metrics).
+  named `*DiagnosticService` (cluster, connectivity, metrics, security audit, storage, upgrade readiness, topic, node pool, rebalance, bridge, connect, connector, MirrorMaker 2, operator metrics). `KafkaConfigComparisonService` (`compare_kafka_clusters`) is a plain
+  service that does not extend it, but follows the same Sampling/MRTR patterns.
   `UpgradePreflightChecks` holds the deterministic topic-durability and version-path findings.
   `KafkaConnectBuildService` adapts `spec.build` and delegates to the common `ImageBuildInspectionService`;
   `get_kafka_connect` returns an optional `build` object when `spec.build` is configured.
@@ -623,13 +625,13 @@ public class XxxCompletions {
     CompletionService completionService;
 
     @CompletePrompt("prompt-name")
-    CompletionResponse completePrompt(final CompleteContext context) {
+    public List<String> completeXxxArgs(final String partial, final CompleteContext context) {
         return completionService.completeByArgumentName(partial, context);
     }
 
     @CompleteResourceTemplate("resource-name")
-    CompletionResponse completeResource(final CompleteContext context) {
-        return completionService.completeByArgumentName(partial, context);
+    public List<String> completeXxxResource(final String partial, final CompleteContext context) {
+        return completionService.completeKafkaClusterArgs(partial, context);
     }
 }
 ```

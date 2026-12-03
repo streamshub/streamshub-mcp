@@ -2044,7 +2044,7 @@ Parameters: { "clusterName": "nonexistent-cluster-xyz" }
 
 ### T15.14 - Stateless Client MRTR - Diagnose Cluster
 
-> **Emulating a stateless client with curl** (when the real client is stateful, as Claude Code is): POST JSON-RPC to
+> **Emulating a stateless client with curl** (when the real client is stateful): POST JSON-RPC to
 > `/mcp` with the headers `MCP-Protocol-Version: 2026-07-28`, `Mcp-Method: tools/call` and `Mcp-Name: <tool name>`, and a
 > `_meta` object in `params` with `io.modelcontextprotocol/protocolVersion`, `io.modelcontextprotocol/clientInfo` and
 > `io.modelcontextprotocol/clientCapabilities` (`sampling`, and `elicitation` for T15.15). A missing header or `_meta`
@@ -2053,7 +2053,7 @@ Parameters: { "clusterName": "nonexistent-cluster-xyz" }
 > is followed by the sampling request in a second round trip: elicitation first, then sampling.
 
 > **Note:** This test requires a stateless MCP client (streamable HTTP, protocol `2026-07-28`) **that advertises
-> Sampling**. A stateless client without Sampling (e.g. Claude Code) gets the full raw report with no
+> Sampling**. A stateless client without Sampling gets the full raw report with no
 > `input_required`; record SKIP in that case.
 
 ```
@@ -2585,7 +2585,7 @@ This phase tests all three server-side error handling patterns under RBAC restri
 | 14    | T14.6   | get_kafka_connect_metrics | --connect | | |
 | 14    | T14.7   | get_strimzi_operator_metrics | core | | |
 | 14    | T14.8   | get_strimzi_operator_metrics (cluster) | core | | |
-| 14    | T14.9   | get_kafka_metrics (nonexistent) | core | | |
+| 14    | T14.9   | get_cruise_control_metrics | core | | |
 | 14    | T14.10  | get_kafka_metrics (nonexistent cluster) | core | | |
 | 15    | T15.1   | diagnose_kafka_cluster | core | | |
 | 15    | T15.2   | diagnose_kafka_cluster (symptom) | core | | |
