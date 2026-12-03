@@ -17,9 +17,11 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.streamshub.mcp.common.dto.LogCollectionParams;
 import io.streamshub.mcp.common.dto.PodLogsResult;
 import jakarta.inject.Inject;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -27,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
@@ -249,6 +252,94 @@ class LogCollectionServiceTest {
         assertTrue(result.hasErrors());
     }
 
+    @Test
+    @DisplayName("testCollectLogsHealthyBrokerLogHasNoErrors")
+    void testCollectLogsHealthyBrokerLogHasNoErrors() {
+        stubSinglePodLog(LogLineFixtures.JVM_START_LINE + "\n" + LogLineFixtures.INFO_EXCEPTION_LINE + "\n"
+            + LogLineFixtures.WARN_LINE + "\n");
+
+        PodLogsResult result = logCollectionService.collectLogs("kafka", List.of(createSimplePod("pod-1")),
+            LogCollectionParams.builder(100).build());
+
+        assertEquals(0, result.errorCount());
+        assertEquals(3, result.totalLines());
+        assertFalse(result.hasErrors());
+    }
+
+    @Test
+    @DisplayName("testCollectLogsIgnoresInvalidFilter")
+    void testCollectLogsIgnoresInvalidFilter() {
+        stubSinglePodLog(LogLineFixtures.WARN_LINE + "\n");
+
+        PodLogsResult result = logCollectionService.collectLogs("kafka", List.of(createSimplePod("pod-1")),
+            LogCollectionParams.builder(100).filter("(?<=a)b").build());
+
+        assertEquals(1, result.filteredLines());
+        assertEquals(1, result.warnings().size());
+        assertTrue(result.warnings().getFirst().startsWith("Filter ignored:"), result.warnings().toString());
+        assertTrue(result.warnings().getFirst().contains("RE2"), result.warnings().toString());
+    }
+
+    @Test
+    @DisplayName("testCollectLogsIgnoresOverLengthFilter")
+    void testCollectLogsIgnoresOverLengthFilter() {
+        stubSinglePodLog(LogLineFixtures.WARN_LINE + "\n");
+
+        PodLogsResult result = logCollectionService.collectLogs("kafka", List.of(createSimplePod("pod-1")),
+            LogCollectionParams.builder(100).filter("a".repeat(250)).build());
+
+        assertEquals(1, result.warnings().size());
+        assertTrue(result.warnings().getFirst().contains("250 characters"), result.warnings().toString());
+    }
+
+    @Test
+    @DisplayName("testCollectLogsValidFilterHasNoWarning")
+    void testCollectLogsValidFilterHasNoWarning() {
+        stubSinglePodLog(LogLineFixtures.WARN_LINE + "\n");
+
+        PodLogsResult result = logCollectionService.collectLogs("kafka", List.of(createSimplePod("pod-1")),
+            LogCollectionParams.builder(100).filter("WARN|timeout").build());
+
+        assertTrue(result.warnings().isEmpty(), result.warnings().toString());
+    }
+
+    @Test
+    @DisplayName("testCollectLogsIgnoresFilterThatExceedsMatchingBudget")
+    void testCollectLogsIgnoresFilterThatExceedsMatchingBudget() {
+        // 200 lines x 400 characters, as in the acceptance criteria; the first filter is rejected by size
+        // before matching, the second compiles but must not run unbounded
+        String line = "ab".repeat(200);
+        String log = (line + "\n").repeat(200);
+        for (String filter : List.of("(?:.{0,400}){0,400}x",
+            "(?:(?:(?:(?:.{0,9}){0,9}){0,9}){0,9}){0,9}x")) {
+            stubSinglePodLog(log, 200);
+
+            PodLogsResult result = assertTimeoutPreemptively(Duration.ofSeconds(30), () ->
+                logCollectionService.collectLogs("kafka", List.of(createSimplePod("pod-1")),
+                    LogCollectionParams.builder(200).filter(filter).build()));
+
+            assertEquals(200, result.filteredLines(), filter);
+            assertEquals(1, result.warnings().size(), result.warnings().toString());
+            assertTrue(result.warnings().getFirst().startsWith("Filter ignored:"), result.warnings().toString());
+        }
+    }
+
+    @Test
+    @DisplayName("testCollectLogsIgnoresFilterThatTimesOut")
+    void testCollectLogsIgnoresFilterThatTimesOut() {
+        // compiles within the size limit, but matching 2000 lines of 400 characters takes tens of seconds
+        stubSinglePodLog(("ab".repeat(200) + "\n").repeat(2000), 2000);
+
+        PodLogsResult result = assertTimeoutPreemptively(Duration.ofSeconds(30), () ->
+            logCollectionService.collectLogs("kafka", List.of(createSimplePod("pod-1")),
+                LogCollectionParams.builder(2000).filter("(?:.{0,200}){0,10}x").build()));
+
+        assertEquals(2000, result.filteredLines());
+        assertEquals(1, result.warnings().size(), result.warnings().toString());
+        assertTrue(result.warnings().getFirst().startsWith("Filter ignored: matching the filter took longer"),
+            result.warnings().toString());
+    }
+
     // ---- container filter hint ----
 
     @Test
@@ -287,6 +378,18 @@ class LogCollectionServiceTest {
             LogCollectionParams.builder(100).build());
 
         assertTrue(result.warnings().isEmpty(), result.warnings().toString());
+    }
+
+    private void stubSinglePodLog(final String log) {
+        stubSinglePodLog(log, 100);
+    }
+
+    private void stubSinglePodLog(final String log, final int tailLines) {
+        PodResource podResource = stubPodResource("pod-1");
+        when(podResource.get()).thenReturn(null);
+        PrettyLoggable prettyLoggable = Mockito.mock(PrettyLoggable.class);
+        Mockito.doReturn(prettyLoggable).when(podResource).tailingLines(tailLines + 1);
+        when(prettyLoggable.getLog()).thenReturn(log);
     }
 
     private void stubContainerLog(final String podName, final String container, final String log) {

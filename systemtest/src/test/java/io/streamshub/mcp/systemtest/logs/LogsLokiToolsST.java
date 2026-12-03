@@ -84,14 +84,14 @@ class LogsLokiToolsST extends AbstractST {
      * (the systemtest module does not depend on common). Keep the two in sync.
      */
     private static final Pattern ERRORS = Pattern.compile(
-        "(?i:\\b(?:ERROR|FATAL)\\b)|\\b\\w*(?:Exception|Error)\\b");
+        "(?i:\\b(?:ERROR|FATAL)\\b)|(?:^|[^\\w+:-])\\w*(?:Exception|Error)\\b");
 
     /**
      * Local copy of {@code LogFilterUtils.WARNINGS_REGEX} from the common module
      * (the systemtest module does not depend on common). Keep the two in sync.
      */
     private static final Pattern WARNINGS = Pattern.compile(
-        "(?i:\\b(?:ERROR|FATAL|WARN|WARNING)\\b)|\\b\\w*(?:Exception|Error)\\b");
+        "(?i:\\b(?:ERROR|FATAL|WARN|WARNING)\\b)|(?:^|[^\\w+:-])\\w*(?:Exception|Error)\\b");
 
     private static final String POD_HEADER = "=== Pod:";
     /** Start of the note that a filtered Loki search without a time range covered only filter-lookback. */
@@ -280,6 +280,8 @@ class LogsLokiToolsST extends AbstractST {
                 // that error_count uses.
                 logLines(root).forEach(line -> assertTrue(ERRORS.matcher(line).find(),
                     "errors filter returned a line without an error: " + line));
+                logLines(root).forEach(line -> assertFalse(line.contains("-XX:+ExitOnOutOfMemoryError"),
+                    "errors filter returned the JVM start line: " + line));
             })
             .thenAssertResults();
     }
@@ -427,6 +429,30 @@ class LogsLokiToolsST extends AbstractST {
                 assertEquals(0, root.path("error_count").asInt(), "Error count should be 0");
                 assertFalse(root.path("has_more").asBoolean(),
                     "Should not have more logs when 0 lines returned");
+            })
+            .thenAssertResults();
+    }
+
+    @Test
+    @Story("get_kafka_cluster_logs with an over-length filter via Loki")
+    void testGetKafkaClusterLogsOverLengthFilterViaLoki() {
+        Map<String, Object> args = Map.of(
+            "clusterName", Constants.KAFKA_CLUSTER_NAME,
+            "filter", "a".repeat(250),
+            "tailLines", 20);
+
+        mcpClient.when()
+            .toolsCall("get_kafka_cluster_logs", args, response -> {
+                JsonNode root = assertToolSuccess(response);
+                String text = response.content().getFirst().asText().text();
+                LOGGER.info("get_kafka_cluster_logs over-length filter via Loki:\n{}", root.path("warnings"));
+                LOGGER.debug("get_kafka_cluster_logs over-length filter via Loki:\n{}", text);
+                assertClusterLogsResponse(root, Constants.KAFKA_CLUSTER_NAME);
+                assertTrue(root.path("log_lines").asInt() > 0,
+                    "An ignored filter should return unfiltered log lines");
+                assertTrue(warnings(root).contains(
+                        "Filter ignored: the filter is 250 characters long, the maximum is 200; logs are unfiltered."),
+                    "Should warn that the filter was ignored: " + root.path("warnings"));
             })
             .thenAssertResults();
     }

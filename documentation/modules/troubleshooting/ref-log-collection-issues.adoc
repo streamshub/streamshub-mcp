@@ -164,6 +164,24 @@ kubectl -n streamshub-mcp set env deployment/streamshub-mcp-strimzi \
 * Ask for a shorter window, or raise `max_query_length` in the Loki limits configuration.
 * Rewrite the `filter` regex without lookarounds or backreferences.
 
+== Log filter is ignored
+
+*Symptom:* A log tool called with a custom `filter` returns lines that do not match it, and the response has a `warnings` entry that starts with `Filter ignored:`.
+
+*Cause:* The server could not apply the filter and returned the logs unfiltered.
+The warning gives the reason:
+
+* `the filter is <n> characters long, the maximum is 200` -- every log provider ignores a custom filter longer than 200 characters.
+* `the filter is not a valid RE2 regular expression (...)` -- with the Kubernetes log provider, the filter uses syntax that RE2 does not support, such as a backreference (`\1`), a lookahead (`(?=...)`) or a lookbehind (`(?<=...)`), or it is not a valid regular expression.
+* `the filter is too complex (compiled size <n>, the maximum is 10000)` or `the filter is too deeply nested` -- with the Kubernetes log provider, the filter uses large nested counted repetitions such as `(?:.{0,400}){0,400}`.
+* `matching the filter took longer than 1000 ms` -- with the Kubernetes log provider, evaluating the filter on the fetched lines was stopped.
+
+*Solution:*
+
+* Shorten the filter, or use `keywords` for a list of words to search for.
+* Use smaller repetition counts (for example `.*` instead of `.{0,400}`).
+* Rewrite the filter without backreferences or lookarounds, for example `ERROR.*timeout|timeout.*ERROR` instead of `(?=.*ERROR).*timeout`.
+
 == Container filter returns no lines from OpenSearch
 
 *Symptom:* A log tool called with `container` returns no log lines, while the same call without `container` returns data.

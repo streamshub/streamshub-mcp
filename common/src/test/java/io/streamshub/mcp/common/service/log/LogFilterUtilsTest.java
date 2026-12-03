@@ -4,18 +4,24 @@
  */
 package io.streamshub.mcp.common.service.log;
 
+import com.google.re2j.Pattern;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -165,6 +171,15 @@ class LogFilterUtilsTest {
             Arguments.of("{\"level\":\"ERROR\",\"message\":\"Failed to connect to broker\"}", true, true),
             Arguments.of("2026-11-13 11:00:00,000 FATAL [main] Exiting Kafka", true, true),
             Arguments.of("2026-11-13 11:00:00,000 INFO [main] Unexpected error, retrying", true, true),
+            // info/debug/trace words that are not a level (class path, thread name, topic name)
+            Arguments.of("java.lang.NoClassDefFoundError: io/opentelemetry/api/trace/Tracer", true, true),
+            Arguments.of("2026-12-01 10:00:00,123 WARN [debug-sink|task-0] RetriableException thrown", true, true),
+            Arguments.of("Caused by: org.apache.kafka.common.errors.TopicAuthorizationException: "
+                + "Not authorized to access topics: [trace-events]", true, true),
+            // JVM options naming an error class are not error class names
+            Arguments.of(LogLineFixtures.JVM_START_LINE, false, false),
+            Arguments.of("-XX:OnOutOfMemoryError=\"kill -9 %p\"", false, false),
+            Arguments.of("-Dlog.level=ExitOnOutOfMemoryError", true, true),
             // Exception and error class names (case-sensitive suffix)
             Arguments.of("org.apache.kafka.common.errors.TimeoutException: Timed out waiting for a node assignment",
                 true, true),
@@ -199,6 +214,117 @@ class LogFilterUtilsTest {
     }
 
     @Test
+    @DisplayName("testIsErrorLineInfoLineNamingExceptionClass")
+    void testIsErrorLineInfoLineNamingExceptionClass() {
+        assertFalse(LogFilterUtils.isErrorLine(LogLineFixtures.INFO_EXCEPTION_LINE));
+    }
+
+    @Test
+    @DisplayName("testIsErrorLineLevelKeyValues")
+    void testIsErrorLineLevelKeyValues() {
+        assertFalse(LogFilterUtils.isErrorLine("level=info msg=\"retry after CoordinatorLoadInProgressException\""));
+        assertFalse(LogFilterUtils.isErrorLine("{\"level\":\"debug\",\"message\":\"IOException while polling\"}"));
+        assertFalse(LogFilterUtils.isErrorLine("{\"level\": \"Trace\", \"message\": \"IOException\"}"));
+        assertTrue(LogFilterUtils.isErrorLine("loglevel=infoException: IOException"));
+    }
+
+    @Test
+    @DisplayName("testIsErrorLineJvmStartLine")
+    void testIsErrorLineJvmStartLine() {
+        assertFalse(LogFilterUtils.isErrorLine(LogLineFixtures.JVM_START_LINE));
+    }
+
+    @Test
+    @DisplayName("testIsErrorLineStackTraceAndErrorLines")
+    void testIsErrorLineStackTraceAndErrorLines() {
+        assertTrue(LogFilterUtils.isErrorLine(LogLineFixtures.CAUSED_BY_LINE));
+        assertTrue(LogFilterUtils.isErrorLine(LogLineFixtures.ERROR_LINE));
+        assertTrue(LogFilterUtils.isErrorLine("\tat org.apache.kafka.FooException.<init>(Foo.java:10)"));
+        assertTrue(LogFilterUtils.isErrorLine("2026-12-01 19:00:00,000 WARN [x] failed with TimeoutException"));
+    }
+
+    @Test
+    @DisplayName("testShortcutRegexesCompileWithRe2j")
+    void testShortcutRegexesCompileWithRe2j() {
+        assertNotNull(Pattern.compile(LogFilterUtils.ERRORS_REGEX));
+        assertNotNull(Pattern.compile(LogFilterUtils.WARNINGS_REGEX));
+    }
+
+    @Test
+    @DisplayName("testApplyFiltersCatastrophicRegexReturnsQuickly")
+    void testApplyFiltersCatastrophicRegexReturnsQuickly() {
+        String line = "a".repeat(40) + "b";
+
+        String result = assertTimeoutPreemptively(Duration.ofSeconds(1),
+            () -> LogFilterUtils.applyFilters(line, "(a+)+$", null));
+
+        assertNull(result);
+    }
+
+    @Test
+    @DisplayName("testApplyFiltersSlowRegexExceedsBudget")
+    void testApplyFiltersSlowRegexExceedsBudget() {
+        String logs = ("ab".repeat(200) + "\n").repeat(2000);
+        String filter = "(?:.{0,200}){0,10}x";
+        assertNull(LogFilterUtils.filterProblem(filter, true));
+
+        assertThrows(LogFilterUtils.FilterEvaluationException.class,
+            () -> LogFilterUtils.applyFilters(logs, filter, null, Duration.ofMillis(20).toNanos()));
+    }
+
+    @Test
+    @DisplayName("testFilterProblemRejectsOversizedPrograms")
+    void testFilterProblemRejectsOversizedPrograms() {
+        for (String filter : List.of("(?:.{0,400}){0,400}x", "(?:(?:(?:(?:.{0,9}){0,9}){0,9}){0,9}){0,9}x")) {
+            String problem = LogFilterUtils.filterProblem(filter, true);
+            assertNotNull(problem, filter);
+            assertTrue(problem.contains("too complex") || problem.contains("deeply nested"), problem);
+            // the same filter is not applied: unfiltered logs, no Error
+            assertEquals("line\n", LogFilterUtils.applyFilters("line", filter, null));
+        }
+    }
+
+    @Test
+    @DisplayName("testFilterProblemDeepNestingOnSmallStackIsNotAnError")
+    void testFilterProblemDeepNestingOnSmallStackIsNotAnError() throws InterruptedException {
+        String filter = "(".repeat(45) + "a" + ")?".repeat(45);
+        String[] problem = new String[1];
+        Throwable[] thrown = new Throwable[1];
+        Thread thread = new Thread(null, () -> {
+            try {
+                problem[0] = LogFilterUtils.filterProblem(filter, true);
+                LogFilterUtils.applyFilters("a\nb", filter, null);
+            } catch (Throwable t) {
+                thrown[0] = t;
+            }
+        }, "small-stack", 128 * 1024);
+        thread.start();
+        thread.join();
+
+        assertNull(thrown[0], String.valueOf(thrown[0]));
+    }
+
+    @Test
+    @DisplayName("testApplyFiltersBackreferenceRegexReturnsUnfiltered")
+    void testApplyFiltersBackreferenceRegexReturnsUnfiltered() {
+        String result = LogFilterUtils.applyFilters(LOGS, "(a)\\1", null);
+
+        assertTrue(result.contains("INFO all good"));
+    }
+
+    @Test
+    @DisplayName("testFilterProblemExplainsWhyIgnored")
+    void testFilterProblemExplainsWhyIgnored() {
+        assertTrue(LogFilterUtils.filterProblem("a".repeat(201), false).contains("201"));
+        assertNull(LogFilterUtils.filterProblem("[unclosed", false));
+        assertTrue(LogFilterUtils.filterProblem("[unclosed", true).contains("RE2"));
+        assertTrue(LogFilterUtils.filterProblem("(?<=a)b", true).contains("(?<=a)b"));
+        assertNull(LogFilterUtils.filterProblem("errors", true));
+        assertNull(LogFilterUtils.filterProblem("OOM|timeout", true));
+        assertNull(LogFilterUtils.filterProblem(null, true));
+    }
+
+    @Test
     void testHasLineFilters() {
         assertTrue(LogFilterUtils.hasLineFilters("errors", null));
         assertTrue(LogFilterUtils.hasLineFilters("OOM|timeout", List.of()));
@@ -216,5 +342,6 @@ class LogFilterUtilsTest {
         assertEquals(LogFilterUtils.ERRORS_REGEX, LogFilterUtils.resolveFilterRegex(" Errors "));
         assertEquals(LogFilterUtils.WARNINGS_REGEX, LogFilterUtils.resolveFilterRegex("WARNINGS"));
         assertEquals("OOM|timeout", LogFilterUtils.resolveFilterRegex(" OOM|timeout "));
+        assertNull(LogFilterUtils.resolveFilterRegex("a".repeat(201)));
     }
 }

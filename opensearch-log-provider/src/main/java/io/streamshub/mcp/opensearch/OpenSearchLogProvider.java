@@ -333,6 +333,7 @@ public class OpenSearchLogProvider implements LogCollectorProvider {
         if ("warnings".equals(normalized)) {
             return WARNINGS_TERM_REGEXP;
         }
-        return filter.trim();
+        // Applies the shared length cap: an over-length custom filter is not sent
+        return LogFilterUtils.resolveFilterRegex(filter);
     }
 }

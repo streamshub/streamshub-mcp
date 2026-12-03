@@ -46,6 +46,23 @@ final class LogLineFixtures {
     /** JVM out-of-memory error line. */
     static final String OOM_LINE = "java.lang.OutOfMemoryError: Java heap space";
 
+    /**
+     * Start line of a Kafka pod's init/main container (live Strimzi 1.2.0 run): the JVM options name
+     * {@code ExitOnOutOfMemoryError}, which is not an error.
+     */
+    static final String JVM_START_LINE = "+ exec /usr/bin/tini -w -e 143 -- java -Dkafka.logs.dir=/opt/kafka/logs "
+        + "-XX:+UseG1GC -XX:MaxGCPauseMillis=20 -XX:+ExitOnOutOfMemoryError "
+        + "-XX:OnOutOfMemoryError=\"kill -9 %p\" -XX:-HeapDumpOnOutOfMemoryError "
+        + "-classpath /opt/kafka/libs/kafka-server.jar:/opt/kafka/libs/* kafka.Kafka /tmp/strimzi.properties";
+
+    /** INFO line that names an exception class, as logged by a healthy broker while it loads groups. */
+    static final String INFO_EXCEPTION_LINE = "2026-12-01 19:15:41,308 INFO [GroupMetadataManager brokerId=3] "
+        + "Group my-group: rebalance failed due to CoordinatorLoadInProgressException "
+        + "(kafka.coordinator.group.GroupMetadataManager)";
+
+    /** Stack-trace cause line, which has no level token. */
+    static final String CAUSED_BY_LINE = "Caused by: java.io.IOException: Broken pipe";
+
     private LogLineFixtures() {
     }
 }

@@ -102,7 +102,13 @@ public class LogCollectionService {
         boolean hasMore = false;
         int failedPods = 0;
         List<String> warnings = new ArrayList<>();
+        String filterProblem = LogFilterUtils.filterProblem(options.filter(),
+            !logProvider.isUnsatisfied() && logProvider.get().evaluatesFilterInProcess());
+        if (filterProblem != null) {
+            warnings.add("Filter ignored: " + filterProblem + "; logs are unfiltered.");
+        }
 
+        boolean filterIgnored = false;
         int podIndex = 0;
         for (Pod pod : pods) {
             if (options.cancelCheck() != null) {
@@ -111,8 +117,16 @@ public class LogCollectionService {
             String podName = pod.getMetadata().getName();
             podIndex++;
             try {
-                String podLog = logProvider.get().fetchLogs(
-                    LogFetchRequest.from(namespace, podName, options));
+                LogFetchRequest request = LogFetchRequest.from(namespace, podName, options);
+                String podLog;
+                try {
+                    podLog = logProvider.get().fetchLogs(filterIgnored ? request.withoutFilter() : request);
+                } catch (LogFilterUtils.FilterEvaluationException e) {
+                    filterIgnored = true;
+                    LOG.warnf("Log filter ignored for pod %s: %s", podName, e.getMessage());
+                    warnings.add("Filter ignored: " + e.getMessage() + "; logs are unfiltered.");
+                    podLog = logProvider.get().fetchLogs(request.withoutFilter());
+                }
 
                 if (podLog != null && !podLog.isEmpty()) {
                     String trimmedLog = tailLines(podLog, options.tailLines());

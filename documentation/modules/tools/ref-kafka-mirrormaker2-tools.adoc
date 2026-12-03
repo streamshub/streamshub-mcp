@@ -67,7 +67,7 @@ Get logs from KafkaMirrorMaker2 pods with error analysis. Supports filtering, ti
 
 * `mirrorMakerName` (required) -- Name of the KafkaMirrorMaker2
 * `namespace` (optional) -- Kubernetes namespace
-* `filter` (optional) -- Log filter ("errors", "warnings", or regex)
+* `filter` (optional) -- Log filter: "errors", "warnings", or a regular expression of at most 200 characters (RE2 syntax with the Kubernetes and Loki providers: no backreferences or lookaround). A filter that cannot be applied is ignored with a `Filter ignored:` entry in `warnings`; see xref:con-log-collection-overview[Log filters]
 * `keywords` (optional) -- Keywords to search for
 * `sinceMinutes` (optional) -- Only return logs newer than this many minutes; omit for the most recent lines regardless of age (Loki and OpenSearch: a `filter` or `keywords` without a time range searches only the last 60 minutes by default (`mcp.log.loki.filter-lookback`, `mcp.log.opensearch.filter-lookback`) and adds a note to `warnings`)
 * `startTime` (optional) -- Absolute start time (ISO 8601)

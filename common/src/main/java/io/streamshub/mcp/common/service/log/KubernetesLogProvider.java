@@ -84,6 +84,11 @@ public class KubernetesLogProvider implements LogCollectorProvider {
         return combined.isEmpty() ? null : combined.toString();
     }
 
+    @Override
+    public boolean evaluatesFilterInProcess() {
+        return true;
+    }
+
     private List<String> getContainerNames(final PodResource podResource) {
         try {
             Pod pod = podResource.get();

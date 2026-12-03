@@ -470,6 +470,24 @@ Parameters: {
 - [ ] `RequestHeader(apiKey=...)` in broker or controller errors keeps the request type (for example `apiKey=BROKER_HEARTBEAT`), not `apiKey=[REDACTED]`
 - [ ] With the Loki provider (including OpenShift Logging), lines are log messages, not JSON records, and every line contains `ERROR` in the message itself (not only in pod metadata)
 
+### T2.11a - Get Cluster Logs (`errors` shortcut skips the JVM start line)
+
+```
+Tool: get_kafka_cluster_logs
+Parameters: {
+  "clusterName": "mcp-cluster",
+  "filter": "errors",
+  "tailLines": 200,
+  "sinceMinutes": 1440
+}
+```
+
+**Expected:**
+- [ ] No returned line contains `-XX:+ExitOnOutOfMemoryError` (the start command of each Kafka pod). Without a filter, the same call can return that line, which is how to check the window covers a pod start. With the OpenSearch provider the start line is still returned (OpenSearch matches single words), but it is not counted in `error_count`
+- [ ] `error_count` is at most `log_lines`, and `has_errors` equals `error_count > 0`
+- [ ] Returned `INFO` lines that name an exception class (the shortcut cannot apply the level check) are not counted in `error_count`
+- [ ] No `warnings` entry starts with `Filter ignored:`
+
 ### T2.12 - Get Cluster Logs (keyword search)
 
 ```
@@ -805,7 +823,7 @@ Parameters: { "nodePoolName": "broker-np1", "clusterName": "mcp-cluster" }
 - [ ] Phase 2 areas (`pvcs`, `events`, `logs`) appear in `steps_completed` or `steps_failed`
 - [ ] With a Sampling-capable client: `analysis` is present; without one it is omitted
 - [ ] `timestamp` and `message` are present
-- [ ] Known issue (L1): `has_errors` may be `true` with a non-zero `error_count` on a healthy pool, because the error regex also matches words such as `ExitOnOutOfMemoryError` in the JVM start line and INFO lines that mention an exception name. Judge by the matched lines, not by the flag alone
+- [ ] On a healthy pool, `logs.has_errors` is `false` and `logs.error_count` is `0`: the JVM start line (`-XX:+ExitOnOutOfMemoryError`) and `INFO` lines that name an exception class are not counted. If it is `true`, every counted line has an `ERROR`/`FATAL` level, is a `WARN` line naming an exception, or is a stack-trace line
 
 ### T4.7 - Diagnose Node Pool (not found)
 
@@ -1035,6 +1053,7 @@ Parameters: { "filter": "ERROR", "tailLines": 100 }
 
 **Expected:**
 - [ ] Only ERROR-level log lines returned. A freshly started operator logs real ERROR lines, so expect a non-empty result; do not expect an empty one on a healthy operator
+- [ ] Those ERROR lines are counted: `has_errors` is `true` and `error_count` is greater than 0 whenever lines are returned
 
 ### T6.5a - Get Operator Logs (single container)
 
@@ -2205,6 +2224,33 @@ Parameters: { "clusterName": "mcp-cluster", "tailLines": 1000 }
 - [ ] Container image references are not altered: the digest (`sha256:...`) **and** the image name before it are kept (this needs a pod that runs an image pinned by digest, such as the OpenShift-built Connect image on `[OpenShift]`; on `[kind]` the check is SKIP unless you pin an image by digest yourself)
 - [ ] Log messages containing `@` (e.g. Java `Object@1a2b3c`) keep their text
 
+### T16.5 - Over-length log filter (ignored with a warning)
+
+```
+Tool: get_kafka_cluster_logs
+Parameters: { "clusterName": "mcp-cluster", "filter": "<the letter a repeated 250 times>", "tailLines": 20, "sinceMinutes": 60 }
+```
+
+**Expected:**
+- [ ] Success, not an error; `logs` holds unfiltered lines (the same lines as without `filter`)
+- [ ] `warnings` contains `Filter ignored: the filter is 250 characters long, the maximum is 200; logs are unfiltered.`
+- [ ] With the Loki provider, the filter is not sent to Loki (no `Bad Request`)
+
+### T16.6 - Log filter with syntax RE2 does not support
+
+```
+Tool: get_kafka_cluster_logs
+Parameters: { "clusterName": "mcp-cluster", "filter": "(INFO)\\1", "tailLines": 20, "sinceMinutes": 60 }
+```
+
+(The JSON value is `(INFO)\\1`, which is the regex `(INFO)\1`, a backreference.)
+
+**Expected:**
+- [ ] `[OpenShift]` `[kind]` with the Loki provider (both environments' default): a failed tool response that names `Bad Request, status code 400`, no stack trace. Loki rejects the RE2-invalid regex
+- [ ] With the Kubernetes log provider (`mcp.log.provider` unset): success with unfiltered lines and a `warnings` entry that starts with `Filter ignored: the filter is not a valid RE2 regular expression`
+- [ ] A lookbehind such as `(?<=a)b` behaves the same way
+- [ ] With the Kubernetes log provider, the filter `(?:.{0,400}){0,400}x` returns promptly with unfiltered lines and a `warnings` entry that starts with `Filter ignored: the filter is too complex`
+
 ---
 
 ## Phase 17: End-to-End Scenarios
@@ -2560,6 +2606,7 @@ This phase tests all three server-side error handling patterns under RBAC restri
 | 2     | T2.9    | get_kafka_cluster_config | core | | |
 | 2     | T2.10   | get_kafka_cluster_logs | core | | |
 | 2     | T2.11   | get_kafka_cluster_logs (filter) | core | | |
+| 2     | T2.11a  | get_kafka_cluster_logs (errors shortcut, JVM start line) | core | | |
 | 2     | T2.12   | get_kafka_cluster_logs (keywords) | core | | |
 | 2     | T2.13   | get_kafka_cluster_logs (specific pod) | core | | |
 | 2     | T2.14   | get_kafka_cluster_logs (no match) | core | | |
@@ -2678,6 +2725,8 @@ This phase tests all three server-side error handling patterns under RBAC restri
 | 16    | T16.2   | error: empty namespace | core | | |
 | 16    | T16.3   | error: short metric range | core | | |
 | 16    | T16.4   | perf: large log request | core | | |
+| 16    | T16.5   | error: over-length log filter | core | | |
+| 16    | T16.6   | error: RE2-invalid log filter | core | | |
 | 17    | E2E-1   | Cluster Health Check | core | | |
 | 17    | E2E-2   | Topic Investigation | --test-clients | | |
 | 17    | E2E-3   | Connectivity Troubleshooting | core | | |
