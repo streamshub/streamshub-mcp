@@ -417,13 +417,13 @@ public final class DiagnosticHelper {
     /**
      * Wrap serialized Sampling data in the data delimiters. A closing delimiter inside the data can
      * only occur in a JSON string, where it is written as {@code <\/cluster-data>} (the same string
-     * in JSON), so the data cannot close the block early.
+     * in JSON; matched case-insensitively), so the data cannot close the block early.
      *
      * @param json the serialized data
      * @return the data between {@link #DATA_START} and {@link #DATA_END}
      */
     static String framedData(final String json) {
-        return DATA_START + "\n" + json.replace("</cluster-data", "<\\/cluster-data") + "\n" + DATA_END;
+        return DATA_START + "\n" + json.replaceAll("(?i)</(cluster-data)", "<\\\\/$1") + "\n" + DATA_END;
     }
 
     /**

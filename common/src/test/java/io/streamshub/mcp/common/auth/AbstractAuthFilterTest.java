@@ -195,7 +195,7 @@ class AbstractAuthFilterTest {
 
     @Test
     @DisplayName("A ServiceAccount token sent over plain http produces a warning that names the provider and host")
-    void plainHttpTokenWarning_httpUrl_warns() {
+    void testPlainHttpTokenWarningHttpUrlWarns() {
         String warning = AbstractAuthFilter.plainHttpTokenWarning("Loki",
             URI.create("http://loki.monitoring.svc:3100/loki/api/v1/query_range"));
 
@@ -205,14 +205,14 @@ class AbstractAuthFilterTest {
 
     @Test
     @DisplayName("No warning for https or an unknown URI")
-    void plainHttpTokenWarning_httpsOrNull_noWarning() {
+    void testPlainHttpTokenWarningHttpsOrNullNoWarning() {
         assertNull(AbstractAuthFilter.plainHttpTokenWarning("Prometheus", URI.create("https://thanos:9091/api")));
         assertNull(AbstractAuthFilter.plainHttpTokenWarning("Prometheus", null));
     }
 
     @Test
     @DisplayName("The token is still sent over plain http (warning only)")
-    void saTokenMode_httpUri_tokenStillSent() throws IOException {
+    void testSaTokenModeHttpUriTokenStillSent() throws IOException {
         Path tokenFile = tempDir.resolve("token");
         Files.writeString(tokenFile, "sa-" + System.nanoTime());
         when(authConfig.authMode()).thenReturn("sa-token");

@@ -38,8 +38,8 @@ public class KubernetesResourceService {
 
     /** Appended to a 403 on a query across all namespaces. */
     static final String FORBIDDEN_ALL_NAMESPACES_HINT =
-        "; pass namespace to query one namespace, or grant the server's ServiceAccount read access"
-            + " (see the RBAC documentation)";
+        "; a query across all namespaces needs cluster-wide list access, so grant the server's"
+            + " ServiceAccount read access (see the RBAC documentation)";
 
     private String formatStatusSuffix(final Exception e) {
         return formatStatusSuffix(e, FORBIDDEN_HINT);

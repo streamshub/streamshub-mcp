@@ -6,6 +6,8 @@ package io.streamshub.mcp.strimzi.resource;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.quarkiverse.mcp.server.CacheControl;
+import io.quarkiverse.mcp.server.CacheScope;
 import io.streamshub.mcp.common.guardrail.Redactor;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -18,6 +20,9 @@ import jakarta.inject.Singleton;
  */
 @Singleton
 public class ResourceJson {
+
+    /** Cache hint of the dynamic resources: the same 30 seconds and private scope as the resource templates. */
+    static final CacheControl DYNAMIC_RESOURCE_CACHE = new CacheControl(30000, CacheScope.PRIVATE);
 
     @Inject
     ObjectMapper objectMapper;

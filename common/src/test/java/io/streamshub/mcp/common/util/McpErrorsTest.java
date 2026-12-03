@@ -115,7 +115,7 @@ class McpErrorsTest {
 
     @Test
     @DisplayName("A not-found error in a namespace names the list tool and the option to omit the namespace")
-    void notFoundWithListTool_namespace_messageAndRemediationNameListTool() {
+    void testNotFoundWithListToolNamespaceMessageAndRemediationNameListTool() {
         McpException e = McpErrors.notFoundWithListTool("KafkaUser", "alice", "kafka", "list_kafka_users");
 
         assertEquals("KafkaUser 'alice' not found in namespace kafka. Call list_kafka_users to see the available"
@@ -129,7 +129,7 @@ class McpErrorsTest {
 
     @Test
     @DisplayName("A not-found error across all namespaces names only the list tool")
-    void notFoundWithListTool_allNamespaces_remediationNamesListToolOnly() {
+    void testNotFoundWithListToolAllNamespacesRemediationNamesListToolOnly() {
         McpException e = McpErrors.notFoundWithListTool("KafkaBridge", "b", null, "list_kafka_bridges");
 
         assertEquals("KafkaBridge 'b' not found in any namespace. Call list_kafka_bridges to see the available names.",

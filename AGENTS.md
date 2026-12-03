@@ -755,8 +755,9 @@ Errors fall into two client-visible shapes:
   (`DiagnosticHelper`). `@WrapBusinessError` also wraps any uncaught infrastructure exception into this shape —
   notably `KubernetesResourceService` wraps Kubernetes failures (including **RBAC/403**) in `KubernetesQueryException`
   with a contextual message, which surfaces as a failed tool response and lets tools do graceful degradation.
-  A 403 message ends with an RBAC hint (`FORBIDDEN_HINT`, or `FORBIDDEN_ALL_NAMESPACES_HINT` = "pass namespace ..." for
-  queries across all namespaces), so do not append your own RBAC advice to `KubernetesQueryException.getMessage()`.
+  A 403 message ends with an RBAC hint (`FORBIDDEN_HINT`, or `FORBIDDEN_ALL_NAMESPACES_HINT` = "a query across all namespaces needs
+  cluster-wide list access ..." for queries across all namespaces; it does not tell the caller to pass `namespace`, since
+  internal lookups such as the overview's operator and Connect lookups run across all namespaces even for a call that did), so do not append your own RBAC advice to `KubernetesQueryException.getMessage()`.
 - **Empty list results**: return an empty list (not an error). The exception is four tools (`list_kafka_topics`, `list_kafka_node_pools`, `list_kafka_users` with `clusterName`, `get_kafka_user_acls_matrix`): when their `clusterName` names no Kafka cluster, `McpErrors.notFound("Kafka cluster", ...)` via `KafkaClusterChecks.requireClusterExists` (checked only when the list is empty, best-effort: an unreadable Kafka CR keeps the empty list). Without `namespace`, the same four tools first call `KafkaClusterChecks.requireUniqueCluster`: a `clusterName` that exists in several namespaces throws `McpErrors.ambiguous("Kafka cluster", ...)` instead of merging the children of the same-named clusters (also best-effort when the Kafka CRs are unreadable); topics and users list the namespaces that hold the children as candidates (`KafkaClusterChecks.throwIfAmbiguous`), since the Topic and User Operator can watch another namespace, and node pools use the Kafka namespaces. Node pool lookups by name (`get_kafka_node_pool`, `get_kafka_node_pool_pods`, `diagnose_kafka_node_pool`) throw `AMBIGUOUS` when the pool exists in several namespaces, never taking the first match.
 - Never return error objects; always throw or return typed responses.
 

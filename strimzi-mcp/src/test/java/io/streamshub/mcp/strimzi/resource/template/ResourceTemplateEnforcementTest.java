@@ -39,7 +39,7 @@ class ResourceTemplateEnforcementTest {
 
     @Test
     @DisplayName("Every resource template serializes through ResourceJson and is cached privately")
-    void resourceTemplates_allClasses_useResourceJsonAndPrivateCache() throws Exception {
+    void testResourceTemplatesAllClassesUseResourceJsonAndPrivateCache() throws Exception {
         List<Method> templates = discoverTemplateMethods();
 
         assertEquals(EXPECTED_TEMPLATE_COUNT, templates.size(),

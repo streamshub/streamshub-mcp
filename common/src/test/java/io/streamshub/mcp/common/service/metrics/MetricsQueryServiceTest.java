@@ -140,7 +140,7 @@ class MetricsQueryServiceTest {
 
     @Test
     @DisplayName("A null metric name list (no name filter) is passed to the provider instead of failing")
-    void queryMetrics_nullMetricNames_delegatesWithoutNameFilter() {
+    void testQueryMetricsNullMetricNamesDelegatesWithoutNameFilter() {
         List<MetricSample> expected = List.of(MetricSample.of("metric_a", Map.of("namespace", "ns"), 1.0));
         when(metricsProvider.queryMetrics(any(MetricsQueryParams.class))).thenReturn(expected);
 

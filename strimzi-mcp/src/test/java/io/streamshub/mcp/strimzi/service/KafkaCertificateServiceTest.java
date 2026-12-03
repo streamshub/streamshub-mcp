@@ -249,7 +249,7 @@ class KafkaCertificateServiceTest {
 
     @Test
     @DisplayName("Forbidden certificate Secrets are counted in the message, not reported as zero certificates")
-    void getCertificates_secretsForbidden_messageCountsUnreadableSecrets() {
+    void testGetCertificatesSecretsForbiddenMessageCountsUnreadableSecrets() {
         mockKafkaResource(buildKafkaWithListeners());
         mockForbiddenSecret(CLUSTER_NAME + "-cluster-ca-cert");
         mockForbiddenSecret(CLUSTER_NAME + "-clients-ca-cert");

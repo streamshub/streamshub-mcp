@@ -229,8 +229,8 @@ class NamespaceScopedRbacST extends AbstractST {
                 String text = response.content().getFirst().asText().text();
                 assertTrue(text.contains("across all namespaces"),
                     "Error should mention cluster-wide query failure");
-                assertTrue(text.contains("pass namespace to query one namespace"),
-                    "Error should tell the client to pass a namespace");
+                assertTrue(text.contains("needs cluster-wide list access"),
+                    "Error should say that a query across all namespaces needs cluster-wide list access");
             })
             .thenAssertResults();
     }

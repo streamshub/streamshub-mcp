@@ -86,7 +86,7 @@ class TimeRangeValidatorTest {
 
     @Test
     @DisplayName("The relative-range error names the argument the log tools take (sinceMinutes)")
-    void validateTimeRangeParameters_sinceMinutesWithAbsoluteRange_messageNamesSinceMinutes() {
+    void testValidateTimeRangeParametersSinceMinutesWithAbsoluteRangeMessageNamesSinceMinutes() {
         McpException e = assertThrows(McpException.class, () -> TimeRangeValidator.validateTimeRangeParameters(
             "sinceMinutes", 30, "2026-01-01T00:00:00Z", "2026-01-01T01:00:00Z"));
 
@@ -96,7 +96,7 @@ class TimeRangeValidatorTest {
 
     @Test
     @DisplayName("A non-positive sinceMinutes is reported under its own name")
-    void validateTimeRangeParameters_zeroSinceMinutes_messageNamesSinceMinutes() {
+    void testValidateTimeRangeParametersZeroSinceMinutesMessageNamesSinceMinutes() {
         McpException e = assertThrows(McpException.class,
             () -> TimeRangeValidator.validateTimeRangeParameters("sinceMinutes", 0, null, null));
 
@@ -105,7 +105,7 @@ class TimeRangeValidatorTest {
 
     @Test
     @DisplayName("The three-argument form keeps naming rangeMinutes (metrics tools)")
-    void validateTimeRangeParameters_defaultName_messageNamesRangeMinutes() {
+    void testValidateTimeRangeParametersDefaultNameMessageNamesRangeMinutes() {
         McpException e = assertThrows(McpException.class,
             () -> TimeRangeValidator.validateTimeRangeParameters(-5, null, null));
 

@@ -129,11 +129,11 @@ kubectl get kafka -n strimzi-kafka
 *2. "Permission denied"*
 
 ----
-Failed to query Kafka across all namespaces (403 Forbidden); pass namespace to query one namespace, or grant the server's ServiceAccount read access (see the RBAC documentation)
+Failed to query Kafka across all namespaces (403 Forbidden); a query across all namespaces needs cluster-wide list access, so grant the server's ServiceAccount read access (see the RBAC documentation)
 ----
 
 The server's ServiceAccount is not allowed to read the resource.
-A query without `namespace` needs cluster-wide `list` permission; under namespace-scoped RBAC, pass the `namespace` argument.
+A query without `namespace` needs cluster-wide `list` permission; under namespace-scoped RBAC, pass the `namespace` argument. Some tools, such as the cluster overview, also look up the operator and Kafka Connect resources across all namespaces, so they need that permission even when `namespace` is set (the lookup is then reported as a warning).
 A query in one namespace (`Failed to get Kafka 'my-cluster' in namespace 'kafka-ns' (403 Forbidden); grant the server's ServiceAccount read access ...`) needs a Role in that namespace.
 
 Solution:

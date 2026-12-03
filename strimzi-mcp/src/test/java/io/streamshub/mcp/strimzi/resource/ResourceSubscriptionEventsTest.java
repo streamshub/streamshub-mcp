@@ -10,6 +10,7 @@ import io.fabric8.kubernetes.client.Watcher;
 import io.fabric8.kubernetes.client.WatcherException;
 import io.fabric8.kubernetes.client.dsl.AnyNamespaceOperation;
 import io.fabric8.kubernetes.client.dsl.MixedOperation;
+import io.quarkiverse.mcp.server.CacheScope;
 import io.quarkiverse.mcp.server.ResourceManager;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
@@ -156,6 +157,10 @@ class ResourceSubscriptionEventsTest {
             assertNotNull(resourceManager.getResource(topologyUri), "topology resource should be registered");
             assertTrue(manager.containsState(statusUri));
             assertTrue(manager.containsState(topologyUri));
+            assertEquals(CacheScope.PRIVATE, resourceManager.getResource(statusUri).cacheControl()
+                .orElseThrow().cacheScope(), "a dynamic resource must not be cached publicly");
+            assertEquals(CacheScope.PRIVATE, resourceManager.getResource(topologyUri).cacheControl()
+                .orElseThrow().cacheScope());
         } finally {
             resourceManager.removeResource(statusUri);
             resourceManager.removeResource(topologyUri);
@@ -299,7 +304,7 @@ class ResourceSubscriptionEventsTest {
 
     @Test
     @DisplayName("A Kafka watch closed without an error while the server runs is dropped and started again")
-    void onClose_withoutError_watchReconnected() {
+    void testOnCloseWithoutErrorWatchReconnected() {
         manager.setShuttingDown(false);
 
         kafkaWatcher.getValue().onClose();
@@ -311,7 +316,7 @@ class ResourceSubscriptionEventsTest {
 
     @Test
     @DisplayName("A watch closed during shutdown is dropped and not started again")
-    void onClose_withoutErrorWhileShuttingDown_notReconnected() {
+    void testOnCloseWithoutErrorWhileShuttingDownNotReconnected() {
         kafkaWatcher.getValue().onClose();
 
         assertEquals(1, manager.watchCount());

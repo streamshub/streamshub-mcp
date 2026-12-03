@@ -326,7 +326,7 @@ class ResourceSubscriptionManagerTest {
 
     @Test
     @DisplayName("An exhausted watch is healthy again after a reconciliation whose restart succeeds")
-    void reconcileState_exhaustedWatchStartsAgain_watchHealthy() {
+    void testReconcileStateExhaustedWatchStartsAgainWatchHealthy() {
         AtomicBoolean apiReachable = new AtomicBoolean(false);
         manager.scheduleReconnect("TestWatch", apiReachable::get, DEFAULT_MAX_ATTEMPTS + 1);
         assertFalse(manager.areWatchesHealthy());
@@ -342,7 +342,7 @@ class ResourceSubscriptionManagerTest {
 
     @Test
     @DisplayName("An exhausted watch whose restart fails stays unhealthy and is retried at the next reconciliation")
-    void reconcileState_exhaustedWatchStillFails_retriedNextTime() {
+    void testReconcileStateExhaustedWatchStillFailsRetriedNextTime() {
         AtomicInteger starts = new AtomicInteger();
         manager.scheduleReconnect("TestWatch", () -> starts.incrementAndGet() > 1, DEFAULT_MAX_ATTEMPTS + 1);
 
@@ -360,7 +360,7 @@ class ResourceSubscriptionManagerTest {
 
     @Test
     @DisplayName("A starter that throws during the restart leaves the watch exhausted")
-    void reconcileState_restartThrows_watchStaysExhausted() {
+    void testReconcileStateRestartThrowsWatchStaysExhausted() {
         manager.scheduleReconnect("TestWatch", () -> {
             throw new IllegalStateException("API server unreachable");
         }, DEFAULT_MAX_ATTEMPTS + 1);
@@ -373,7 +373,7 @@ class ResourceSubscriptionManagerTest {
 
     @Test
     @DisplayName("A reconnect chain that is still running is not restarted by the reconciliation")
-    void reconcileState_watchStillReconnecting_notRestarted() {
+    void testReconcileStateWatchStillReconnectingNotRestarted() {
         AtomicInteger starts = new AtomicInteger();
         manager.setShuttingDown(true);
         manager.startWatchWithRetry("TestWatch", () -> {
@@ -390,7 +390,7 @@ class ResourceSubscriptionManagerTest {
 
     @Test
     @DisplayName("A watch closed without an error is reconnected")
-    void onWatchClosed_gracefulClose_reconnects() {
+    void testOnWatchClosedGracefulCloseReconnects() {
         Watch watch = mock(Watch.class);
         manager.addWatch(watch);
         AtomicInteger starts = new AtomicInteger();
@@ -406,7 +406,7 @@ class ResourceSubscriptionManagerTest {
 
     @Test
     @DisplayName("A watch closed during shutdown is not reconnected")
-    void onWatchClosed_shuttingDown_noReconnect() {
+    void testOnWatchClosedShuttingDownNoReconnect() {
         Watch watch = mock(Watch.class);
         manager.addWatch(watch);
         manager.setShuttingDown(true);

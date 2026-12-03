@@ -85,8 +85,9 @@ class KubernetesResourceServiceMockServerTest {
         KubernetesQueryException e = assertThrows(KubernetesQueryException.class,
             () -> k8s.queryResourcesInAnyNamespace(ConfigMap.class));
         assertTrue(e.isForbidden());
-        assertEquals("Failed to query ConfigMap across all namespaces (403 Forbidden); pass namespace to query"
-            + " one namespace, or grant the server's ServiceAccount read access (see the RBAC documentation)",
+        assertEquals("Failed to query ConfigMap across all namespaces (403 Forbidden); a query across all"
+            + " namespaces needs cluster-wide list access, so grant the server's ServiceAccount read access"
+            + " (see the RBAC documentation)",
             e.getMessage());
     }
 
@@ -104,7 +105,7 @@ class KubernetesResourceServiceMockServerTest {
 
     @Test
     @DisplayName("A failure other than 403 carries no RBAC hint")
-    void getResource_serverError_noRbacHint() {
+    void testGetResourceServerErrorNoRbacHint() {
         server.expect().get().withPath("/api/v1/namespaces/a/secrets/tls")
             .andReturn(500, new StatusBuilder().withStatus("Failure").withReason("InternalError").withCode(500)
                 .withMessage("etcd unavailable").build()).always();

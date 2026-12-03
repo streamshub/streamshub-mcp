@@ -102,9 +102,9 @@ class ResourceTemplateReadTest {
 
     @Test
     @DisplayName("kafka-cluster-status returns the cluster and redacts secrets in condition messages")
-    void readClusterStatus_secretInCondition_redacted() {
+    void testReadClusterStatusSecretInConditionRedacted() {
         when(kafkaService.getCluster(NS, "my-cluster")).thenReturn(KafkaClusterResponse.of(
-            "my-cluster", NS, "Kafka", "4.1.0", null, null, null, null, "NotReady",
+            "my-cluster", NS, "Kafka", "4.2.0", null, null, null, null, "NotReady",
             conditionsWithSecret(), null, null, null, null, null, null, null, null, null, null,
             null, null, null, null));
 
@@ -116,7 +116,7 @@ class ResourceTemplateReadTest {
 
     @Test
     @DisplayName("kafka-cluster-topology returns the node pools and redacts secrets in condition messages")
-    void readClusterTopology_secretInCondition_redacted() {
+    void testReadClusterTopologySecretInConditionRedacted() {
         when(nodePoolService.listNodePools(NS, "my-cluster")).thenReturn(List.of(
             nodePool("brokers")));
 
@@ -128,7 +128,7 @@ class ResourceTemplateReadTest {
 
     @Test
     @DisplayName("kafka-nodepool-status returns the node pool and redacts secrets in condition messages")
-    void readNodePoolStatus_secretInCondition_redacted() {
+    void testReadNodePoolStatusSecretInConditionRedacted() {
         when(nodePoolService.getNodePool(NS, null, "brokers")).thenReturn(nodePool("brokers"));
 
         read(StrimziConstants.ResourceUris.nodePoolStatus(NS, "brokers"),
@@ -137,7 +137,7 @@ class ResourceTemplateReadTest {
 
     @Test
     @DisplayName("kafka-topic-status returns the topic and redacts a secret-named config value")
-    void readTopicStatus_secretNamedConfig_redacted() {
+    void testReadTopicStatusSecretNamedConfigRedacted() {
         when(topicService.getTopic(NS, null, "orders")).thenReturn(KafkaTopicResponse.of(
             "orders", NS, "my-cluster", 3, 3, "Ready", null, null, null, conditionsWithSecret(),
             Map.of("retention.ms", "604800000", "sasl.jaas.config", secret), null, Boolean.TRUE));
@@ -152,7 +152,7 @@ class ResourceTemplateReadTest {
 
     @Test
     @DisplayName("kafka-user-status returns the user and redacts secrets in condition messages")
-    void readUserStatus_secretInCondition_redacted() {
+    void testReadUserStatusSecretInConditionRedacted() {
         when(userService.getUser(NS, "alice")).thenReturn(KafkaUserResponse.summary(
             "alice", NS, "my-cluster", "scram-sha-512", "simple", 2, "alice", "alice",
             "NotReady", conditionsWithSecret(), null));
@@ -163,7 +163,7 @@ class ResourceTemplateReadTest {
 
     @Test
     @DisplayName("strimzi-operator-status returns the operator and redacts secrets in text values")
-    void readOperatorStatus_secretInText_redacted() {
+    void testReadOperatorStatusSecretInTextRedacted() {
         when(operatorService.getOperator(NS, "strimzi-cluster-operator")).thenReturn(StrimziOperatorResponse.of(
             "strimzi-cluster-operator", NS, true, 1, 1, "1.3.1",
             "quay.io/strimzi/operator:1.3.1 password=" + secret, "2", "HEALTHY"));
@@ -174,7 +174,7 @@ class ResourceTemplateReadTest {
 
     @Test
     @DisplayName("resources/read carries a private 30-second cache hint")
-    void readUserStatus_cacheHint_privateScope() {
+    void testReadUserStatusCacheHintPrivateScope() {
         when(userService.getUser(NS, "bob")).thenReturn(KafkaUserResponse.summary(
             "bob", NS, "my-cluster", "tls", "simple", 0, "CN=bob", "bob", "Ready", null, null));
 

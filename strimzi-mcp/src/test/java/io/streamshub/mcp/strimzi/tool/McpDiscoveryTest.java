@@ -141,16 +141,9 @@ class McpDiscoveryTest {
             .thenAssertResults();
     }
 
-    /**
-     * Verify {@code tools/list} returns tools in a stable, deterministic order across
-     * consecutive requests, as recommended by the MCP 2026-07-28 specification. The
-     * quarkus-mcp-server framework sorts by registration timestamp then name, so the
-     * order is fixed for the lifetime of a running instance; this test guards against a
-     * future regression that would reorder the list between calls.
-     */
     @Test
     @DisplayName("Server instructions name the cluster entry points, and every tool they name exists")
-    void initialize_instructions_routeToExistingEntryPoints() {
+    void testInitializeInstructionsRouteToExistingEntryPoints() {
         String instructions = client.initResult().instructions();
 
         assertNotNull(instructions);
@@ -167,6 +160,13 @@ class McpDiscoveryTest {
         }
     }
 
+    /**
+     * Verify {@code tools/list} returns tools in a stable, deterministic order across
+     * consecutive requests, as recommended by the MCP 2026-07-28 specification. The
+     * quarkus-mcp-server framework sorts by registration timestamp then name, so the
+     * order is fixed for the lifetime of a running instance; this test guards against a
+     * future regression that would reorder the list between calls.
+     */
     @Test
     void testToolListingOrderIsDeterministic() {
         final List<String> firstOrder = new ArrayList<>();

@@ -285,6 +285,11 @@ public class ResourceSubscriptionManager implements Closeable {
 
                     @Override
                     public void onClose() {
+                        // fabric8 also calls this from inside watch() when the handshake fails;
+                        // the starter handles that failure, so reconnect only an established watch
+                        if (watchRef.get() == null) {
+                            return;
+                        }
                         onWatchClosed("Kafka", watchRef.get(), ResourceSubscriptionManager.this::startKafkaWatch,
                             "closed without an error");
                     }
@@ -323,6 +328,11 @@ public class ResourceSubscriptionManager implements Closeable {
 
                     @Override
                     public void onClose() {
+                        // fabric8 also calls this from inside watch() when the handshake fails;
+                        // the starter handles that failure, so reconnect only an established watch
+                        if (watchRef.get() == null) {
+                            return;
+                        }
                         onWatchClosed("KafkaNodePool", watchRef.get(), ResourceSubscriptionManager.this::startKafkaNodePoolWatch,
                             "closed without an error");
                     }
@@ -361,6 +371,11 @@ public class ResourceSubscriptionManager implements Closeable {
 
                     @Override
                     public void onClose() {
+                        // fabric8 also calls this from inside watch() when the handshake fails;
+                        // the starter handles that failure, so reconnect only an established watch
+                        if (watchRef.get() == null) {
+                            return;
+                        }
                         onWatchClosed("KafkaTopic", watchRef.get(), ResourceSubscriptionManager.this::startKafkaTopicWatch,
                             "closed without an error");
                     }
@@ -399,6 +414,11 @@ public class ResourceSubscriptionManager implements Closeable {
 
                     @Override
                     public void onClose() {
+                        // fabric8 also calls this from inside watch() when the handshake fails;
+                        // the starter handles that failure, so reconnect only an established watch
+                        if (watchRef.get() == null) {
+                            return;
+                        }
                         onWatchClosed("KafkaUser", watchRef.get(), ResourceSubscriptionManager.this::startKafkaUserWatch,
                             "closed without an error");
                     }
@@ -438,6 +458,11 @@ public class ResourceSubscriptionManager implements Closeable {
 
                     @Override
                     public void onClose() {
+                        // fabric8 also calls this from inside watch() when the handshake fails;
+                        // the starter handles that failure, so reconnect only an established watch
+                        if (watchRef.get() == null) {
+                            return;
+                        }
                         onWatchClosed("Operator", watchRef.get(), ResourceSubscriptionManager.this::startOperatorWatch,
                             "closed without an error");
                     }
@@ -799,6 +824,7 @@ public class ResourceSubscriptionManager implements Closeable {
                 .setDescription(description)
                 .setUri(uri)
                 .setMimeType("application/json")
+                .setCacheControl(ResourceJson.DYNAMIC_RESOURCE_CACHE)
                 .setHandler(args ->
                     new ResourceResponse(
                         TextResourceContents.create(uri,

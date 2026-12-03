@@ -367,7 +367,7 @@ class BaseDiagnosticServiceMrtrTest {
     }
     @Test
     @DisplayName("Stateful Sampling frames the data as untrusted in the user message and the system prompt")
-    void performAnalysisMrtr_stateful_framesDataAsUntrusted() {
+    void testPerformAnalysisMrtrStatefulFramesDataAsUntrusted() {
         TestService service = new TestService();
         service.objectMapper = new ObjectMapper();
         service.redactor = new Redactor(true, null);
@@ -388,7 +388,7 @@ class BaseDiagnosticServiceMrtrTest {
 
     @Test
     @DisplayName("Stateless (MRTR) Sampling frames the data as untrusted in the user message and the system prompt")
-    void performAnalysisMrtr_stateless_framesDataAsUntrusted() {
+    void testPerformAnalysisMrtrStatelessFramesDataAsUntrusted() {
         TestService service = new TestService();
         service.objectMapper = new ObjectMapper();
         service.redactor = new Redactor(true, null);

@@ -155,7 +155,7 @@ class StrimziEventsServiceTest {
 
     @Test
     @DisplayName("An empty result names the sinceMinutes window")
-    void getEvents_noEventsInWindow_messageNamesWindow() {
+    void testGetEventsNoEventsInWindowMessageNamesWindow() {
         Kafka kafka = new KafkaBuilder()
             .withNewMetadata().withName("my-cluster").withNamespace("kafka").endMetadata()
             .build();
