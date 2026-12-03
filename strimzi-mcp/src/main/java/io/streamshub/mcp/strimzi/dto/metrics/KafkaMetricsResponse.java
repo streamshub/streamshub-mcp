@@ -10,7 +10,7 @@ import io.streamshub.mcp.common.dto.metrics.AggregatedTimeSeries;
 import io.streamshub.mcp.common.dto.metrics.AggregationLevel;
 import io.streamshub.mcp.common.dto.metrics.MetricSample;
 import io.streamshub.mcp.common.util.metrics.CommonLabelExtractor;
-import io.streamshub.mcp.common.util.metrics.MetricTruncation;
+import io.streamshub.mcp.common.util.metrics.MetricsCompleteness;
 import io.streamshub.mcp.strimzi.config.metrics.KafkaMetricCategories;
 
 import java.time.Instant;
@@ -64,7 +64,8 @@ public record KafkaMetricsResponse(
      * @param samples          the metric samples
      * @param interpretation   brief guide for interpreting the returned metrics
      * @param level            the aggregation level
-     * @param truncatedAtLimit the sample limit that was reached, or null when the result is complete
+     * @param completeness     gaps in the data (sample limit, pods without samples, ignored
+     *                         range), or null when complete
      * @return a response with the aggregated metric data
      */
     public static KafkaMetricsResponse of(final String clusterName, final String namespace,
@@ -72,7 +73,7 @@ public record KafkaMetricsResponse(
                                            final List<MetricSample> samples,
                                            final String interpretation,
                                            final AggregationLevel level,
-                                           final Integer truncatedAtLimit) {
+                                           final MetricsCompleteness completeness) {
         long metricCount = samples.stream()
             .map(MetricSample::name)
             .distinct()
@@ -100,8 +101,8 @@ public record KafkaMetricsResponse(
 
         return new KafkaMetricsResponse(clusterName, namespace, provider, categories,
             metricCount, samples.size(), level.name().toLowerCase(Locale.ROOT),
-            common, extracted.strippedSeries(), interpretation, MetricTruncation.flag(truncatedAtLimit), Instant.now(),
-            MetricTruncation.appendNote(msg, truncatedAtLimit));
+            common, extracted.strippedSeries(), interpretation, MetricsCompleteness.flag(completeness), Instant.now(),
+            MetricsCompleteness.appendTo(msg, completeness));
     }
 
     /**
@@ -113,14 +114,15 @@ public record KafkaMetricsResponse(
      * @param categories       the requested categories
      * @param series           the pre-grouped time series
      * @param interpretation   brief guide for interpreting the returned metrics
-     * @param truncatedAtLimit the sample limit that was reached, or null when the result is complete
+     * @param completeness     gaps in the data (sample limit, pods without samples, ignored
+     *                         range), or null when complete
      * @return a response wrapping the provided time series
      */
     public static KafkaMetricsResponse ofTimeSeries(final String clusterName, final String namespace,
                                                      final String provider, final List<String> categories,
                                                      final List<AggregatedTimeSeries> series,
                                                      final String interpretation,
-                                                     final Integer truncatedAtLimit) {
+                                                     final MetricsCompleteness completeness) {
         long metricCount = series.stream()
             .map(AggregatedTimeSeries::name)
             .distinct()
@@ -138,8 +140,8 @@ public record KafkaMetricsResponse(
 
         return new KafkaMetricsResponse(clusterName, namespace, provider, categories,
             metricCount, sampleCount, null, common, extracted.strippedSeries(),
-            interpretation, MetricTruncation.flag(truncatedAtLimit), Instant.now(),
-            MetricTruncation.appendNote(msg, truncatedAtLimit));
+            interpretation, MetricsCompleteness.flag(completeness), Instant.now(),
+            MetricsCompleteness.appendTo(msg, completeness));
     }
 
     /**

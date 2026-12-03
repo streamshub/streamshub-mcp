@@ -17,6 +17,7 @@ import io.streamshub.mcp.strimzi.service.kafka.KafkaService;
 import io.strimzi.api.ResourceLabels;
 import io.strimzi.api.kafka.model.kafka.Kafka;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -34,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
@@ -67,6 +69,9 @@ class KafkaExporterMetricsServiceTest {
         kafkaExporterMetricsService = new KafkaExporterMetricsService();
         setField(kafkaExporterMetricsService, "k8sService", k8sService);
         setField(kafkaExporterMetricsService, "metricsQueryService", metricsQueryService);
+        // The data-gap notes are computed by the real service from the stubbed accessors.
+        when(metricsQueryService.completeness(anyBoolean(), any(), any(), any(), any(), any())).thenCallRealMethod();
+        when(metricsQueryService.podsWithoutSamples(any(), any())).thenCallRealMethod();
         setField(kafkaExporterMetricsService, "kafkaService", kafkaService);
 
         when(metricsQueryService.providerName()).thenReturn("pod-scraping");
@@ -170,6 +175,30 @@ class KafkaExporterMetricsServiceTest {
 
         assertEquals(Boolean.TRUE, response.truncated());
         assertTrue(response.message().contains("truncated at 1 samples"), response.message());
+    }
+
+    @Test
+    @DisplayName("getKafkaExporterMetrics says the pod-scraping provider ignored rangeMinutes")
+    void testGetKafkaExporterMetricsNotesIgnoredRangeOnPodScraping() {
+        Kafka kafka = createKafka("my-cluster", "kafka");
+        Pod exporterPod = createExporterPod("my-cluster-kafka-exporter-0", "kafka");
+
+        when(kafkaService.findKafkaCluster("kafka", "my-cluster"))
+            .thenReturn(kafka);
+        when(k8sService.queryResourcesByLabel(eq(Pod.class), eq("kafka"),
+            eq(ResourceLabels.STRIMZI_CLUSTER_LABEL), eq("my-cluster")))
+            .thenReturn(List.of(exporterPod));
+        List<MetricSample> samples = List.of(
+            MetricSample.of("kafka_consumergroup_lag", Map.of("namespace", "kafka"), 42.0));
+        when(metricsQueryService.queryMetrics(anyList(), anyMap(), anyMap(), anyList(), any(), any(), any(), any()))
+            .thenReturn(samples);
+        when(metricsQueryService.providerName()).thenReturn("streamshub-pod-scraping");
+
+        KafkaExporterMetricsResponse response = kafkaExporterMetricsService.getKafkaExporterMetrics(
+            "kafka", "my-cluster", "consumer_lag", null, 30, null, null, null, null);
+
+        assertTrue(response.message().endsWith("The pod-scraping metrics provider returns current values only: the requested time range was ignored."),
+            response.message());
     }
 
     @Test

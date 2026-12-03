@@ -12,7 +12,7 @@ Choose how the server collects metrics from your Kafka cluster.
 |===
 |Property |Default |Description
 
-|`mcp.metrics.provider` |`streamshub-pod-scraping` |Metrics provider: `streamshub-pod-scraping` or `streamshub-prometheus`
+|`mcp.metrics.provider` |`streamshub-pod-scraping` |Metrics provider: `streamshub-pod-scraping` or `streamshub-prometheus`. The value is checked when the server starts: a value that matches no provider is logged as an ERROR that lists the valid values, and the metrics tools then fail with the same message. The server still starts, so the other tools keep working.
 |`mcp.metrics.default-step-seconds` |`60` |Default query resolution in seconds. A range query may have at most 11,000 points per series (range in seconds divided by the step), the Prometheus limit; with the default step that allows a range of up to 7.6 days
 |`mcp.metrics.max-samples` |`10000` |Maximum number of samples returned for each metric name in a query. The limit applies to every metric separately, so one high-cardinality metric cannot crowd out the others. When any metric reaches the limit its samples are truncated, and the response then carries `truncated: true` and a message that the data is incomplete.
 |`mcp.metrics.max-range-minutes` |`10080` |Maximum time range for metrics queries in minutes. Default is 7 days. Queries exceeding this range are rejected with an error.
@@ -25,7 +25,8 @@ This requires the `pods/proxy` RBAC permission.
 Each sample is labelled with the `pod` and `namespace` it was scraped from, as Prometheus does at scrape time, so `aggregation: BROKER` shows one series per pod with either provider.
 As in Prometheus with the default `honorLabels: false`, a non-empty `pod` or `namespace` label that the pod exposes itself is kept as `exported_pod` or `exported_namespace`.
 The Strimzi operators, for example, label their resource metrics with the namespace of the reconciled resources.
-The provider returns current values only: counters are running totals, and a range query returns the current values instead of a time series.
+The provider returns current values only: counters are running totals, and a range query returns the current values instead of a time series, with a note in the response `message` that the range was ignored.
+When some pods cannot be scraped, the provider returns the samples of the other pods, and the response `message` names the pods without samples.
 
 For centralized metrics with long-term retention, see xref:proc-configuring-prometheus-integration-{context}[Configuring Prometheus integration].
 

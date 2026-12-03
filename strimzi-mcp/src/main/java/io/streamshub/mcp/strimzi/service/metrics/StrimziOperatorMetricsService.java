@@ -13,6 +13,7 @@ import io.streamshub.mcp.common.service.metrics.MetricsQueryService;
 import io.streamshub.mcp.common.util.InputUtils;
 import io.streamshub.mcp.common.util.McpErrors;
 import io.streamshub.mcp.common.util.TimeRangeValidator;
+import io.streamshub.mcp.common.util.metrics.MetricsCompleteness;
 import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.config.metrics.StrimziOperatorMetricCategories;
 import io.streamshub.mcp.strimzi.dto.metrics.StrimziOperatorMetricsResponse;
@@ -117,6 +118,14 @@ public class StrimziOperatorMetricsService {
             coPods, eoPods, resolvedMetrics, rangeMinutes, startTime, endTime, stepSeconds);
         List<MetricSample> samples = queryResult.samples();
         boolean truncated = queryResult.truncated();
+        // The Cluster Operator and the Entity Operator expose different metrics, so each is its own peer group.
+        // Without a JVM metric the Cluster Operator group is left out: the reconciliation and resource metrics
+        // are registered only by the leader replica, so a standby replica returns no sample by design.
+        boolean jvmRequested = resolvedMetrics.stream().anyMatch(m -> m.startsWith("jvm_"));
+        List<PodTarget> coPeers = jvmRequested ? buildPodTargets(coPods, List.of()) : List.of();
+        MetricsCompleteness completeness = metricsQueryService.completeness(truncated, samples,
+            List.of(coPeers, buildPodTargets(List.of(), eoPods)),
+            rangeMinutes, startTime, endTime);
 
         List<String> effectiveCategories = effectiveCategories(categories, metricNames);
         String interpretation = MetricNameResolver.alignInterpretation(
@@ -140,7 +149,7 @@ public class StrimziOperatorMetricsService {
         }
         return StrimziOperatorMetricsResponse.of(resolvedName, cluster, resolvedNs,
             metricsQueryService.providerName(), effectiveCategories, samples, interpretation, level,
-            truncated ? metricsQueryService.maxSamples() : null, queryResult.entityOperatorSamples());
+            completeness, queryResult.entityOperatorSamples());
     }
 
     private void validatePodsFound(final List<Pod> coPods, final List<Pod> eoPods, final String namespace) {

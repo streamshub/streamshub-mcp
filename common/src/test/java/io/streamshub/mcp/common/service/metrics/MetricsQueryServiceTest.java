@@ -5,11 +5,13 @@
 package io.streamshub.mcp.common.service.metrics;
 
 import io.quarkiverse.mcp.server.McpException;
+import io.quarkus.runtime.Startup;
 import io.streamshub.mcp.common.dto.error.McpErrorCategory;
 import io.streamshub.mcp.common.dto.error.McpErrorData;
 import io.streamshub.mcp.common.dto.metrics.MetricSample;
 import io.streamshub.mcp.common.dto.metrics.MetricsQueryParams;
 import io.streamshub.mcp.common.dto.metrics.PodTarget;
+import io.streamshub.mcp.common.util.metrics.MetricsCompleteness;
 import jakarta.enterprise.inject.Instance;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -30,6 +32,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -92,6 +95,8 @@ class MetricsQueryServiceTest {
         IllegalStateException ex = assertThrows(IllegalStateException.class,
             () -> metricsQueryService.queryMetrics(targets, labels, metrics, null, null, null, null));
         assertTrue(ex.getMessage().contains("No metrics provider configured"));
+        assertTrue(ex.getMessage().contains("mcp.metrics.provider='pod-scraping'"), ex.getMessage());
+        assertTrue(ex.getMessage().contains("streamshub-pod-scraping, streamshub-prometheus"), ex.getMessage());
     }
 
     /**
@@ -357,6 +362,103 @@ class MetricsQueryServiceTest {
     @Test
     void providerNameReturnsConfiguredValue() {
         assertEquals("pod-scraping", metricsQueryService.providerName());
+    }
+
+    @Test
+    @DisplayName("podsWithoutSamples lists the targets whose pod label is absent from the samples")
+    void testPodsWithoutSamplesListsSilentPod() {
+        List<PodTarget> targets = List.of(PodTarget.of("ns", "broker-0"), PodTarget.of("ns", "broker-1"),
+            PodTarget.of("ns", "broker-2"));
+        List<MetricSample> samples = List.of(sample("broker-0"), sample("broker-2"));
+
+        List<String> missing = metricsQueryService.podsWithoutSamples(targets, samples);
+
+        assertEquals(List.of("ns/broker-1"), missing);
+    }
+
+    @Test
+    @DisplayName("podsWithoutSamples reports nothing when no sample carries a pod label")
+    void testPodsWithoutSamplesNoPodLabelReturnsEmpty() {
+        List<PodTarget> targets = List.of(PodTarget.of("ns", "broker-0"), PodTarget.of("ns", "broker-1"));
+        List<MetricSample> samples = List.of(MetricSample.of("metric_a", Map.of("kubernetes_pod_name", "broker-0"), 1.0));
+
+        assertTrue(metricsQueryService.podsWithoutSamples(targets, samples).isEmpty());
+        assertTrue(metricsQueryService.podsWithoutSamples(targets, List.of()).isEmpty());
+    }
+
+    @Test
+    @DisplayName("completeness names a pod missing among peers that returned samples")
+    void testCompletenessNotesBrokerMissingAmongPeers() {
+        List<PodTarget> brokers = List.of(PodTarget.of("ns", "broker-0"), PodTarget.of("ns", "broker-1"));
+        List<PodTarget> controllers = List.of(PodTarget.of("ns", "controller-2"));
+
+        MetricsCompleteness result = metricsQueryService.completeness(false, List.of(sample("broker-0")),
+            List.of(brokers, controllers), null, null, null);
+
+        assertNull(result.truncatedAtLimit());
+        assertEquals(1, result.notes().size());
+        assertTrue(result.notes().getFirst().startsWith("No samples from 1 of 2 pods (ns/broker-1)"),
+            result.notes().getFirst());
+    }
+
+    @Test
+    @DisplayName("completeness ignores a peer group in which no pod returned samples")
+    void testCompletenessWholeGroupSilentHasNoNote() {
+        List<PodTarget> brokers = List.of(PodTarget.of("ns", "broker-0"), PodTarget.of("ns", "broker-1"));
+        List<PodTarget> controllers = List.of(PodTarget.of("ns", "controller-2"), PodTarget.of("ns", "controller-3"));
+
+        MetricsCompleteness result = metricsQueryService.completeness(false,
+            List.of(sample("broker-0"), sample("broker-1")), List.of(brokers, controllers), null, null, null);
+
+        assertEquals(MetricsCompleteness.COMPLETE, result);
+    }
+
+    @Test
+    @DisplayName("completeness reports only the truncation when the sample limit was reached")
+    void testCompletenessTruncatedHasNoMissingPodNote() {
+        List<PodTarget> brokers = List.of(PodTarget.of("ns", "broker-0"), PodTarget.of("ns", "broker-1"));
+
+        MetricsCompleteness result = metricsQueryService.completeness(true, List.of(sample("broker-0")),
+            List.of(brokers), null, null, null);
+
+        assertEquals(Integer.valueOf(10000), result.truncatedAtLimit());
+        assertTrue(result.notes().isEmpty());
+    }
+
+    @Test
+    @DisplayName("completeness says the pod-scraping provider ignored the requested range")
+    void testCompletenessNotesIgnoredRangeOnPodScraping() throws Exception {
+        setField(metricsQueryService, "providerName", MetricsQueryService.POD_SCRAPING_PROVIDER);
+
+        MetricsCompleteness relative = metricsQueryService.completeness(false, List.of(), List.of(), 30, null, null);
+        MetricsCompleteness absolute = metricsQueryService.completeness(false, List.of(), List.of(),
+            null, "2026-12-01T10:00:00Z", "2026-12-01T11:00:00Z");
+        MetricsCompleteness instant = metricsQueryService.completeness(false, List.of(), List.of(), null, null, null);
+
+        assertEquals(List.of("The pod-scraping metrics provider returns current values only:"
+            + " the requested time range was ignored."), relative.notes());
+        assertEquals(relative.notes(), absolute.notes());
+        assertTrue(instant.notes().isEmpty());
+    }
+
+    @Test
+    @DisplayName("completeness adds no range note for a provider that serves ranges")
+    void testCompletenessRangeOnPrometheusHasNoNote() throws Exception {
+        setField(metricsQueryService, "providerName", "streamshub-prometheus");
+
+        MetricsCompleteness result = metricsQueryService.completeness(false, List.of(), List.of(), 30, null, null);
+
+        assertTrue(result.notes().isEmpty());
+    }
+
+    private static MetricSample sample(final String pod) {
+        return MetricSample.of("metric_a", Map.of("namespace", "ns", "pod", pod), 1.0);
+    }
+
+    @Test
+    @DisplayName("MetricsQueryService is a startup bean, so validateConfiguration runs at boot")
+    void testMetricsQueryServiceIsStartupBean() {
+        assertTrue(MetricsQueryService.class.isAnnotationPresent(Startup.class));
     }
 
     private static void setField(final Object target, final String fieldName,

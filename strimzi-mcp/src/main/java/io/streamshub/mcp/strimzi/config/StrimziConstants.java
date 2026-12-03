@@ -24,6 +24,16 @@ public final class StrimziConstants {
          */
         public static final String POOL_NAME = "strimzi.io/pool-name";
 
+        /**
+         * Strimzi label key set to {@code "true"} on Kafka node pods that have the broker role.
+         */
+        public static final String BROKER_ROLE = "strimzi.io/broker-role";
+
+        /**
+         * Strimzi label key set to {@code "true"} on Kafka node pods that have the controller role.
+         */
+        public static final String CONTROLLER_ROLE = "strimzi.io/controller-role";
+
         private Labels() {
         }
     }
@@ -181,6 +191,11 @@ public final class StrimziConstants {
          * Component type value for Kafka Exporter components.
          */
         public static final String KAFKA_EXPORTER = "kafka-exporter";
+
+        /**
+         * Component type value for Kafka Connect worker pods (the build pod is {@code kafka-connect-build}).
+         */
+        public static final String KAFKA_CONNECT = "kafka-connect";
 
         /**
          * Component type value for Kafka Bridge components.

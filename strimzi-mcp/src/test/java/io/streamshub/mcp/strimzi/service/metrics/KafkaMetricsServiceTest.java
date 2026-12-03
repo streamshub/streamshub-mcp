@@ -21,6 +21,7 @@ import io.strimzi.api.kafka.model.kafka.Kafka;
 import io.strimzi.api.kafka.model.kafka.KafkaClusterSpec;
 import io.strimzi.api.kafka.model.kafka.KafkaSpec;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -40,6 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
@@ -74,6 +76,9 @@ class KafkaMetricsServiceTest {
         kafkaMetricsService = new KafkaMetricsService();
         setField(kafkaMetricsService, "k8sService", k8sService);
         setField(kafkaMetricsService, "metricsQueryService", metricsQueryService);
+        // The data-gap notes are computed by the real service from the stubbed accessors.
+        when(metricsQueryService.completeness(anyBoolean(), any(), any(), any(), any(), any())).thenCallRealMethod();
+        when(metricsQueryService.podsWithoutSamples(any(), any())).thenCallRealMethod();
         setField(kafkaMetricsService, "kafkaService", kafkaService);
 
         when(metricsQueryService.providerName()).thenReturn("pod-scraping");
@@ -978,6 +983,111 @@ class KafkaMetricsServiceTest {
             "kafka", "my-cluster", "replication", null, null, null, null, null, "cluster", null);
 
         assertEquals("cluster", response.aggregation());
+    }
+
+    @Test
+    @DisplayName("getKafkaMetrics names a broker without samples, not the controllers that lack broker metrics")
+    void testGetKafkaMetricsNotesOnlyBrokerWithoutSamples() {
+        givenMixedRoleCluster();
+        when(metricsQueryService.queryMetrics(anyList(), anyMap(), anyMap(), anyList(), any(), any(), any(), any()))
+            .thenReturn(List.of(urp("my-cluster-broker-0"), urp("my-cluster-broker-1")));
+
+        KafkaMetricsResponse response = kafkaMetricsService.getKafkaMetrics(
+            "kafka", "my-cluster", "replication", null, null, null, null, null, null, null);
+
+        assertTrue(response.message().contains("No samples from 1 of 3 pods (kafka/my-cluster-broker-2)"),
+            response.message());
+        assertFalse(response.message().contains("controller"), response.message());
+    }
+
+    @Test
+    @DisplayName("getKafkaMetrics adds no note when every broker answered and only controllers are silent")
+    void testGetKafkaMetricsAllBrokersAnsweredHasNoMissingPodNote() {
+        givenMixedRoleCluster();
+        when(metricsQueryService.queryMetrics(anyList(), anyMap(), anyMap(), anyList(), any(), any(), any(), any()))
+            .thenReturn(List.of(urp("my-cluster-broker-0"), urp("my-cluster-broker-1"), urp("my-cluster-broker-2")));
+
+        KafkaMetricsResponse response = kafkaMetricsService.getKafkaMetrics(
+            "kafka", "my-cluster", "replication", null, null, null, null, null, null, null);
+
+        assertFalse(response.message().contains("No samples from"), response.message());
+    }
+
+    @Test
+    @DisplayName("getKafkaMetrics says the pod-scraping provider ignored rangeMinutes")
+    void testGetKafkaMetricsNotesIgnoredRangeOnPodScraping() {
+        givenMixedRoleCluster();
+        when(metricsQueryService.providerName()).thenReturn("streamshub-pod-scraping");
+        when(metricsQueryService.queryMetrics(anyList(), anyMap(), anyMap(), anyList(), any(), any(), any(), any()))
+            .thenReturn(List.of(urp("my-cluster-broker-0"), urp("my-cluster-broker-1"), urp("my-cluster-broker-2")));
+
+        KafkaMetricsResponse response = kafkaMetricsService.getKafkaMetrics(
+            "kafka", "my-cluster", "replication", null, 30, null, null, null, null, null);
+
+        assertTrue(response.message().endsWith("The pod-scraping metrics provider returns current values only:"
+            + " the requested time range was ignored."), response.message());
+    }
+
+    @Test
+    @DisplayName("getKafkaMetrics compares a broker-only pod with broker-only pods, not with dual-role pods")
+    void testGetKafkaMetricsGroupsDualRoleAndBrokerOnlyPodsApart() {
+        when(kafkaService.findKafkaCluster("kafka", "my-cluster")).thenReturn(createKafka("my-cluster", "kafka"));
+        when(k8sService.queryResourcesByLabel(eq(Pod.class), eq("kafka"),
+            eq(ResourceLabels.STRIMZI_CLUSTER_LABEL), eq("my-cluster")))
+            .thenReturn(List.of(rolePod("my-cluster-dual-0", true, true), rolePod("my-cluster-dual-1", true, true),
+                rolePod("my-cluster-broker-2", true, false)));
+        // Only the dual-role pods return a controller metric; the broker-only pod does not expose it.
+        when(metricsQueryService.queryMetrics(anyList(), anyMap(), anyMap(), anyList(), any(), any(), any(), any()))
+            .thenReturn(List.of(
+                MetricSample.of("kafka_controller_kafkacontroller_activebrokercount",
+                    Map.of("namespace", "kafka", "pod", "my-cluster-dual-0"), 3.0),
+                MetricSample.of("kafka_controller_kafkacontroller_activebrokercount",
+                    Map.of("namespace", "kafka", "pod", "my-cluster-dual-1"), 3.0)));
+
+        KafkaMetricsResponse response = kafkaMetricsService.getKafkaMetrics("kafka", "my-cluster", null,
+            "kafka_controller_kafkacontroller_activebrokercount", null, null, null, null, null, null);
+
+        assertFalse(response.message().contains("No samples from"), response.message());
+    }
+
+    @Test
+    @DisplayName("getKafkaMetrics does not flag a broker without replicas for partition metrics")
+    void testGetKafkaMetricsBrokerWithoutReplicasNotFlaggedForPartitionMetrics() {
+        givenMixedRoleCluster();
+        when(metricsQueryService.queryMetrics(anyList(), anyMap(), anyMap(), anyList(), any(), any(), any(), any()))
+            .thenReturn(List.of(MetricSample.of("kafka_cluster_partition_underminisr",
+                Map.of("namespace", "kafka", "pod", "my-cluster-broker-0", "topic", "t", "partition", "0"), 0.0)));
+
+        KafkaMetricsResponse response = kafkaMetricsService.getKafkaMetrics(
+            "kafka", "my-cluster", "partitions", null, null, null, null, null, null, null);
+
+        assertFalse(response.message().contains("No samples from"), response.message());
+    }
+
+    private void givenMixedRoleCluster() {
+        when(kafkaService.findKafkaCluster("kafka", "my-cluster")).thenReturn(createKafka("my-cluster", "kafka"));
+        when(k8sService.queryResourcesByLabel(eq(Pod.class), eq("kafka"),
+            eq(ResourceLabels.STRIMZI_CLUSTER_LABEL), eq("my-cluster")))
+            .thenReturn(List.of(rolePod("my-cluster-broker-0", true), rolePod("my-cluster-broker-1", true),
+                rolePod("my-cluster-broker-2", true), rolePod("my-cluster-controller-3", false)));
+    }
+
+    private Pod rolePod(final String name, final boolean broker) {
+        return rolePod(name, broker, !broker);
+    }
+
+    private Pod rolePod(final String name, final boolean broker, final boolean controller) {
+        Pod pod = createPod(name, "kafka");
+        pod.getMetadata().setLabels(Map.of(
+            ResourceLabels.STRIMZI_COMPONENT_TYPE_LABEL, StrimziConstants.ComponentTypes.KAFKA,
+            StrimziConstants.Labels.BROKER_ROLE, String.valueOf(broker),
+            StrimziConstants.Labels.CONTROLLER_ROLE, String.valueOf(controller)));
+        return pod;
+    }
+
+    private static MetricSample urp(final String pod) {
+        return MetricSample.of("kafka_server_replicamanager_underreplicatedpartitions",
+            Map.of("namespace", "kafka", "pod", pod), 0.0);
     }
 
     private Kafka createKafka(final String name, final String namespace) {

@@ -18,6 +18,7 @@ import io.streamshub.mcp.strimzi.service.kafka.KafkaService;
 import io.strimzi.api.ResourceLabels;
 import io.strimzi.api.kafka.model.kafka.Kafka;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -36,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
@@ -76,6 +78,9 @@ class CruiseControlMetricsServiceTest {
         cruiseControlMetricsService = new CruiseControlMetricsService();
         setField(cruiseControlMetricsService, "k8sService", k8sService);
         setField(cruiseControlMetricsService, "metricsQueryService", metricsQueryService);
+        // The data-gap notes are computed by the real service from the stubbed accessors.
+        when(metricsQueryService.completeness(anyBoolean(), any(), any(), any(), any(), any())).thenCallRealMethod();
+        when(metricsQueryService.podsWithoutSamples(any(), any())).thenCallRealMethod();
         setField(cruiseControlMetricsService, "kafkaService", kafkaService);
 
         when(metricsQueryService.providerName()).thenReturn("pod-scraping");
@@ -182,6 +187,34 @@ class CruiseControlMetricsServiceTest {
 
         assertEquals(Boolean.TRUE, response.truncated());
         assertTrue(response.message().contains("truncated at 1 samples"), response.message());
+    }
+
+    @Test
+    @DisplayName("getCruiseControlMetrics says the pod-scraping provider ignored rangeMinutes")
+    void testGetCruiseControlMetricsNotesIgnoredRangeOnPodScraping() {
+        Kafka kafka = createKafka("my-cluster", "kafka");
+        Pod ccPod = createCruiseControlPod("my-cluster-cruise-control-0", "kafka");
+
+        when(kafkaService.findKafkaCluster("kafka", "my-cluster"))
+            .thenReturn(kafka);
+        Map<String, String> podLabels = Map.of(
+            ResourceLabels.STRIMZI_CLUSTER_LABEL, "my-cluster",
+            ResourceLabels.STRIMZI_COMPONENT_TYPE_LABEL, StrimziConstants.ComponentTypes.KAFKA_CRUISE_CONTROL);
+        when(k8sService.queryResourcesByLabels(eq(Pod.class), eq("kafka"), eq(podLabels)))
+            .thenReturn(List.of(ccPod));
+
+        List<MetricSample> samples = List.of(
+            MetricSample.of("kafka_cruisecontrol_loadmonitor_monitored_partitions_percentage_value",
+                Map.of("namespace", "kafka"), 0.99));
+        when(metricsQueryService.queryMetrics(anyList(), anyMap(), anyMap(), anyList(), any(), any(), any(), any()))
+            .thenReturn(samples);
+        when(metricsQueryService.providerName()).thenReturn("streamshub-pod-scraping");
+
+        CruiseControlMetricsResponse response = cruiseControlMetricsService.getCruiseControlMetrics(
+            "kafka", "my-cluster", "sampling", null, 30, null, null, null, null);
+
+        assertTrue(response.message().endsWith("The pod-scraping metrics provider returns current values only: the requested time range was ignored."),
+            response.message());
     }
 
     @Test

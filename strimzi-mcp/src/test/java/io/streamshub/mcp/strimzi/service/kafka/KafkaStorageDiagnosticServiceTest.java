@@ -12,6 +12,7 @@ import io.streamshub.mcp.common.dto.metrics.AggregationLevel;
 import io.streamshub.mcp.common.dto.metrics.MetricSample;
 import io.streamshub.mcp.common.dto.metrics.VolumeUsageResponse;
 import io.streamshub.mcp.common.service.metrics.VolumeUsageService;
+import io.streamshub.mcp.common.util.metrics.MetricsCompleteness;
 import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.config.metrics.KafkaMetricCategories;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaClusterPodsResponse;
@@ -167,7 +168,7 @@ class KafkaStorageDiagnosticServiceTest {
         KafkaMetricsResponse truncated = KafkaMetricsResponse.of(CLUSTER_NAME, NAMESPACE, "streamshub-pod-scraping",
             List.of(KafkaMetricCategories.STORAGE),
             List.of(MetricSample.of("kafka_log_log_size", Map.of("pod", "my-cluster-broker-0"), 1024.0)),
-            null, AggregationLevel.BROKER, 1);
+            null, AggregationLevel.BROKER, MetricsCompleteness.truncatedAt(1));
         when(metricsService.getKafkaMetrics(eq(NAMESPACE), eq(CLUSTER_NAME), eq(KafkaMetricCategories.STORAGE), any(),
             any(), any(), any(), any(), any(), any())).thenReturn(truncated);
 

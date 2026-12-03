@@ -14,6 +14,7 @@ import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.dto.metrics.StrimziOperatorMetricsResponse;
 import io.streamshub.mcp.strimzi.service.operator.StrimziOperatorService;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -33,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
@@ -63,6 +65,9 @@ class StrimziOperatorMetricsServiceTest {
     void setUp() throws Exception {
         strimziOperatorMetricsService = new StrimziOperatorMetricsService();
         setField(strimziOperatorMetricsService, "metricsQueryService", metricsQueryService);
+        // The data-gap notes are computed by the real service from the stubbed accessors.
+        when(metricsQueryService.completeness(anyBoolean(), any(), any(), any(), any(), any())).thenCallRealMethod();
+        when(metricsQueryService.podsWithoutSamples(any(), any())).thenCallRealMethod();
         setField(strimziOperatorMetricsService, "strimziOperatorService", strimziOperatorService);
 
         when(metricsQueryService.providerName()).thenReturn("pod-scraping");
@@ -460,6 +465,45 @@ class StrimziOperatorMetricsServiceTest {
             "kafka", null, "my-cluster", "jvm", null, null, null, null, null, null);
 
         assertFalse(response.message().contains("No entity operator metrics"), response.message());
+    }
+
+    @Test
+    @DisplayName("getOperatorMetrics names a Cluster Operator replica without JVM samples")
+    void testGetOperatorMetricsNotesReplicaWithoutJvmSamples() {
+        givenTwoCoReplicasAndEo();
+        when(metricsQueryService.queryMetrics(anyList(), anyMap(), anyMap(), anyList(), any(), any(), any(), any()))
+            .thenReturn(List.of(
+                MetricSample.of("jvm_threads_live_threads", Map.of("pod", "strimzi-cluster-operator-abc123"), 40.0),
+                MetricSample.of("jvm_threads_live_threads", Map.of("pod", "my-cluster-entity-operator-xyz"), 30.0)));
+
+        StrimziOperatorMetricsResponse response = strimziOperatorMetricsService.getOperatorMetrics(
+            "kafka-system", null, "my-cluster", "jvm", null, null, null, null, null, null);
+
+        assertTrue(response.message().contains(
+            "No samples from 1 of 3 pods (kafka-system/strimzi-cluster-operator-def456)"), response.message());
+    }
+
+    @Test
+    @DisplayName("getOperatorMetrics does not flag a standby replica for leader-only metrics")
+    void testGetOperatorMetricsStandbyReplicaNotFlaggedForLeaderOnlyMetrics() {
+        givenTwoCoReplicasAndEo();
+        when(metricsQueryService.queryMetrics(anyList(), anyMap(), anyMap(), anyList(), any(), any(), any(), any()))
+            .thenReturn(List.of(
+                MetricSample.of("strimzi_resources", Map.of("pod", "strimzi-cluster-operator-abc123"), 1.0),
+                MetricSample.of("strimzi_resources", Map.of("pod", "my-cluster-entity-operator-xyz"), 2.0)));
+
+        StrimziOperatorMetricsResponse response = strimziOperatorMetricsService.getOperatorMetrics(
+            "kafka-system", null, "my-cluster", "resources", null, null, null, null, null, null);
+
+        assertFalse(response.message().contains("No samples from"), response.message());
+    }
+
+    private void givenTwoCoReplicasAndEo() {
+        Pod co1 = createPod("strimzi-cluster-operator-abc123", "kafka-system");
+        Pod co2 = createPod("strimzi-cluster-operator-def456", "kafka-system");
+        Pod eo = createPod("my-cluster-entity-operator-xyz", "kafka-system");
+        when(strimziOperatorService.findClusterOperatorPods("kafka-system", null)).thenReturn(List.of(co1, co2));
+        when(strimziOperatorService.findEntityOperatorPods("kafka-system", "my-cluster")).thenReturn(List.of(eo));
     }
 
     private Pod createPod(final String name, final String namespace) {

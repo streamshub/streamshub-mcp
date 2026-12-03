@@ -13,6 +13,7 @@ import io.streamshub.mcp.common.service.metrics.MetricsQueryService;
 import io.streamshub.mcp.common.util.InputUtils;
 import io.streamshub.mcp.common.util.McpErrors;
 import io.streamshub.mcp.common.util.TimeRangeValidator;
+import io.streamshub.mcp.common.util.metrics.MetricsCompleteness;
 import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.config.metrics.KafkaMetricCategories;
 import io.streamshub.mcp.strimzi.dto.metrics.KafkaMetricsResponse;
@@ -166,6 +167,11 @@ public class KafkaMetricsService {
         List<MetricSample> samples = metricsQueryService.queryMetrics(
             podTargets, labelMatchers, regexMatchers, resolvedMetrics, rangeMinutes, startTime, endTime, stepSeconds);
         boolean truncated = metricsQueryService.reachedSampleLimit(samples);
+        // Kafka registers these MBeans per hosted replica, so a broker without replicas has none by design.
+        boolean replicaMetricsOnly = resolvedMetrics.stream().allMatch(m ->
+            m.startsWith("kafka_cluster_partition_") || m.startsWith("kafka_log_log_"));
+        MetricsCompleteness completeness = metricsQueryService.completeness(truncated, samples,
+            replicaMetricsOnly ? List.of() : peerGroupsByRole(pods), rangeMinutes, startTime, endTime);
 
         samples = filterByKafkaNodePods(samples, pods);
         samples = filterByRequestTypes(samples, types);
@@ -203,7 +209,7 @@ public class KafkaMetricsService {
         AggregationLevel level = resolveAggregation(cat, metricNames, aggregation);
         return KafkaMetricsResponse.of(name, resolvedNs,
             metricsQueryService.providerName(), effectiveCategories, samples, interpretation, level,
-            truncated ? metricsQueryService.maxSamples() : null);
+            completeness);
     }
 
     private List<Pod> findKafkaNodePods(final String namespace, final String clusterName) {
@@ -220,6 +226,24 @@ public class KafkaMetricsService {
                     && StrimziConstants.ComponentTypes.BROKER_TYPES.contains(componentType);
             })
             .toList();
+    }
+
+    /**
+     * Groups the Kafka node pods by their role pair (broker, controller, or both). The kinds expose
+     * different metrics (a controller has no replica manager or topic metrics, and a dual-role node has
+     * both sets), so a pod without samples is compared only with pods of its own role pair.
+     */
+    static List<List<PodTarget>> peerGroupsByRole(final List<Pod> pods) {
+        Map<String, List<PodTarget>> byRole = new LinkedHashMap<>();
+        for (Pod pod : pods) {
+            Map<String, String> labels = pod.getMetadata().getLabels();
+            boolean broker = labels != null && "true".equals(labels.get(StrimziConstants.Labels.BROKER_ROLE));
+            boolean controller = labels != null
+                && "true".equals(labels.get(StrimziConstants.Labels.CONTROLLER_ROLE));
+            byRole.computeIfAbsent(broker + "/" + controller, k -> new ArrayList<>())
+                .add(PodTarget.of(pod.getMetadata().getNamespace(), pod.getMetadata().getName()));
+        }
+        return new ArrayList<>(byRole.values());
     }
 
     private static String unavailableMessage(final List<String> unavailable, final String clusterName) {

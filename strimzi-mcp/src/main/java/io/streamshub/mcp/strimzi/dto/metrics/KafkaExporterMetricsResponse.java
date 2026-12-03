@@ -10,7 +10,7 @@ import io.streamshub.mcp.common.dto.metrics.AggregatedTimeSeries;
 import io.streamshub.mcp.common.dto.metrics.AggregationLevel;
 import io.streamshub.mcp.common.dto.metrics.MetricSample;
 import io.streamshub.mcp.common.util.metrics.CommonLabelExtractor;
-import io.streamshub.mcp.common.util.metrics.MetricTruncation;
+import io.streamshub.mcp.common.util.metrics.MetricsCompleteness;
 
 import java.time.Instant;
 import java.util.List;
@@ -79,7 +79,8 @@ public record KafkaExporterMetricsResponse(
      * @param samples          the metric samples
      * @param interpretation   brief guide for interpreting the returned metrics
      * @param level            the aggregation level
-     * @param truncatedAtLimit the sample limit that was reached, or null when the result is complete
+     * @param completeness     gaps in the data (sample limit, pods without samples, ignored
+     *                         range), or null when complete
      * @return a response with the aggregated metric data
      */
     public static KafkaExporterMetricsResponse of(final String clusterName, final String namespace,
@@ -87,7 +88,7 @@ public record KafkaExporterMetricsResponse(
                                                     final List<MetricSample> samples,
                                                     final String interpretation,
                                                     final AggregationLevel level,
-                                                    final Integer truncatedAtLimit) {
+                                                    final MetricsCompleteness completeness) {
         long metricCount = samples.stream()
             .map(MetricSample::name)
             .distinct()
@@ -123,8 +124,8 @@ public record KafkaExporterMetricsResponse(
             metricCount, samples.size(), level.name().toLowerCase(Locale.ROOT),
             common, extracted.strippedSeries(), interpretation,
             uncommittedGroups == null || uncommittedGroups.isEmpty() ? null : uncommittedGroups,
-            MetricTruncation.flag(truncatedAtLimit), Instant.now(),
-            MetricTruncation.appendNote(msg, truncatedAtLimit));
+            MetricsCompleteness.flag(completeness), Instant.now(),
+            MetricsCompleteness.appendTo(msg, completeness));
     }
 
     /**

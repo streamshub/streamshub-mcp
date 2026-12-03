@@ -18,11 +18,15 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.streamshub.mcp.common.dto.LogFetchRequest;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import java.time.Instant;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -190,5 +194,27 @@ class KubernetesLogProviderTest {
 
         assertEquals("all containers log\n", result);
         verify(podResource, never()).inContainer("   ");
+    }
+
+    @Test
+    @DisplayName("searchScopeNote says the window was not bounded when endTime lies in the past")
+    void testSearchScopeNotePastEndTime() {
+        String note = kubernetesLogCollectorProvider.searchScopeNote(new LogFetchRequest(NAMESPACE, POD_NAME,
+            TAIL_LINES, null, null, null, null, "2020-01-01T10:00:00Z", "2020-01-01T11:00:00Z", null));
+
+        assertTrue(note.startsWith("The Kubernetes log provider cannot stop at endTime 2020-01-01T11:00:00Z"), note);
+    }
+
+    @Test
+    @DisplayName("searchScopeNote returns null without endTime, for a future endTime, or for previous logs")
+    void testSearchScopeNoteNoPastEndTime() {
+        String future = Instant.now().plusSeconds(3600).toString();
+
+        assertNull(kubernetesLogCollectorProvider.searchScopeNote(
+            new LogFetchRequest(NAMESPACE, POD_NAME, TAIL_LINES, 300, null, null, null, null, null, null)));
+        assertNull(kubernetesLogCollectorProvider.searchScopeNote(new LogFetchRequest(NAMESPACE, POD_NAME,
+            TAIL_LINES, null, null, null, null, "2020-01-01T10:00:00Z", future, null)));
+        assertNull(kubernetesLogCollectorProvider.searchScopeNote(new LogFetchRequest(NAMESPACE, POD_NAME,
+            TAIL_LINES, null, true, null, null, "2020-01-01T10:00:00Z", "2020-01-01T11:00:00Z", null)));
     }
 }

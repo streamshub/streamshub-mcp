@@ -17,6 +17,7 @@ import io.streamshub.mcp.strimzi.service.kafkabridge.KafkaBridgeService;
 import io.strimzi.api.ResourceLabels;
 import io.strimzi.api.kafka.model.bridge.KafkaBridge;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -34,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
@@ -66,6 +68,9 @@ class KafkaBridgeMetricsServiceTest {
         kafkaBridgeMetricsService = new KafkaBridgeMetricsService();
         setField(kafkaBridgeMetricsService, "k8sService", k8sService);
         setField(kafkaBridgeMetricsService, "metricsQueryService", metricsQueryService);
+        // The data-gap notes are computed by the real service from the stubbed accessors.
+        when(metricsQueryService.completeness(anyBoolean(), any(), any(), any(), any(), any())).thenCallRealMethod();
+        when(metricsQueryService.podsWithoutSamples(any(), any())).thenCallRealMethod();
         setField(kafkaBridgeMetricsService, "kafkaBridgeService", kafkaBridgeService);
 
         when(metricsQueryService.providerName()).thenReturn("pod-scraping");
@@ -178,6 +183,32 @@ class KafkaBridgeMetricsServiceTest {
 
         assertEquals(Boolean.TRUE, response.truncated());
         assertTrue(response.message().contains("truncated at 1 samples"), response.message());
+    }
+
+    @Test
+    @DisplayName("getKafkaBridgeMetrics says the pod-scraping provider ignored rangeMinutes")
+    void testGetKafkaBridgeMetricsNotesIgnoredRangeOnPodScraping() {
+        KafkaBridge bridge = createBridge("my-bridge", "kafka");
+        Pod bridgePod = createBridgePod("my-bridge-bridge-0", "kafka");
+
+        when(kafkaBridgeService.findKafkaBridge("kafka", "my-bridge"))
+            .thenReturn(bridge);
+        when(k8sService.queryResourcesByLabel(eq(Pod.class), eq("kafka"),
+            eq(ResourceLabels.STRIMZI_CLUSTER_LABEL), eq("my-bridge")))
+            .thenReturn(List.of(bridgePod));
+
+        List<MetricSample> samples = List.of(
+            MetricSample.of("strimzi_bridge_http_server_requestCount_total",
+                Map.of("namespace", "kafka"), 42.0));
+        when(metricsQueryService.queryMetrics(anyList(), anyMap(), anyMap(), anyList(), any(), any(), any(), any()))
+            .thenReturn(samples);
+        when(metricsQueryService.providerName()).thenReturn("streamshub-pod-scraping");
+
+        KafkaBridgeMetricsResponse response = kafkaBridgeMetricsService.getKafkaBridgeMetrics(
+            "kafka", "my-bridge", "http", null, 30, null, null, null, null);
+
+        assertTrue(response.message().endsWith("The pod-scraping metrics provider returns current values only: the requested time range was ignored."),
+            response.message());
     }
 
     /**

@@ -13,6 +13,7 @@ import io.streamshub.mcp.common.service.metrics.MetricsQueryService;
 import io.streamshub.mcp.common.util.InputUtils;
 import io.streamshub.mcp.common.util.McpErrors;
 import io.streamshub.mcp.common.util.TimeRangeValidator;
+import io.streamshub.mcp.common.util.metrics.MetricsCompleteness;
 import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.config.metrics.KafkaConnectMetricCategories;
 import io.streamshub.mcp.strimzi.dto.metrics.KafkaConnectMetricsResponse;
@@ -101,7 +102,9 @@ public class KafkaConnectMetricsService {
 
         Map<String, String> podLabels = Map.of(
             ResourceLabels.STRIMZI_CLUSTER_LABEL, name,
-            ResourceLabels.STRIMZI_KIND_LABEL, StrimziConstants.KindValues.KAFKA_CONNECT);
+            ResourceLabels.STRIMZI_KIND_LABEL, StrimziConstants.KindValues.KAFKA_CONNECT,
+            // The kept builder pod of a failed build has the same cluster and kind labels.
+            ResourceLabels.STRIMZI_COMPONENT_TYPE_LABEL, StrimziConstants.ComponentTypes.KAFKA_CONNECT);
         List<Pod> pods = k8sService.queryResourcesByLabels(Pod.class, resolvedNs, podLabels);
 
         LOG.debugf("Found %d KafkaConnect pod(s) for cluster '%s': %s",
@@ -129,6 +132,8 @@ public class KafkaConnectMetricsService {
             ComponentScope.matchers("strimzi_io_kind", StrimziConstants.KindValues.KAFKA_CONNECT),
             resolvedMetrics, rangeMinutes, startTime, endTime, stepSeconds);
         boolean truncated = metricsQueryService.reachedSampleLimit(samples);
+        MetricsCompleteness completeness = metricsQueryService.completeness(
+            truncated, samples, List.of(podTargets), rangeMinutes, startTime, endTime);
 
         List<String> effectiveCategories = new ArrayList<>(categories);
         if (effectiveCategories.isEmpty() && (metricNames == null || metricNames.isBlank())) {
@@ -152,6 +157,6 @@ public class KafkaConnectMetricsService {
         }
         return KafkaConnectMetricsResponse.of(name, resolvedNs,
             metricsQueryService.providerName(), effectiveCategories, samples, interpretation, level,
-            truncated ? metricsQueryService.maxSamples() : null);
+            completeness);
     }
 }

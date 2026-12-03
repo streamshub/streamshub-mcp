@@ -14,6 +14,7 @@ import io.streamshub.mcp.common.util.InputUtils;
 import io.streamshub.mcp.common.util.McpErrors;
 import io.streamshub.mcp.common.util.TimeRangeValidator;
 import io.streamshub.mcp.common.util.metrics.LabelValueRegex;
+import io.streamshub.mcp.common.util.metrics.MetricsCompleteness;
 import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.config.metrics.KafkaExporterMetricCategories;
 import io.streamshub.mcp.strimzi.dto.metrics.KafkaExporterMetricsResponse;
@@ -186,6 +187,8 @@ public class KafkaExporterMetricsService {
         List<MetricSample> samples = metricsQueryService.queryMetrics(podTargets, labelMatchers,
             regexMatchers, resolvedMetrics, rangeMinutes, startTime, endTime, stepSeconds);
         boolean truncated = metricsQueryService.reachedSampleLimit(samples);
+        MetricsCompleteness completeness = metricsQueryService.completeness(
+            truncated, samples, List.of(podTargets), rangeMinutes, startTime, endTime);
 
         // Build interpretation from effective categories
         List<String> effectiveCategories = new ArrayList<>(categories);
@@ -213,6 +216,6 @@ public class KafkaExporterMetricsService {
         }
         return KafkaExporterMetricsResponse.of(name, resolvedNs,
             metricsQueryService.providerName(), effectiveCategories, samples, interpretation, level,
-            truncated ? metricsQueryService.maxSamples() : null);
+            completeness);
     }
 }
