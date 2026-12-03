@@ -5,6 +5,7 @@
 package io.streamshub.mcp.common.service.metrics;
 
 import io.quarkiverse.mcp.server.McpException;
+import io.quarkus.runtime.Startup;
 import io.streamshub.mcp.common.dto.error.McpErrorCategory;
 import io.streamshub.mcp.common.dto.error.McpErrorData;
 import io.streamshub.mcp.common.dto.metrics.MetricSample;
@@ -365,7 +366,7 @@ class MetricsQueryServiceTest {
 
     @Test
     @DisplayName("podsWithoutSamples lists the targets whose pod label is absent from the samples")
-    void podsWithoutSamples_onePodSilent_listsThatPod() {
+    void testPodsWithoutSamplesListsSilentPod() {
         List<PodTarget> targets = List.of(PodTarget.of("ns", "broker-0"), PodTarget.of("ns", "broker-1"),
             PodTarget.of("ns", "broker-2"));
         List<MetricSample> samples = List.of(sample("broker-0"), sample("broker-2"));
@@ -377,7 +378,7 @@ class MetricsQueryServiceTest {
 
     @Test
     @DisplayName("podsWithoutSamples reports nothing when no sample carries a pod label")
-    void podsWithoutSamples_noPodLabel_returnsEmpty() {
+    void testPodsWithoutSamplesNoPodLabelReturnsEmpty() {
         List<PodTarget> targets = List.of(PodTarget.of("ns", "broker-0"), PodTarget.of("ns", "broker-1"));
         List<MetricSample> samples = List.of(MetricSample.of("metric_a", Map.of("kubernetes_pod_name", "broker-0"), 1.0));
 
@@ -387,7 +388,7 @@ class MetricsQueryServiceTest {
 
     @Test
     @DisplayName("completeness names a pod missing among peers that returned samples")
-    void completeness_brokerMissingAmongPeers_notesThatBroker() {
+    void testCompletenessNotesBrokerMissingAmongPeers() {
         List<PodTarget> brokers = List.of(PodTarget.of("ns", "broker-0"), PodTarget.of("ns", "broker-1"));
         List<PodTarget> controllers = List.of(PodTarget.of("ns", "controller-2"));
 
@@ -402,7 +403,7 @@ class MetricsQueryServiceTest {
 
     @Test
     @DisplayName("completeness ignores a peer group in which no pod returned samples")
-    void completeness_wholeGroupSilent_noNote() {
+    void testCompletenessWholeGroupSilentHasNoNote() {
         List<PodTarget> brokers = List.of(PodTarget.of("ns", "broker-0"), PodTarget.of("ns", "broker-1"));
         List<PodTarget> controllers = List.of(PodTarget.of("ns", "controller-2"), PodTarget.of("ns", "controller-3"));
 
@@ -414,7 +415,7 @@ class MetricsQueryServiceTest {
 
     @Test
     @DisplayName("completeness reports only the truncation when the sample limit was reached")
-    void completeness_truncated_noMissingPodNote() {
+    void testCompletenessTruncatedHasNoMissingPodNote() {
         List<PodTarget> brokers = List.of(PodTarget.of("ns", "broker-0"), PodTarget.of("ns", "broker-1"));
 
         MetricsCompleteness result = metricsQueryService.completeness(true, List.of(sample("broker-0")),
@@ -426,7 +427,7 @@ class MetricsQueryServiceTest {
 
     @Test
     @DisplayName("completeness says the pod-scraping provider ignored the requested range")
-    void completeness_rangeOnPodScraping_notesIgnoredRange() throws Exception {
+    void testCompletenessNotesIgnoredRangeOnPodScraping() throws Exception {
         setField(metricsQueryService, "providerName", MetricsQueryService.POD_SCRAPING_PROVIDER);
 
         MetricsCompleteness relative = metricsQueryService.completeness(false, List.of(), List.of(), 30, null, null);
@@ -442,7 +443,7 @@ class MetricsQueryServiceTest {
 
     @Test
     @DisplayName("completeness adds no range note for a provider that serves ranges")
-    void completeness_rangeOnPrometheus_noNote() throws Exception {
+    void testCompletenessRangeOnPrometheusHasNoNote() throws Exception {
         setField(metricsQueryService, "providerName", "streamshub-prometheus");
 
         MetricsCompleteness result = metricsQueryService.completeness(false, List.of(), List.of(), 30, null, null);
@@ -452,6 +453,12 @@ class MetricsQueryServiceTest {
 
     private static MetricSample sample(final String pod) {
         return MetricSample.of("metric_a", Map.of("namespace", "ns", "pod", pod), 1.0);
+    }
+
+    @Test
+    @DisplayName("MetricsQueryService is a startup bean, so validateConfiguration runs at boot")
+    void testMetricsQueryServiceIsStartupBean() {
+        assertTrue(MetricsQueryService.class.isAnnotationPresent(Startup.class));
     }
 
     private static void setField(final Object target, final String fieldName,

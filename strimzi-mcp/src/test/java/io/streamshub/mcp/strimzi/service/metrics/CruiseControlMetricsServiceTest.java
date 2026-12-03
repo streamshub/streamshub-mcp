@@ -191,7 +191,7 @@ class CruiseControlMetricsServiceTest {
 
     @Test
     @DisplayName("getCruiseControlMetrics says the pod-scraping provider ignored rangeMinutes")
-    void getCruiseControlMetrics_rangeOnPodScraping_notesIgnoredRange() {
+    void testGetCruiseControlMetricsNotesIgnoredRangeOnPodScraping() {
         Kafka kafka = createKafka("my-cluster", "kafka");
         Pod ccPod = createCruiseControlPod("my-cluster-cruise-control-0", "kafka");
 

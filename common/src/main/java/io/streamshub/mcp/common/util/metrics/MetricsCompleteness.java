@@ -64,6 +64,9 @@ public record MetricsCompleteness(Integer truncatedAtLimit, List<String> notes) 
         StringBuilder result = new StringBuilder(
             MetricTruncation.appendNote(message, completeness.truncatedAtLimit()));
         for (String note : completeness.notes()) {
+            if (!result.isEmpty() && ".!?".indexOf(result.charAt(result.length() - 1)) < 0) {
+                result.append('.');
+            }
             result.append(' ').append(note);
         }
         return result.toString();

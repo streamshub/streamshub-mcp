@@ -298,7 +298,7 @@ class KafkaConnectMetricsServiceTest {
 
     @Test
     @DisplayName("getKafkaConnectMetrics names the worker that returned no samples")
-    void getKafkaConnectMetrics_workerWithoutSamples_notesThatWorker() {
+    void testGetKafkaConnectMetricsNotesWorkerWithoutSamples() {
         when(kafkaConnectService.findKafkaConnect("kafka", "my-connect"))
             .thenReturn(createConnect("my-connect", "kafka"));
         when(k8sService.queryResourcesByLabels(eq(Pod.class), eq("kafka"), anyMap()))
@@ -313,6 +313,23 @@ class KafkaConnectMetricsServiceTest {
 
         assertTrue(response.message().contains("No samples from 1 of 2 pods (kafka/my-connect-connect-1)"),
             response.message());
+    }
+
+    @Test
+    @DisplayName("getKafkaConnectMetrics selects only worker pods, not the build pod")
+    void testGetKafkaConnectMetricsSelectsWorkerPodsOnly() {
+        when(kafkaConnectService.findKafkaConnect("kafka", "my-connect"))
+            .thenReturn(createConnect("my-connect", "kafka"));
+        when(k8sService.queryResourcesByLabels(eq(Pod.class), eq("kafka"), anyMap())).thenReturn(List.of());
+
+        kafkaConnectMetricsService.getKafkaConnectMetrics(
+            "kafka", "my-connect", "worker", null, null, null, null, null, null);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, String>> labels = ArgumentCaptor.forClass(Map.class);
+        verify(k8sService).queryResourcesByLabels(eq(Pod.class), eq("kafka"), labels.capture());
+        assertEquals(StrimziConstants.ComponentTypes.KAFKA_CONNECT,
+            labels.getValue().get(ResourceLabels.STRIMZI_COMPONENT_TYPE_LABEL));
     }
 
     private KafkaConnect createConnect(final String name, final String namespace) {
@@ -331,7 +348,8 @@ class KafkaConnectMetricsServiceTest {
         meta.setNamespace(namespace);
         meta.setLabels(Map.of(
             ResourceLabels.STRIMZI_CLUSTER_LABEL, clusterName,
-            ResourceLabels.STRIMZI_KIND_LABEL, StrimziConstants.KindValues.KAFKA_CONNECT));
+            ResourceLabels.STRIMZI_KIND_LABEL, StrimziConstants.KindValues.KAFKA_CONNECT,
+            ResourceLabels.STRIMZI_COMPONENT_TYPE_LABEL, StrimziConstants.ComponentTypes.KAFKA_CONNECT));
         pod.setMetadata(meta);
         return pod;
     }

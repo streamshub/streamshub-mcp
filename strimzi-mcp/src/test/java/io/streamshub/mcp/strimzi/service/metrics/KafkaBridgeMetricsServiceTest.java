@@ -187,7 +187,7 @@ class KafkaBridgeMetricsServiceTest {
 
     @Test
     @DisplayName("getKafkaBridgeMetrics says the pod-scraping provider ignored rangeMinutes")
-    void getKafkaBridgeMetrics_rangeOnPodScraping_notesIgnoredRange() {
+    void testGetKafkaBridgeMetricsNotesIgnoredRangeOnPodScraping() {
         KafkaBridge bridge = createBridge("my-bridge", "kafka");
         Pod bridgePod = createBridgePod("my-bridge-bridge-0", "kafka");
 

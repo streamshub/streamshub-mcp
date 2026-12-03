@@ -6,6 +6,7 @@ package io.streamshub.mcp.common.service.log;
 
 import io.fabric8.kubernetes.api.model.ObjectMeta;
 import io.fabric8.kubernetes.api.model.Pod;
+import io.quarkus.runtime.Startup;
 import io.streamshub.mcp.common.dto.LogCollectionParams;
 import jakarta.enterprise.inject.Instance;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +21,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -48,7 +50,7 @@ class LogCollectionServiceProviderTest {
 
     @Test
     @DisplayName("collectLogs with no matching provider throws once, naming the property and the valid values")
-    void collectLogs_providerUnsatisfied_throwsConfigurationError() {
+    void testCollectLogsProviderUnsatisfiedThrowsConfigurationError() {
         when(logProvider.isUnsatisfied()).thenReturn(true);
         List<Pod> pods = List.of(pod("broker-0"), pod("broker-1"));
         LogCollectionParams params = LogCollectionParams.builder(100).build();
@@ -64,12 +66,18 @@ class LogCollectionServiceProviderTest {
 
     @Test
     @DisplayName("validateConfiguration does not fail startup when no provider matches")
-    void validateConfiguration_providerUnsatisfied_doesNotThrow() {
+    void testValidateConfigurationProviderUnsatisfiedDoesNotThrow() {
         when(logProvider.isUnsatisfied()).thenReturn(true);
 
         service.validateConfiguration();
 
         verify(logProvider, never()).get();
+    }
+
+    @Test
+    @DisplayName("LogCollectionService is a startup bean, so validateConfiguration runs at boot")
+    void testLogCollectionServiceIsStartupBean() {
+        assertTrue(LogCollectionService.class.isAnnotationPresent(Startup.class));
     }
 
     private static Pod pod(final String name) {

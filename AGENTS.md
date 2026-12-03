@@ -192,8 +192,9 @@ Generic, domain-agnostic building blocks shared by every module.
   Build the response's `MetricsCompleteness` with `MetricsQueryService.completeness(truncated, rawSamples, peerGroups,
   range...)` on the raw samples, before any service-side filtering, and pass it to the `*MetricsResponse.of()` factory.
   It carries the sample-limit truncation and notes for pods without samples (found by comparing the targets with the
-  samples' `pod` label within each peer group, so pass brokers and controller-only nodes, or Cluster and Entity
-  Operator, as separate groups) and for a range served as current values by the pod-scraping provider (derived from
+  samples' `pod` label within each peer group, so pass brokers, controller-only and dual-role nodes, or Cluster and Entity
+  Operator, as separate groups, and leave out a group whose pods legitimately lack the requested metrics: Cluster
+  Operator replicas for non-JVM metrics (leader-only), brokers for per-replica partition metrics) and for a range served as current values by the pod-scraping provider (derived from
   `mcp.metrics.provider`; the `MetricsProvider` SPI has no hook for either). `MetricsQueryService` and
   `LogCollectionService` are `@Startup` beans that log an ERROR at boot when their provider property matches no bean.
 - **Metrics aggregation** uses `AggregatedTimeSeries.fromSamples(samples, level)` to group and average

@@ -198,7 +198,7 @@ class KubernetesLogProviderTest {
 
     @Test
     @DisplayName("searchScopeNote says the window was not bounded when endTime lies in the past")
-    void searchScopeNote_pastEndTime_returnsNote() {
+    void testSearchScopeNotePastEndTime() {
         String note = kubernetesLogCollectorProvider.searchScopeNote(new LogFetchRequest(NAMESPACE, POD_NAME,
             TAIL_LINES, null, null, null, null, "2020-01-01T10:00:00Z", "2020-01-01T11:00:00Z", null));
 
@@ -207,7 +207,7 @@ class KubernetesLogProviderTest {
 
     @Test
     @DisplayName("searchScopeNote returns null without endTime, for a future endTime, or for previous logs")
-    void searchScopeNote_noPastEndTime_returnsNull() {
+    void testSearchScopeNoteNoPastEndTime() {
         String future = Instant.now().plusSeconds(3600).toString();
 
         assertNull(kubernetesLogCollectorProvider.searchScopeNote(

@@ -119,8 +119,12 @@ public class StrimziOperatorMetricsService {
         List<MetricSample> samples = queryResult.samples();
         boolean truncated = queryResult.truncated();
         // The Cluster Operator and the Entity Operator expose different metrics, so each is its own peer group.
+        // Without a JVM metric the Cluster Operator group is left out: the reconciliation and resource metrics
+        // are registered only by the leader replica, so a standby replica returns no sample by design.
+        boolean jvmRequested = resolvedMetrics.stream().anyMatch(m -> m.startsWith("jvm_"));
+        List<PodTarget> coPeers = jvmRequested ? buildPodTargets(coPods, List.of()) : List.of();
         MetricsCompleteness completeness = metricsQueryService.completeness(truncated, samples,
-            List.of(buildPodTargets(coPods, List.of()), buildPodTargets(List.of(), eoPods)),
+            List.of(coPeers, buildPodTargets(List.of(), eoPods)),
             rangeMinutes, startTime, endTime);
 
         List<String> effectiveCategories = effectiveCategories(categories, metricNames);

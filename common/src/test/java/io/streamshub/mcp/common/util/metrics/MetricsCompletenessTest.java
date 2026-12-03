@@ -24,7 +24,7 @@ class MetricsCompletenessTest {
 
     @Test
     @DisplayName("appendTo leaves the message unchanged for a complete result")
-    void appendTo_complete_messageUnchanged() {
+    void testAppendToCompleteLeavesMessageUnchanged() {
         assertEquals("Retrieved 3 samples", MetricsCompleteness.appendTo("Retrieved 3 samples", null));
         assertEquals("Retrieved 3 samples",
             MetricsCompleteness.appendTo("Retrieved 3 samples", MetricsCompleteness.COMPLETE));
@@ -34,7 +34,7 @@ class MetricsCompletenessTest {
 
     @Test
     @DisplayName("appendTo adds the truncation note first, then the other notes in order")
-    void appendTo_truncatedWithNotes_appendsAllInOrder() {
+    void testAppendToTruncatedWithNotesAppendsAllInOrder() {
         MetricsCompleteness completeness = new MetricsCompleteness(5, List.of("Note one.", "Note two."));
 
         String message = MetricsCompleteness.appendTo("Retrieved 3 samples", completeness);
@@ -46,10 +46,19 @@ class MetricsCompletenessTest {
 
     @Test
     @DisplayName("notes appear without a truncated flag when no metric was cut")
-    void appendTo_notesOnly_notFlaggedTruncated() {
+    void testAppendToNotesOnlyIsNotFlaggedTruncated() {
         MetricsCompleteness completeness = new MetricsCompleteness(null, List.of("Note one."));
 
-        assertEquals("Retrieved 3 samples Note one.", MetricsCompleteness.appendTo("Retrieved 3 samples", completeness));
+        assertEquals("Retrieved 3 samples. Note one.", MetricsCompleteness.appendTo("Retrieved 3 samples", completeness));
         assertNull(MetricsCompleteness.flag(completeness));
+    }
+
+    @Test
+    @DisplayName("appendTo ends the message with a period before a note when it has none")
+    void testAppendToSeparatesNotesFromUnterminatedMessage() {
+        MetricsCompleteness completeness = new MetricsCompleteness(null, List.of("Note one."));
+
+        assertEquals("Retrieved 3 samples from KafkaConnect 'mc'. Note one.",
+            MetricsCompleteness.appendTo("Retrieved 3 samples from KafkaConnect 'mc'", completeness));
     }
 }

@@ -102,7 +102,9 @@ public class KafkaConnectMetricsService {
 
         Map<String, String> podLabels = Map.of(
             ResourceLabels.STRIMZI_CLUSTER_LABEL, name,
-            ResourceLabels.STRIMZI_KIND_LABEL, StrimziConstants.KindValues.KAFKA_CONNECT);
+            ResourceLabels.STRIMZI_KIND_LABEL, StrimziConstants.KindValues.KAFKA_CONNECT,
+            // The kept builder pod of a failed build has the same cluster and kind labels.
+            ResourceLabels.STRIMZI_COMPONENT_TYPE_LABEL, StrimziConstants.ComponentTypes.KAFKA_CONNECT);
         List<Pod> pods = k8sService.queryResourcesByLabels(Pod.class, resolvedNs, podLabels);
 
         LOG.debugf("Found %d KafkaConnect pod(s) for cluster '%s': %s",

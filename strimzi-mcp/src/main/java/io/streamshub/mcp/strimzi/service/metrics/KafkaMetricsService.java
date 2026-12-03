@@ -167,8 +167,11 @@ public class KafkaMetricsService {
         List<MetricSample> samples = metricsQueryService.queryMetrics(
             podTargets, labelMatchers, regexMatchers, resolvedMetrics, rangeMinutes, startTime, endTime, stepSeconds);
         boolean truncated = metricsQueryService.reachedSampleLimit(samples);
-        MetricsCompleteness completeness = metricsQueryService.completeness(
-            truncated, samples, peerGroupsByRole(pods), rangeMinutes, startTime, endTime);
+        // Kafka registers these MBeans per hosted replica, so a broker without replicas has none by design.
+        boolean replicaMetricsOnly = resolvedMetrics.stream().allMatch(m ->
+            m.startsWith("kafka_cluster_partition_") || m.startsWith("kafka_log_log_"));
+        MetricsCompleteness completeness = metricsQueryService.completeness(truncated, samples,
+            replicaMetricsOnly ? List.of() : peerGroupsByRole(pods), rangeMinutes, startTime, endTime);
 
         samples = filterByKafkaNodePods(samples, pods);
         samples = filterByRequestTypes(samples, types);
@@ -226,17 +229,21 @@ public class KafkaMetricsService {
     }
 
     /**
-     * Groups the Kafka node pods into brokers and controller-only nodes. The two kinds expose different
-     * metrics (a controller has no replica manager or topic metrics), so a pod without samples is
-     * compared only with pods of its own kind.
+     * Groups the Kafka node pods by their role pair (broker, controller, or both). The kinds expose
+     * different metrics (a controller has no replica manager or topic metrics, and a dual-role node has
+     * both sets), so a pod without samples is compared only with pods of its own role pair.
      */
     static List<List<PodTarget>> peerGroupsByRole(final List<Pod> pods) {
-        Map<Boolean, List<PodTarget>> byRole = pods.stream().collect(Collectors.partitioningBy(
-            pod -> pod.getMetadata().getLabels() != null
-                && "true".equals(pod.getMetadata().getLabels().get(StrimziConstants.Labels.BROKER_ROLE)),
-            Collectors.mapping(pod -> PodTarget.of(pod.getMetadata().getNamespace(), pod.getMetadata().getName()),
-                Collectors.toList())));
-        return List.of(byRole.get(true), byRole.get(false));
+        Map<String, List<PodTarget>> byRole = new LinkedHashMap<>();
+        for (Pod pod : pods) {
+            Map<String, String> labels = pod.getMetadata().getLabels();
+            boolean broker = labels != null && "true".equals(labels.get(StrimziConstants.Labels.BROKER_ROLE));
+            boolean controller = labels != null
+                && "true".equals(labels.get(StrimziConstants.Labels.CONTROLLER_ROLE));
+            byRole.computeIfAbsent(broker + "/" + controller, k -> new ArrayList<>())
+                .add(PodTarget.of(pod.getMetadata().getNamespace(), pod.getMetadata().getName()));
+        }
+        return new ArrayList<>(byRole.values());
     }
 
     private static String unavailableMessage(final List<String> unavailable, final String clusterName) {

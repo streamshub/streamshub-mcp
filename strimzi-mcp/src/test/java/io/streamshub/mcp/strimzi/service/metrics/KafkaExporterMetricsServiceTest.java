@@ -179,7 +179,7 @@ class KafkaExporterMetricsServiceTest {
 
     @Test
     @DisplayName("getKafkaExporterMetrics says the pod-scraping provider ignored rangeMinutes")
-    void getKafkaExporterMetrics_rangeOnPodScraping_notesIgnoredRange() {
+    void testGetKafkaExporterMetricsNotesIgnoredRangeOnPodScraping() {
         Kafka kafka = createKafka("my-cluster", "kafka");
         Pod exporterPod = createExporterPod("my-cluster-kafka-exporter-0", "kafka");
 

@@ -113,7 +113,7 @@ public class KubernetesLogProvider implements LogCollectorProvider {
         }
         return String.format("The Kubernetes log provider cannot stop at endTime %s: the pod log API has no end"
             + " bound, so lines logged after it up to now are included and tailLines keeps the newest of them."
-            + " Narrow the window with filter or keywords, or use a log provider that bounds the end (Loki,"
+            + " Raise tailLines to reach further back, or use a log provider that bounds the end (Loki,"
             + " OpenSearch).", request.endTime());
     }
 
