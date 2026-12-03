@@ -83,21 +83,6 @@ public record PodSummaryResponse(
     }
 
 
-    /**
-     * Creates a not-found result when a specific pod does not exist.
-     *
-     * @param namespace the Kubernetes namespace
-     * @param podName   the name of the pod that was not found
-     * @return a not-found PodSummaryResponse
-     */
-    public static PodSummaryResponse notFound(String namespace, String podName) {
-        return new PodSummaryResponse(
-            namespace, 0, 0, 0,
-            null, null, KubernetesConstants.HealthStatus.NOT_FOUND, Instant.now(),
-            String.format("Pod '%s' not found in namespace '%s'", podName, namespace)
-        );
-    }
-
     private static String determineHealthStatus(int total, int ready, int failed) {
         if (total == 0) return KubernetesConstants.HealthStatus.UNKNOWN;
         if (failed > 0) return KubernetesConstants.HealthStatus.DEGRADED;

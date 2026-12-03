@@ -160,10 +160,6 @@ public final class KubernetesConstants {
          */
         public static final String PARTIAL = "PARTIAL";
         /**
-         * Health status indicating the component was not found.
-         */
-        public static final String NOT_FOUND = "NOT_FOUND";
-        /**
          * Health status indicating the component health is unknown.
          */
         public static final String UNKNOWN = "UNKNOWN";

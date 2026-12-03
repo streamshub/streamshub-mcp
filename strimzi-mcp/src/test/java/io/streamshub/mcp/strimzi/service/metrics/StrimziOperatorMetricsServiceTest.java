@@ -6,6 +6,7 @@ package io.streamshub.mcp.strimzi.service.metrics;
 
 import io.fabric8.kubernetes.api.model.ObjectMeta;
 import io.fabric8.kubernetes.api.model.Pod;
+import io.quarkiverse.mcp.server.JsonRpcErrorCodes;
 import io.quarkiverse.mcp.server.McpException;
 import io.streamshub.mcp.common.dto.metrics.MetricSample;
 import io.streamshub.mcp.common.dto.metrics.PodTarget;
@@ -17,6 +18,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -39,8 +42,10 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 /**
  * Unit tests for {@link StrimziOperatorMetricsService}.
@@ -169,6 +174,28 @@ class StrimziOperatorMetricsServiceTest {
             "kafka-system", null, null, null, "strimzi_resources,strimzi_resource_state", null, null, null, null, null);
 
         assertNotNull(response);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<String>> metricNames = ArgumentCaptor.forClass(List.class);
+        verify(metricsQueryService).queryMetrics(anyList(), anyMap(), anyMap(), metricNames.capture(),
+            isNull(), isNull(), isNull(), isNull());
+        assertTrue(metricNames.getValue().containsAll(List.of("strimzi_resources", "strimzi_resource_state")),
+            "explicit metric names must reach the query: " + metricNames.getValue());
+    }
+
+    @Test
+    @DisplayName("A metrics provider failure propagates with its message instead of an empty response")
+    void testGetOperatorMetricsProviderFailsPropagatesFailure() {
+        Pod pod = createPod("strimzi-cluster-operator-abc123", "kafka-system");
+        when(strimziOperatorService.findClusterOperatorPods("kafka-system", null))
+            .thenReturn(List.of(pod));
+        when(metricsQueryService.queryMetrics(anyList(), anyMap(), anyMap(), anyList(), any(), any(), any(), any()))
+            .thenThrow(new IllegalStateException("Prometheus query failed: connection refused"));
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+            () -> strimziOperatorMetricsService.getOperatorMetrics(
+                "kafka-system", null, null, "reconciliation", null, null, null, null, null, null));
+
+        assertEquals("Prometheus query failed: connection refused", ex.getMessage());
     }
 
     @Test
@@ -209,6 +236,7 @@ class StrimziOperatorMetricsServiceTest {
             "kafka-system", null, null, "reconciliation", null, 30, null, null, 10, null);
 
         assertNotNull(response);
+        verify(metricsQueryService).queryMetrics(anyList(), anyMap(), anyMap(), anyList(), eq(30), isNull(), isNull(), eq(10));
     }
 
     @Test
@@ -513,6 +541,30 @@ class StrimziOperatorMetricsServiceTest {
         meta.setNamespace(namespace);
         pod.setMetadata(meta);
         return pod;
+    }
+
+    @ParameterizedTest(name = "rangeMinutes={0}, startTime={1}, endTime={2}")
+    @CsvSource(nullValues = "null", value = {
+        "30,   2026-01-01T10:00:00Z, 2026-01-01T11:00:00Z, Cannot specify both rangeMinutes",
+        "null, 2026-01-01T10:00:00Z, null,                 Both startTime and endTime must be specified",
+        "null, null,                 2026-01-01T11:00:00Z, Both startTime and endTime must be specified",
+        "null, 2026-01-01T11:00:00Z, 2026-01-01T10:00:00Z, startTime must be before endTime",
+        "null, 2026-01-01T10:00:00Z, 2026-01-01T10:00:00Z, startTime must be before endTime",
+        "0,    null,                 null,                 rangeMinutes must be a positive integer",
+        "-5,   null,                 null,                 rangeMinutes must be a positive integer"
+    })
+    @DisplayName("An invalid time range is rejected with INVALID_PARAMS before any lookup or query")
+    void testGetOperatorMetricsInvalidTimeRangeThrowsInvalidParams(final Integer rangeMinutes, final String startTime,
+            final String endTime, final String expectedMessage) {
+        McpException ex = assertThrows(McpException.class,
+            () -> strimziOperatorMetricsService.getOperatorMetrics("kafka-system", null, null, null, null, rangeMinutes,
+                startTime, endTime, null, null));
+
+        assertEquals(JsonRpcErrorCodes.INVALID_PARAMS, ex.getJsonRpcErrorCode());
+        assertTrue(ex.getMessage().contains(expectedMessage), ex.getMessage());
+        verifyNoInteractions(strimziOperatorService);
+        verify(metricsQueryService, never())
+            .queryMetrics(anyList(), anyMap(), anyMap(), anyList(), any(), any(), any(), any());
     }
 
     private static void setField(final Object target, final String fieldName,

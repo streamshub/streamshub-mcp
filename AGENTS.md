@@ -90,7 +90,7 @@ Generic, domain-agnostic building blocks shared by every module.
 - `dto/` — generic records: pod, log, condition, replica, event, image-build and `PaginatedResponse` DTOs; `dto/error/`
   holds `McpErrorCategory` (`RESOURCE_NOT_FOUND`, `INVALID_PARAMS`, `AMBIGUOUS`) and `McpErrorData` (the `error.data` payload);
   `dto/metrics/` holds `MetricSample`, `PodTarget`, `MetricsQueryParams`, `AggregatedTimeSeries`, `AggregationLevel`
-  (PARTITION → TOPIC → BROKER → CLUSTER), `MetricTimeSeries`, `TimeSeriesSummary`, `VolumeUsageResponse`.
+  (PARTITION → TOPIC → BROKER → CLUSTER), `TimeSeriesSummary`, `VolumeUsageResponse`.
 - `guardrail/` — the tool guardrails (see [Guardrails](#guardrails)) and their helpers: `Redactor` (pattern and key-name
   redaction, also used on the diagnostic Sampling path), `SensitiveKeys` (word-based secret key matcher, applied at
   source to Kafka/Connector/Bridge/Topic configs, and by env var name via `redactEnvValue` to every pod `env` section
@@ -515,13 +515,11 @@ diagnostic services must extend:
 - Binds `mcp.sampling.triage-max-tokens` → `triageMaxTokens`
 - Binds `mcp.sampling.analysis-max-tokens` → `analysisMaxTokens`
 - Binds `mcp.log.tail-lines` → `defaultTailLines`
-- `performSampling(sampling, systemPrompt, data, maxTokens)` — sends a Sampling request and returns extracted text
-- `performSampling(sampling, systemPrompt, data, maxTokens, cancelled)` — overload with push-based cancellation support
+- `performSampling(sampling, systemPrompt, data, maxTokens, cancelled)` — sends a Sampling request and returns extracted text
 - `performAnalysisMrtr(sampling, systemPrompt, fullData, key, requestState, cancelled)` — analysis Sampling request using `analysisMaxTokens`; works for stateful and stateless (MRTR) clients (see [Stateless clients](#stateless-clients-mrtr))
-- `performTriage(sampling, systemPrompt, phase1Summary)` — sends triage Sampling, parses JSON response to Map
-- `performTriage(sampling, systemPrompt, phase1Summary, cancelled)` — overload with push-based cancellation support
+- `performTriage(sampling, systemPrompt, phase1Summary, cancelled)` — sends triage Sampling, parses JSON response to Map
 
-All cancellation-aware overloads accept an optional `AtomicBoolean cancelled` parameter. If non-null,
+`cancelled` is the `AtomicBoolean` set by the push-based cancellation callback, or `null`. When non-null,
 the flag is checked before and after the async `sendAndAwait()` call, returning null if cancelled.
 
 ### NamespaceElicitationHelper (common module)

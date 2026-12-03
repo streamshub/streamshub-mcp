@@ -6,6 +6,7 @@ package io.streamshub.mcp.strimzi.service.kafka;
 
 import io.fabric8.kubernetes.api.model.ObjectMeta;
 import io.fabric8.kubernetes.api.model.Pod;
+import io.streamshub.mcp.common.dto.metrics.AggregationLevel;
 import io.streamshub.mcp.common.dto.metrics.MetricSample;
 import io.streamshub.mcp.common.service.KubernetesResourceService;
 import io.streamshub.mcp.common.service.metrics.MetricsQueryService;
@@ -66,8 +67,9 @@ class KafkaMetricsDiagnosticServiceGatherTest {
     }
 
     private static KafkaMetricsResponse response(final String category, final Integer truncatedAtLimit) {
-        return KafkaMetricsResponse.ofTimeSeries("my-cluster", "kafka", "pod-scraping", List.of(category), List.of(),
-            "guide", truncatedAtLimit != null ? MetricsCompleteness.truncatedAt(truncatedAtLimit) : null);
+        return KafkaMetricsResponse.of("my-cluster", "kafka", "pod-scraping", List.of(category), List.of(),
+            "guide", AggregationLevel.CLUSTER,
+            truncatedAtLimit != null ? MetricsCompleteness.truncatedAt(truncatedAtLimit) : null);
     }
 
     /**

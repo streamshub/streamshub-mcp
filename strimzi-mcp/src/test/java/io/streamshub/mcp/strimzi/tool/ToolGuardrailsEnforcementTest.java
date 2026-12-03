@@ -125,13 +125,18 @@ class ToolGuardrailsEnforcementTest {
                         }
                     }
 
-                    // Check 4: exactly one rate limit guardrail
-                    long rateLimitCount = inputGuardrails.stream()
+                    // Check 4: exactly one rate limit guardrail, and the one for the tool's category
+                    List<Class<?>> rateLimits = inputGuardrails.stream()
                         .filter(RATE_LIMIT_GUARDRAILS::contains)
-                        .count();
-                    if (rateLimitCount != 1) {
-                        violations.add(methodName + " has " + rateLimitCount +
+                        .toList();
+                    String toolName = method.getAnnotation(Tool.class).name();
+                    Class<?> expectedRateLimit = expectedRateLimitGuardrail(toolName);
+                    if (rateLimits.size() != 1) {
+                        violations.add(methodName + " has " + rateLimits.size() +
                             " rate limit guardrails (expected exactly 1)");
+                    } else if (!rateLimits.getFirst().equals(expectedRateLimit)) {
+                        violations.add(methodName + " (" + toolName + ") uses " + rateLimits.getFirst().getSimpleName()
+                            + " (expected " + expectedRateLimit.getSimpleName() + ")");
                     }
 
                     // Check 4a: input guardrail ORDER
@@ -166,6 +171,23 @@ class ToolGuardrailsEnforcementTest {
         if (!violations.isEmpty()) {
             fail("Tool guardrail enforcement failures:\n  - " + String.join("\n  - ", violations));
         }
+    }
+
+    /**
+     * The rate-limit guardrail a tool must use: log tools ({@code get_*_logs}) and metrics tools
+     * ({@code get_*_metrics}) have their own budgets, every other tool uses the general one.
+     *
+     * @param toolName the MCP tool name
+     * @return the expected rate-limit guardrail class
+     */
+    private static Class<?> expectedRateLimitGuardrail(final String toolName) {
+        if (toolName.startsWith("get_") && toolName.endsWith("_logs")) {
+            return LogRateLimitGuardrail.class;
+        }
+        if (toolName.startsWith("get_") && toolName.endsWith("_metrics")) {
+            return MetricsRateLimitGuardrail.class;
+        }
+        return GeneralRateLimitGuardrail.class;
     }
 
     private void checkInputGuardrailOrder(final String methodName, final Class<?>[] inputArray,
@@ -255,7 +277,8 @@ class ToolGuardrailsEnforcementTest {
                 }
             }
         } catch (ClassNotFoundException | NoClassDefFoundError e) {
-            // Skip classes that can't be loaded
+            // A tool class that cannot be loaded would otherwise drop out of every check above
+            fail("Cannot load class from " + classFile + ": " + e);
         }
     }
 }

@@ -14,11 +14,13 @@ import io.streamshub.mcp.common.observability.ToolCallMetricsRecorder;
 import io.streamshub.mcp.common.observability.ToolCallOutcome;
 import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -67,6 +69,38 @@ class RateLimitGuardrailTest {
         assertTrue(ex.getMessage().contains("3/min"));
         assertTrue(ex.getMessage().contains("Try again in"));
         assertTrue(ex.getMessage().contains("seconds"));
+    }
+
+    @Test
+    @DisplayName("Exactly the limit is allowed in the window; the next call is rejected with the seconds until the oldest call expires")
+    void testApplyLimitPlusOneInWindowRejectsWithRetryAfterSeconds() {
+        TestRateLimitGuardrail guardrail = new TestRateLimitGuardrail("metrics", 3);
+        guardrail.setClock(currentTime::get);
+        FakeToolInputContext context = createContext();
+
+        guardrail.apply(context);
+        currentTime.addAndGet(20_000L);
+        assertDoesNotThrow(() -> guardrail.apply(context));
+        assertDoesNotThrow(() -> guardrail.apply(context));
+        ToolCallException ex = assertThrows(ToolCallException.class, () -> guardrail.apply(context));
+
+        assertEquals("Rate limit exceeded for metrics tools (3/min). Try again in 40 seconds.", ex.getMessage());
+    }
+
+    @Test
+    @DisplayName("A call exactly one window after the oldest call is still counted; one millisecond later it has expired")
+    void testApplyWindowBoundaryOldestCallExpiresAfterSixtySeconds() {
+        TestRateLimitGuardrail guardrail = new TestRateLimitGuardrail("general", 1);
+        guardrail.setClock(currentTime::get);
+        FakeToolInputContext context = createContext();
+        guardrail.apply(context);
+
+        currentTime.addAndGet(60_000L);
+        ToolCallException ex = assertThrows(ToolCallException.class, () -> guardrail.apply(context));
+        currentTime.addAndGet(1L);
+
+        assertTrue(ex.getMessage().endsWith("Try again in 1 seconds."), ex.getMessage());
+        assertDoesNotThrow(() -> guardrail.apply(context));
     }
 
     @Test

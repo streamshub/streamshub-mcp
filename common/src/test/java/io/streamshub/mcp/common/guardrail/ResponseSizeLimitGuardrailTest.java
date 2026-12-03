@@ -68,8 +68,10 @@ class ResponseSizeLimitGuardrailTest {
         // Small response should not be modified
         ToolResponse result = ctx.getResponse();
         assertNotNull(result);
-        byte[] serialized = objectMapper.writeValueAsBytes(result.structuredContent());
-        assertTrue(serialized.length <= 500);
+        JsonNode tree = objectMapper.valueToTree(result.structuredContent());
+        assertEquals(objectMapper.valueToTree(input), tree);
+        assertTrue(tree.path("truncated").isMissingNode(), "an untouched response must not be flagged truncated");
+        assertEquals(json, result.content().getFirst().asText().text());
     }
 
     @Test
@@ -93,6 +95,10 @@ class ResponseSizeLimitGuardrailTest {
         byte[] serialized = objectMapper.writeValueAsBytes(result.structuredContent());
         assertTrue(serialized.length <= 500,
             "Response should be truncated to fit within limit, was " + serialized.length);
+        JsonNode tree = objectMapper.valueToTree(result.structuredContent());
+        assertTrue(tree.path("truncated").asBoolean(), "root truncated flag must be set");
+        assertEquals("name", tree.path("name").asText(), "small fields must survive truncation");
+        assertTrue(tree.path("content").asText().length() < largeContent.length(), "large field must be cut");
     }
 
     @Test

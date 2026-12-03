@@ -10,8 +10,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.net.ConnectException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -125,5 +127,23 @@ class ExceptionUtilsTest {
     void testRootCauseMessageNullMessageReturnsSimpleClassName() {
         assertEquals("IllegalStateException",
             ExceptionUtils.rootCauseMessage(new RuntimeException("outer", new IllegalStateException())));
+    }
+
+    @Test
+    @DisplayName("The message of the deepest cause is returned, without exception class names")
+    void testRootCauseMessageNestedCausesReturnsDeepestMessageWithoutClassName() {
+        IllegalStateException e = new IllegalStateException("outer",
+            new RuntimeException("middle", new ConnectException("Connection refused")));
+
+        String message = ExceptionUtils.rootCauseMessage(e);
+
+        assertEquals("Connection refused", message);
+        assertFalse(message.contains("java."), message);
+    }
+
+    @Test
+    @DisplayName("A throwable without a cause returns its own message")
+    void testRootCauseMessageNoCauseReturnsOwnMessage() {
+        assertEquals("boom", ExceptionUtils.rootCauseMessage(new IllegalArgumentException("boom")));
     }
 }

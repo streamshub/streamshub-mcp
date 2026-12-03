@@ -24,6 +24,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -42,7 +44,6 @@ import static org.junit.jupiter.api.Assertions.fail;
  *   <li>No silent duplicates: no name appears in more than one category within a class.</li>
  *   <li>Golden catalog: every configured name is present in the JMX-exporter golden file.</li>
  * </ol>
- * See {@code .claude/plans/strimzi-coverage/testing.md} §10a.
  */
 class MetricCatalogTest {
 
@@ -59,7 +60,7 @@ class MetricCatalogTest {
         "aggregation_fn", "source_count", "data_points");
 
     /**
-     * Forbidden metric names per backend, per the §4.9 finding.
+     * Forbidden metric names per backend.
      * A name in the forbidden set for a class means the class uses a different backend.
      */
     private static final Set<String> JMX_EXPORTER_FORBIDDEN = Set.of(
@@ -229,8 +230,8 @@ class MetricCatalogTest {
         for (String category : catalog.categories()) {
             List<String> names = catalog.resolve().apply(category.toLowerCase(Locale.ROOT));
             for (String name : names) {
-                // Should not throw
-                PromQLSanitizer.sanitizeMetricName(name);
+                assertEquals(name, assertDoesNotThrow(() -> PromQLSanitizer.sanitizeMetricName(name),
+                    catalog.componentName() + " category " + category + " has a malformed metric name: " + name));
             }
         }
     }
@@ -262,7 +263,8 @@ class MetricCatalogTest {
      * Every metric name in every category class must appear in the JMX-exporter golden file.
      * The golden file is a sorted snapshot of each pod's own {@code /metrics} endpoint — not of
      * Prometheus, so a name can be golden while a broken PodMonitor keeps it out of Prometheus.
-     * Compare catalog names (pre-rename), not response names — see §4.0 F2.
+     * Compare catalog names (pre-rename), not response names: the golden file holds what the pods
+     * expose, before any {@code _total} to {@code _rate_per_second} rename.
      * <p>
      * This check is one-directional: it proves the catalog is a subset of the file, never that a
      * name in the file is real. Adding a name to the file's {@code UNCONFIRMED} trailer therefore
