@@ -34,7 +34,7 @@ class CompletionCacheTest {
 
     @Test
     @DisplayName("A second lookup within the TTL is served from the cache")
-    void getOrFetch_withinTtl_fetchesOnce() {
+    void testGetOrFetchWithinTtlFetchesOnce() {
         Supplier<List<String>> fetcher = counting(List.of("my-cluster"));
 
         List<String> first = cache.getOrFetch("kafka", fetcher);
@@ -47,7 +47,7 @@ class CompletionCacheTest {
 
     @Test
     @DisplayName("Entries are cached per key")
-    void getOrFetch_differentKeys_fetchesEach() {
+    void testGetOrFetchDifferentKeysFetchesEach() {
         cache.getOrFetch("kafka", counting(List.of("my-cluster")));
 
         List<String> topics = cache.getOrFetch("topic", counting(List.of("my-topic")));
@@ -58,7 +58,7 @@ class CompletionCacheTest {
 
     @Test
     @DisplayName("An expired entry is fetched again")
-    void getOrFetch_expiredEntry_fetchesAgain() {
+    void testGetOrFetchExpiredEntryFetchesAgain() {
         cache.cacheTtlSeconds = -1;
         cache.getOrFetch("kafka", counting(List.of("old-cluster")));
 
@@ -70,7 +70,7 @@ class CompletionCacheTest {
 
     @Test
     @DisplayName("A failing fetch returns an empty list and is not cached")
-    void getOrFetch_fetchThrows_returnsEmptyAndRetriesNextTime() {
+    void testGetOrFetchFetchThrowsReturnsEmptyAndRetriesNextTime() {
         List<String> failed = cache.getOrFetch("kafka", () -> {
             fetches.incrementAndGet();
             throw new KubernetesQueryException("forbidden", null);

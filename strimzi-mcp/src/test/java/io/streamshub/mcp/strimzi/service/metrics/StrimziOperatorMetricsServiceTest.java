@@ -184,7 +184,7 @@ class StrimziOperatorMetricsServiceTest {
 
     @Test
     @DisplayName("A metrics provider failure propagates with its message instead of an empty response")
-    void getOperatorMetrics_providerFails_propagatesFailure() {
+    void testGetOperatorMetricsProviderFailsPropagatesFailure() {
         Pod pod = createPod("strimzi-cluster-operator-abc123", "kafka-system");
         when(strimziOperatorService.findClusterOperatorPods("kafka-system", null))
             .thenReturn(List.of(pod));
@@ -554,7 +554,7 @@ class StrimziOperatorMetricsServiceTest {
         "-5,   null,                 null,                 rangeMinutes must be a positive integer"
     })
     @DisplayName("An invalid time range is rejected with INVALID_PARAMS before any lookup or query")
-    void getOperatorMetrics_invalidTimeRange_throwsInvalidParams(final Integer rangeMinutes, final String startTime,
+    void testGetOperatorMetricsInvalidTimeRangeThrowsInvalidParams(final Integer rangeMinutes, final String startTime,
             final String endTime, final String expectedMessage) {
         McpException ex = assertThrows(McpException.class,
             () -> strimziOperatorMetricsService.getOperatorMetrics("kafka-system", null, null, null, null, rangeMinutes,

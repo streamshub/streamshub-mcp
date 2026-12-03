@@ -73,7 +73,7 @@ class RateLimitGuardrailTest {
 
     @Test
     @DisplayName("Exactly the limit is allowed in the window; the next call is rejected with the seconds until the oldest call expires")
-    void apply_limitPlusOneInWindow_rejectsWithRetryAfterSeconds() {
+    void testApplyLimitPlusOneInWindowRejectsWithRetryAfterSeconds() {
         TestRateLimitGuardrail guardrail = new TestRateLimitGuardrail("metrics", 3);
         guardrail.setClock(currentTime::get);
         FakeToolInputContext context = createContext();
@@ -89,7 +89,7 @@ class RateLimitGuardrailTest {
 
     @Test
     @DisplayName("A call exactly one window after the oldest call is still counted; one millisecond later it has expired")
-    void apply_windowBoundary_oldestCallExpiresAfterSixtySeconds() {
+    void testApplyWindowBoundaryOldestCallExpiresAfterSixtySeconds() {
         TestRateLimitGuardrail guardrail = new TestRateLimitGuardrail("general", 1);
         guardrail.setClock(currentTime::get);
         FakeToolInputContext context = createContext();

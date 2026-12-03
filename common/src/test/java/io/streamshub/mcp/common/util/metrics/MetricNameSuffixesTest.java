@@ -23,14 +23,14 @@ class MetricNameSuffixesTest {
 
     @Test
     @DisplayName("A rate-converted name maps back to its counter name")
-    void toTotal_rateName_returnsCounterName() {
+    void testToTotalRateNameReturnsCounterName() {
         assertEquals("kafka_server_messages_in_total",
             MetricNameSuffixes.toTotal("kafka_server_messages_in_rate_per_second"));
     }
 
     @Test
     @DisplayName("A counter name maps to its rate-converted name")
-    void toRate_counterName_returnsRateName() {
+    void testToRateCounterNameReturnsRateName() {
         assertEquals("kafka_server_messages_in_rate_per_second",
             MetricNameSuffixes.toRate("kafka_server_messages_in_total"));
     }
@@ -39,7 +39,7 @@ class MetricNameSuffixesTest {
     @NullSource
     @ValueSource(strings = {"jvm_memory_used_bytes", "kafka_server_messages_in_total", "rate_per_second_suffix"})
     @DisplayName("A name that is not rate-converted has no counter spelling")
-    void toTotal_notRateName_returnsNull(final String name) {
+    void testToTotalNotRateNameReturnsNull(final String name) {
         assertNull(MetricNameSuffixes.toTotal(name));
     }
 
@@ -47,7 +47,7 @@ class MetricNameSuffixesTest {
     @NullSource
     @ValueSource(strings = {"jvm_memory_used_bytes", "kafka_server_messages_in_rate_per_second", "total_suffix"})
     @DisplayName("A name that is not a counter has no rate spelling")
-    void toRate_notCounterName_returnsNull(final String name) {
+    void testToRateNotCounterNameReturnsNull(final String name) {
         assertNull(MetricNameSuffixes.toRate(name));
     }
 }

@@ -388,7 +388,7 @@ class CruiseControlMetricsServiceTest {
         "-5,   null,                 null,                 rangeMinutes must be a positive integer"
     })
     @DisplayName("An invalid time range is rejected with INVALID_PARAMS before any lookup or query")
-    void getCruiseControlMetrics_invalidTimeRange_throwsInvalidParams(final Integer rangeMinutes, final String startTime,
+    void testGetCruiseControlMetricsInvalidTimeRangeThrowsInvalidParams(final Integer rangeMinutes, final String startTime,
             final String endTime, final String expectedMessage) {
         McpException ex = assertThrows(McpException.class,
             () -> cruiseControlMetricsService.getCruiseControlMetrics("kafka", "my-cluster", null, null, rangeMinutes,

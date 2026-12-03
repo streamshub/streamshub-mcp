@@ -80,7 +80,7 @@ class LogToolsTimeRangeValidationTest {
 
     @Test
     @DisplayName("Every log tool rejects an invalid time range with INVALID_PARAMS")
-    void logTools_invalidTimeRange_returnInvalidParams() {
+    void testLogToolsInvalidTimeRangeReturnInvalidParams() {
         McpAssured.McpSseAssert calls = client.when();
         for (Map.Entry<String, Map<String, Object>> tool : LOG_TOOLS.entrySet()) {
             for (InvalidRange range : INVALID_RANGES) {

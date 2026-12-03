@@ -131,7 +131,7 @@ class ExceptionUtilsTest {
 
     @Test
     @DisplayName("The message of the deepest cause is returned, without exception class names")
-    void rootCauseMessage_nestedCauses_returnsDeepestMessageWithoutClassName() {
+    void testRootCauseMessageNestedCausesReturnsDeepestMessageWithoutClassName() {
         IllegalStateException e = new IllegalStateException("outer",
             new RuntimeException("middle", new ConnectException("Connection refused")));
 
@@ -143,7 +143,7 @@ class ExceptionUtilsTest {
 
     @Test
     @DisplayName("A throwable without a cause returns its own message")
-    void rootCauseMessage_noCause_returnsOwnMessage() {
+    void testRootCauseMessageNoCauseReturnsOwnMessage() {
         assertEquals("boom", ExceptionUtils.rootCauseMessage(new IllegalArgumentException("boom")));
     }
 }

@@ -42,7 +42,7 @@ class KafkaClusterChecksTest {
 
     @Test
     @DisplayName("An existing cluster passes")
-    void requireClusterExists_clusterExists_passes() {
+    void testRequireClusterExistsClusterExistsPasses() {
         when(k8sService.resourceExists(Kafka.class, "kafka", "my-cluster")).thenReturn(true);
 
         assertDoesNotThrow(() -> KafkaClusterChecks.requireClusterExists(k8sService, "kafka", "my-cluster"));
@@ -50,7 +50,7 @@ class KafkaClusterChecksTest {
 
     @Test
     @DisplayName("A cluster name that matches no Kafka throws RESOURCE_NOT_FOUND naming it")
-    void requireClusterExists_noSuchCluster_throwsNotFound() {
+    void testRequireClusterExistsNoSuchClusterThrowsNotFound() {
         when(k8sService.resourceExists(Kafka.class, "kafka", "missing")).thenReturn(false);
 
         McpException ex = assertThrows(McpException.class,
@@ -65,7 +65,7 @@ class KafkaClusterChecksTest {
 
     @Test
     @DisplayName("A not-found error carries the caller's hint")
-    void requireClusterExists_withHint_appendsHint() {
+    void testRequireClusterExistsWithHintAppendsHint() {
         when(k8sService.resourceExists(Kafka.class, null, "missing")).thenReturn(false);
 
         McpException ex = assertThrows(McpException.class,
@@ -76,7 +76,7 @@ class KafkaClusterChecksTest {
 
     @Test
     @DisplayName("When the Kafka resources cannot be read (403) the check passes, so the caller keeps its empty list")
-    void requireClusterExists_kafkaUnreadable_passes() {
+    void testRequireClusterExistsKafkaUnreadablePasses() {
         when(k8sService.resourceExists(Kafka.class, "kafka", "my-cluster"))
             .thenThrow(new KubernetesQueryException("Forbidden", null));
 
@@ -85,7 +85,7 @@ class KafkaClusterChecksTest {
 
     @Test
     @DisplayName("A cluster name used in two namespaces throws AMBIGUOUS with both namespaces")
-    void requireUniqueCluster_sameNameInTwoNamespaces_throwsAmbiguous() {
+    void testRequireUniqueClusterSameNameInTwoNamespacesThrowsAmbiguous() {
         when(k8sService.queryResourcesInAnyNamespace(Kafka.class)).thenReturn(List.of(
             kafka("my-cluster", "ns-a"), kafka("my-cluster", "ns-b"), kafka("other", "ns-c")));
 
@@ -99,7 +99,7 @@ class KafkaClusterChecksTest {
 
     @Test
     @DisplayName("A cluster name used in one namespace, or in none, passes")
-    void requireUniqueCluster_singleOrNoMatch_passes() {
+    void testRequireUniqueClusterSingleOrNoMatchPasses() {
         when(k8sService.queryResourcesInAnyNamespace(Kafka.class)).thenReturn(List.of(
             kafka("my-cluster", "ns-a"), kafka("other", "ns-b")));
 
@@ -109,7 +109,7 @@ class KafkaClusterChecksTest {
 
     @Test
     @DisplayName("When the Kafka resources cannot be read the uniqueness check passes")
-    void requireUniqueCluster_kafkaUnreadable_passes() {
+    void testRequireUniqueClusterKafkaUnreadablePasses() {
         when(k8sService.queryResourcesInAnyNamespace(Kafka.class))
             .thenThrow(new KubernetesQueryException("Forbidden", null));
 

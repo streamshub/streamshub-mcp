@@ -1228,7 +1228,7 @@ class KafkaMetricsServiceTest {
         "-5,   null,                 null,                 rangeMinutes must be a positive integer"
     })
     @DisplayName("An invalid time range is rejected with INVALID_PARAMS before any lookup or query")
-    void getKafkaMetrics_invalidTimeRange_throwsInvalidParams(final Integer rangeMinutes, final String startTime,
+    void testGetKafkaMetricsInvalidTimeRangeThrowsInvalidParams(final Integer rangeMinutes, final String startTime,
             final String endTime, final String expectedMessage) {
         McpException ex = assertThrows(McpException.class,
             () -> kafkaMetricsService.getKafkaMetrics("kafka", "my-cluster", null, null, rangeMinutes, startTime, endTime,

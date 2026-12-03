@@ -260,7 +260,7 @@ class StrimziOperatorServiceTest {
 
     @Test
     @DisplayName("A namespace or pod name that is not a valid Kubernetes name is an invalid-params error")
-    void getOperatorPod_invalidNames_invalidParams() {
+    void testGetOperatorPodInvalidNamesInvalidParams() {
         McpException badNs = assertThrows(McpException.class,
             () -> operatorService.getOperatorPod("Bad_NS", "strimzi-cluster-operator-abc", null));
         McpException badPod = assertThrows(McpException.class,

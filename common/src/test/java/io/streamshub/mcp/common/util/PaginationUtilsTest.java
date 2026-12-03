@@ -78,7 +78,7 @@ class PaginationUtilsTest {
     @ParameterizedTest
     @ValueSource(ints = {0, -3})
     @DisplayName("A limit below 1 is raised to 1, so a page always makes progress")
-    void paginate_nonPositiveLimit_returnsOneItemPage(final int limit) {
+    void testPaginateNonPositiveLimitReturnsOneItemPage(final int limit) {
         List<String> items = List.of("a", "b", "c");
 
         PaginatedResponse<String> result = PaginationUtils.paginate(items, 1, limit, 100, 5000);
