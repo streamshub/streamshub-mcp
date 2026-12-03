@@ -488,8 +488,8 @@ class KafkaTopicToolsST extends AbstractST {
                 String json = response.content().getFirst().asText().text();
                 LOGGER.info("get_kafka_topic (paused) response:\n{}", json);
                 assertEquals(pausedTopicName, topic.path("name").asText(), "Topic name should match");
-                assertFalse("Ready".equals(topic.path("status").asText()),
-                    "A paused topic should not report status Ready");
+                assertEquals("Paused", topic.path("status").asText(),
+                    "A paused topic should report status Paused");
                 assertTrue(hasCondition(topic.path("conditions"), "ReconciliationPaused"),
                     "Paused topic should carry a ReconciliationPaused condition, distinguishing it "
                         + "from a stalled/erroring resource");

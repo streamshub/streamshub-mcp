@@ -19,7 +19,7 @@ import java.util.Map;
  *
  * @param name               the KafkaBridge name
  * @param namespace          the Kubernetes namespace
- * @param readiness          the bridge readiness status (Ready, NotReady, Error, Unknown)
+ * @param readiness          the bridge readiness status (Ready, NotReady, Error, Unknown, Paused, Reconciling)
  * @param replicas           the replica count information with expected and ready counts
  * @param bootstrapServers   the Kafka bootstrap servers this bridge connects to
  * @param httpUrl            the HTTP Bridge access URL from status

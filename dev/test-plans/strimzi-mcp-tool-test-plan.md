@@ -180,7 +180,7 @@ Parameters: {}
 - [ ] If `--mirror-maker` deployed: also lists `mcp-cluster-mirror` in `strimzi-kafka-mirror`
 - [ ] Each cluster entry includes: name, namespace, `readiness`, broker count
 - [ ] `mcp-cluster` shows 6 brokers (broker-np1: 3 + broker-np2: 3)
-- [ ] `readiness` values are one of: Ready, NotReady, Unknown
+- [ ] `readiness` values are one of: Ready, NotReady, Error, Unknown, Paused, Reconciling
 
 ### T1.2 - Fleet Overview (namespace-scoped)
 
@@ -974,7 +974,7 @@ kubectl -n strimzi-kafka annotate kafkauser mcp-scram-user strimzi.io/pause-reco
 
 **Expected:**
 - [ ] While annotated the status is `Paused`; after removal it returns to `Ready`
-- [ ] The same applies to the Kafka cluster (`get_kafka_cluster`, fleet overview counts it under `status_distribution.paused` and warns; `assess_upgrade_readiness` lists a `reconciliation` BLOCKER) -- only try this on a cluster you can leave unreconciled for a minute
+- [ ] The same applies to the Kafka cluster (`get_kafka_cluster`, fleet overview counts it under `status_distribution.paused` and warns; `assess_upgrade_readiness` lists a `reconciliation` BLOCKER for `Paused`; a `Reconciling` cluster gives a `reconciliation` WARNING and a `CONDITIONAL` verdict) -- only try this on a cluster you can leave unreconciled for a minute
 
 ---
 
@@ -1202,14 +1202,6 @@ Parameters: { "rebalanceName": "nonexistent-rebalance" }
 
 **Expected:**
 - [ ] Returns error indicating rebalance not found
-
-### T8.5 - A Warning condition does not hide the rebalance state
-
-> Requires a KafkaRebalance whose status lists a `Warning` condition before the state condition (for example one using a deprecated field); covered by unit tests when none is available.
-
-**Expected:**
-- [ ] `get_kafka_rebalance` reports the state (`ProposalReady`, `PendingProposal` or `Rebalancing`), not `Warning`
-- [ ] `assess_upgrade_readiness` and the cluster overview count the rebalance as active
 
 ---
 

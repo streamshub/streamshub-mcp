@@ -220,8 +220,8 @@ public class KafkaRebalanceService {
         List<Condition> active = rebalance.getStatus().getConditions().stream()
             .filter(c -> KubernetesConstants.Conditions.STATUS_TRUE.equals(c.getStatus()))
             .toList();
-        // Strimzi writes validation warnings first (type=Warning, status=True); the state is the first
-        // true condition whose type is a KafkaRebalanceState, as in Strimzi's own KafkaRebalanceUtils.
+        // Read by type, not position: the state is the first true condition whose type is a
+        // KafkaRebalanceState, so a Warning condition (type=Warning, status=True) never hides it.
         return active.stream()
             .map(Condition::getType)
             .filter(KafkaRebalanceService::isRebalanceState)

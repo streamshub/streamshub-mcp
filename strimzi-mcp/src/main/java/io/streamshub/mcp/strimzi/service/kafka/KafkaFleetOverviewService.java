@@ -183,8 +183,9 @@ public class KafkaFleetOverviewService {
                 statusCounts[4]++;
                 addWarning(warnings, cluster.name(), cluster.namespace(),
                     KubernetesConstants.ResourceStatus.PAUSED,
-                    "Reconciliation is paused (strimzi.io/pause-reconciliation=true); "
-                        + "the operator ignores spec changes until it is removed");
+                    "Reconciliation is paused (strimzi.io/pause-reconciliation=true or a "
+                        + "ReconciliationPaused condition); the operator ignores spec changes until "
+                        + "reconciliation is resumed");
             }
             case KubernetesConstants.ResourceStatus.RECONCILING -> {
                 statusCounts[5]++;

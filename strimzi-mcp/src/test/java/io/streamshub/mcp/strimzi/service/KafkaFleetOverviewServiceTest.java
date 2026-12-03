@@ -553,7 +553,7 @@ class KafkaFleetOverviewServiceTest {
 
     @Test
     @DisplayName("getFleetOverview_pausedAndReconcilingClusters_countedSeparatelyAndWarned")
-    void getFleetOverview_pausedAndReconcilingClusters_countedSeparatelyAndWarned() {
+    void testFleetOverviewCountsAndWarnsPausedAndReconcilingSeparately() {
         when(kafkaService.listClusters(null)).thenReturn(List.of(
             buildCluster("prod", "kafka-prod", "Ready", "4.2.0", 3, 3),
             buildCluster("paused", "kafka-paused", "Paused", "4.2.0", 3, 3),

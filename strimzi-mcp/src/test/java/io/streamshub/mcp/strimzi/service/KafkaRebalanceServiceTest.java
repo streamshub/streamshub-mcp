@@ -144,7 +144,7 @@ class KafkaRebalanceServiceTest {
     @ParameterizedTest
     @ValueSource(strings = {"ProposalReady", "PendingProposal", "Rebalancing"})
     @DisplayName("getRebalance_warningConditionFirst_returnsRebalanceState")
-    void getRebalance_warningConditionFirst_returnsRebalanceState(final String state) {
+    void testGetRebalanceWithWarningConditionFirstReturnsState(final String state) {
         KafkaRebalance rebalance = Serialization.unmarshal(rebalanceJson(
             "{\"type\":\"Warning\",\"status\":\"True\",\"reason\":\"DeprecatedFields\","
                 + "\"message\":\"Resource uses a deprecated field\"},"
@@ -162,7 +162,7 @@ class KafkaRebalanceServiceTest {
      */
     @Test
     @DisplayName("getRebalance_falseConditionBeforeTrueOne_returnsTrueState")
-    void getRebalance_falseConditionBeforeTrueOne_returnsTrueState() {
+    void testGetRebalanceSkipsFalseConditionBeforeTrueOne() {
         KafkaRebalance rebalance = Serialization.unmarshal(rebalanceJson(
             "{\"type\":\"Warning\",\"status\":\"True\"},"
                 + "{\"type\":\"PendingProposal\",\"status\":\"False\"},"
@@ -177,7 +177,7 @@ class KafkaRebalanceServiceTest {
      */
     @Test
     @DisplayName("getRebalance_onlyWarningCondition_returnsWarning")
-    void getRebalance_onlyWarningCondition_returnsWarning() {
+    void testGetRebalanceWithOnlyWarningConditionReturnsWarning() {
         KafkaRebalance rebalance = Serialization.unmarshal(rebalanceJson(
             "{\"type\":\"Warning\",\"status\":\"True\"}"), KafkaRebalance.class);
         KubernetesMockHelper.setupResourceQuery(kubernetesClient, KafkaRebalance.class, List.of(rebalance));

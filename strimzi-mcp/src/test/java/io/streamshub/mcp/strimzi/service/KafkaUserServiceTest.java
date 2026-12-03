@@ -409,7 +409,7 @@ class KafkaUserServiceTest {
     @ParameterizedTest(name = "generation={0} observed={1} annotation={2} condition={3} -> {4}")
     @MethodSource("io.streamshub.mcp.strimzi.service.ReconciliationFixtures#cases")
     @DisplayName("getUser_reconciliationState_derivesStatus")
-    void getUser_reconciliationState_derivesStatus(final long generation, final Long observed,
+    void testGetUserDerivesStatusFromReconciliationState(final long generation, final Long observed,
             final boolean pausedAnnotation, final boolean pausedCondition, final String expected) {
         KafkaUser resource = Serialization.unmarshal(ReconciliationFixtures.json("KafkaUser", "alice",
             "my-cluster", generation, observed, pausedAnnotation, pausedCondition), KafkaUser.class);

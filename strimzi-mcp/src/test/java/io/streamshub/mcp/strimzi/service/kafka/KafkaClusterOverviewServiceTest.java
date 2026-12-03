@@ -364,7 +364,7 @@ class KafkaClusterOverviewServiceTest {
 
     @Test
     @DisplayName("getOverview_pausedOrStaleTopicAndUser_notCountedReady")
-    void getOverview_pausedOrStaleTopicAndUser_notCountedReady() {
+    void testOverviewDoesNotCountPausedOrStaleTopicAndUserAsReady() {
         KafkaTopic ready = Serialization.unmarshal(
             ReconciliationFixtures.json("KafkaTopic", "t-ready", CLUSTER, 1, 1L, false, false), KafkaTopic.class);
         KafkaTopic stale = Serialization.unmarshal(

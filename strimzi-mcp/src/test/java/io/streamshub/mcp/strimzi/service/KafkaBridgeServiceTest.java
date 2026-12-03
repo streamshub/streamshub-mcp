@@ -153,7 +153,7 @@ class KafkaBridgeServiceTest {
     @ParameterizedTest(name = "generation={0} observed={1} annotation={2} condition={3} -> {4}")
     @MethodSource("io.streamshub.mcp.strimzi.service.ReconciliationFixtures#cases")
     @DisplayName("getBridge_reconciliationState_derivesStatus")
-    void getBridge_reconciliationState_derivesStatus(final long generation, final Long observed,
+    void testGetBridgeDerivesStatusFromReconciliationState(final long generation, final Long observed,
             final boolean pausedAnnotation, final boolean pausedCondition, final String expected) {
         KafkaBridge resource = Serialization.unmarshal(ReconciliationFixtures.json("KafkaBridge", "my-bridge",
             null, generation, observed, pausedAnnotation, pausedCondition), KafkaBridge.class);

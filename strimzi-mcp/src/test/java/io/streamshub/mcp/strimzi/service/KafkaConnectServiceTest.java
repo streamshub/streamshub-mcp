@@ -204,7 +204,7 @@ class KafkaConnectServiceTest {
     @ParameterizedTest(name = "generation={0} observed={1} annotation={2} condition={3} -> {4}")
     @MethodSource("io.streamshub.mcp.strimzi.service.ReconciliationFixtures#cases")
     @DisplayName("getConnect_reconciliationState_derivesStatus")
-    void getConnect_reconciliationState_derivesStatus(final long generation, final Long observed,
+    void testGetConnectDerivesStatusFromReconciliationState(final long generation, final Long observed,
             final boolean pausedAnnotation, final boolean pausedCondition, final String expected) {
         KafkaConnect resource = Serialization.unmarshal(ReconciliationFixtures.json("KafkaConnect", "my-connect",
             null, generation, observed, pausedAnnotation, pausedCondition), KafkaConnect.class);

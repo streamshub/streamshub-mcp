@@ -249,12 +249,15 @@ class UpgradePreflightChecksTest {
     }
 
     /**
-     * Verify a paused or stale cluster is a blocker and a Ready cluster is not.
+     * Verify a paused cluster is a blocker, a reconciling one a warning, and a Ready one neither.
      */
     @Test
-    void reconciliationFindings_pausedOrReconciling_returnsBlocker() {
+    void testReconciliationFindingsBlockOnPausedAndWarnOnReconciling() {
         assertEquals(1, blockers(UpgradePreflightChecks.reconciliationFindings(clusterWithStatus("Paused"))).size());
-        assertEquals(1, blockers(UpgradePreflightChecks.reconciliationFindings(clusterWithStatus("Reconciling"))).size());
+        List<UpgradePreflightFinding> reconciling =
+            UpgradePreflightChecks.reconciliationFindings(clusterWithStatus("Reconciling"));
+        assertEquals(1, reconciling.size());
+        assertEquals(UpgradePreflightFinding.Severity.WARNING, reconciling.getFirst().severity());
         assertTrue(UpgradePreflightChecks.reconciliationFindings(clusterWithStatus("Ready")).isEmpty());
         assertTrue(UpgradePreflightChecks.reconciliationFindings(clusterWithStatus("NotReady")).isEmpty());
     }

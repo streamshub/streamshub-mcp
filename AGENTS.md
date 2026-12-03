@@ -146,7 +146,7 @@ Generic, domain-agnostic building blocks shared by every module.
 - `readiness/` — `WatchHealthReadinessCheck` (health of the resource-subscription watches).
 - `config/` — `StrimziConstants` (labels, resource URIs), `StrimziToolsPrompts`; `config/metrics/` has one
   `*MetricCategories` per component (category constants and metric-name mappings).
-- `util/` — `MetricNameResolver`, `MetricsBackend`, `KafkaStorageUtils`, `KafkaClusterChecks`.
+- `util/` — `MetricNameResolver`, `MetricsBackend`, `KafkaStorageUtils`, `KafkaClusterChecks`, `ReconciliationStatus` (the `Paused`/`Reconciling` status override).
 
 ### Layer rules
 
@@ -752,7 +752,7 @@ public record XxxResponse(
 
 ## Resource status semantics
 
-Each service derives `status`/`readiness` in its own private `determineResourceStatus` (the duplication is intentional). Every one calls `ReconciliationStatus.override(resource)` first: `Paused` when `strimzi.io/pause-reconciliation=true` or a `ReconciliationPaused` condition is `True`, then `Reconciling` when `metadata.generation > status.observedGeneration` (`observedGeneration` 0 or absent is not stale). Otherwise the `Ready` condition decides (`Ready`, `Error` for `Ready=False`, `NotReady`, `Unknown` without conditions). Code that switches on a status value, such as `TopicStatusFilter`, the fleet overview counters and the upgrade pre-flight checks, must handle `Paused` and `Reconciling`.
+Each service derives `status`/`readiness` in its own private `determineResourceStatus` (the duplication is intentional). Every one calls `ReconciliationStatus.override(resource)` first: `Paused` when `strimzi.io/pause-reconciliation=true` or a `ReconciliationPaused` condition is `True`, then `Reconciling` when `metadata.generation > status.observedGeneration` (`observedGeneration` 0 or absent is not stale). Otherwise the `Ready` condition decides (`Ready`, `Error` for `Ready=False`, `NotReady`, `Unknown` without conditions). Code that switches on a status value, such as `TopicStatusFilter`, the fleet overview counters and the upgrade pre-flight checks, must handle `Paused` and `Reconciling`. The upgrade pre-flight check treats `Paused` as a BLOCKER and `Reconciling` as a WARNING (CONDITIONAL: re-run once `observedGeneration` catches up), since `Reconciling` holds during every rolling update.
 
 ## Constants
 

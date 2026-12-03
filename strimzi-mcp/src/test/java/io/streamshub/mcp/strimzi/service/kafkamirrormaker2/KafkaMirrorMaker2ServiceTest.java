@@ -158,7 +158,7 @@ class KafkaMirrorMaker2ServiceTest {
     @ParameterizedTest(name = "generation={0} observed={1} annotation={2} condition={3} -> {4}")
     @MethodSource("io.streamshub.mcp.strimzi.service.ReconciliationFixtures#cases")
     @DisplayName("getMirrorMaker_reconciliationState_derivesStatus")
-    void getMirrorMaker_reconciliationState_derivesStatus(final long generation, final Long observed,
+    void testGetMirrorMakerDerivesStatusFromReconciliationState(final long generation, final Long observed,
             final boolean pausedAnnotation, final boolean pausedCondition, final String expected) {
         KafkaMirrorMaker2 resource = Serialization.unmarshal(ReconciliationFixtures.json("KafkaMirrorMaker2", "my-mm2",
             null, generation, observed, pausedAnnotation, pausedCondition), KafkaMirrorMaker2.class);

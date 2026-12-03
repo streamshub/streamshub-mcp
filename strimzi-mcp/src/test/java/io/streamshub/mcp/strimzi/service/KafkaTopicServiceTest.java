@@ -701,7 +701,7 @@ class KafkaTopicServiceTest {
     @ParameterizedTest(name = "generation={0} observed={1} annotation={2} condition={3} -> {4}")
     @MethodSource("io.streamshub.mcp.strimzi.service.ReconciliationFixtures#cases")
     @DisplayName("getTopic_reconciliationState_derivesStatus")
-    void getTopic_reconciliationState_derivesStatus(final long generation, final Long observed,
+    void testGetTopicDerivesStatusFromReconciliationState(final long generation, final Long observed,
             final boolean pausedAnnotation, final boolean pausedCondition, final String expected) {
         KafkaTopic resource = Serialization.unmarshal(ReconciliationFixtures.json("KafkaTopic", "my-topic",
             "my-cluster", generation, observed, pausedAnnotation, pausedCondition), KafkaTopic.class);
