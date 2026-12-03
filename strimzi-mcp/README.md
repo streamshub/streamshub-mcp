@@ -23,6 +23,19 @@ The AI assistant uses MCP tools to interact with your Kubernetes cluster and pro
 - **Security guardrails** -- Log redaction, response size limits, and per-category rate limiting
 - **Resource monitoring** -- Real-time Kubernetes watch subscriptions with automatic change notifications
 
+## Quickstart
+
+```bash
+kubectl apply -k "https://github.com/streamshub/streamshub-mcp/install/strimzi-mcp/overlays/dev?ref=<release-tag>"   # deploy (tags: releases page)
+kubectl -n streamshub-mcp rollout status deploy/streamshub-mcp-strimzi                                               # wait until ready
+kubectl -n streamshub-mcp port-forward svc/streamshub-mcp-strimzi 8080:8080                                          # expose locally
+claude mcp add --transport http strimzi http://localhost:8080/mcp                                                    # connect a client (Claude Code shown)
+```
+
+The server needs Strimzi-managed Kafka resources to inspect; the getting started guide shows how to set up a test cluster
+and how to connect other clients.
+The guide is built with `./mvnw -N -Pdocs package` (output in `target/documentation/`).
+
 ## Documentation
 
 Full documentation lives in the [`documentation/`](../documentation/) directory as modular AsciiDoc.

@@ -244,8 +244,9 @@ For a Kafka `targetVersion`, the tool compares it with the `supported_kafka_vers
 It does not verify that a Strimzi operator version target is a valid upgrade path.
 
 .Example
+[subs="attributes+"]
 ----
-Check if my-cluster is ready for upgrade to Kafka 4.2.0
+Check if my-cluster is ready for upgrade to Kafka {KafkaVersion}
 ----
 
 == audit_kafka_security

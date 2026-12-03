@@ -16,17 +16,18 @@
 
 *Example response:*
 
+[subs="attributes+"]
 ----
 I found 2 Kafka clusters:
 
 1. mcp-cluster (namespace: strimzi-kafka)
    - Status: Ready
-   - Version: 4.2.0
+   - Version: {KafkaVersion}
    - Nodes: 3 brokers
 
 2. dev-cluster (namespace: kafka-dev)
    - Status: Ready
-   - Version: 4.2.0
+   - Version: {KafkaVersion}
    - Nodes: 1 broker
 ----
 
@@ -41,11 +42,12 @@ I found 2 Kafka clusters:
 
 *Example response:*
 
+[subs="attributes+"]
 ----
 The mcp-cluster is Ready and healthy:
 
 Status: Ready
-Kafka Version: 4.2.0
+Kafka Version: {KafkaVersion}
 
 Conditions:
 ✓ Ready: True - Kafka cluster is ready

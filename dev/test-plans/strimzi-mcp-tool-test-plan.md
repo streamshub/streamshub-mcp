@@ -4,9 +4,11 @@ This test plan is designed to be executed by a code agent (Claude Code, GPT, Cop
 connected to the StreamsHub MCP server via MCP protocol. The server must be running against
 a dev Kubernetes cluster provisioned using the project's `dev/manifests/` and `dev/scripts/setup-strimzi.sh`.
 
-> **Note:** This test plan targets OpenShift. For plain Kubernetes, the same tests apply
-> except: omit `--ocp` from the deploy command, and skip checks related to `route` listeners
-> (routes are an OpenShift-only feature).
+> **Note:** This test plan works on both OpenShift and plain Kubernetes (kind). Checks that differ are tagged
+> `[OpenShift]` or `[kind]`; an untagged check applies to both. See [Environments](#environments).
+> On plain Kubernetes, omit `--ocp` from the deploy command. The dev Kafka cluster then has a NodePort listener
+> named `external` (port 9666, TLS authentication) in place of the OpenShift `route` listener, and the `console`
+> listener uses `scram-sha-512` in both environments.
 
 ## Dev Deployment Reference
 
@@ -38,6 +40,23 @@ The Kafka version used throughout this plan is the one pinned in
 `dev/manifests/strimzi/kafka/010-Kafka.yaml` (currently `4.3.1`, metadata version `4.3-IV0`).
 Update the expected versions below when the manifests are bumped.
 
+### Environments
+
+| Aspect | `[OpenShift]` | `[kind]` |
+|---|---|---|
+| Setup script | `setup-strimzi.sh deploy ... --ocp` | `setup-strimzi.sh deploy ...` (no `--ocp`; applies `dev/manifests/strimzi/kafka-kubernetes/`) |
+| MCP server | `dev-deploy.sh <image> --ocp --loki --prometheus --sensitive` | `dev-deploy.sh <image> --kind --loki --prometheus --sensitive` |
+| External Kafka listener | `route` (OpenShift Route, address on port 443) | `external` (NodePort, TLS authentication) |
+| Connect image | Built in-cluster from `spec.build` (build checks in T10.2 apply) | Prebuilt image in `spec.image`, no `spec.build` (build checks are SKIP) |
+| Loki | OpenShift Logging / Loki Operator with `--ocp --loki`; service-account token auth | Standalone Loki and Alloy (`setup-loki-kind.sh`), no authentication |
+| Prometheus | Cluster monitoring (Thanos querier) | Prometheus operator and instance from `--prometheus`, no authentication |
+| Volume statistics (T15.2b) | Kubelet volume stats available | Depends on the kubelet: some kind nodes expose none (degraded case) |
+| Sensitive RBAC | Apply the sensitive Role and RoleBinding (below) | Same (`dev-deploy.sh --sensitive` applies it for the namespaces it knows) |
+| Monitoring ClusterRoleBinding | `cluster-monitoring-view` exists | The ClusterRole does not exist, so the optional binding stays dangling |
+
+With Podman, the kind node container's default PID limit (2048) can be exhausted by the full dev stack; raise it
+(for example `podman update --pids-limit 8192 <node-container>`) before deploying all optional components.
+
 ### Sensitive RBAC prerequisite
 
 Certificate checks (T2.6, T2.7, T9.3, T15.3, T15.12, T15.12b, E2E-3, E2E-6) read Secrets, which needs the
@@ -68,7 +87,7 @@ Without it, these checks return `403 Forbidden` entries in `errors` and the Drai
 
 | Kind           | Name                | Namespace       | Details                                           |
 |----------------|---------------------|-----------------|---------------------------------------------------|
-| Kafka          | `mcp-cluster`       | `strimzi-kafka` | v4.3.1, 4 listeners (plain/tls/route/console), Cruise Control, Kafka Exporter |
+| Kafka          | `mcp-cluster`       | `strimzi-kafka` | v4.3.1, 4 listeners (plain/tls/console plus `route` on OpenShift or `external` NodePort on kind), Cruise Control, Kafka Exporter |
 | KafkaNodePool  | `controller-np`     | `strimzi-kafka` | 3 replicas, role: controller                      |
 | KafkaNodePool  | `broker-np1`        | `strimzi-kafka` | 3 replicas, role: broker, 2x50Gi JBOD             |
 | KafkaNodePool  | `broker-np2`        | `strimzi-kafka` | 3 replicas, role: broker, 2x50Gi JBOD             |
@@ -244,10 +263,11 @@ Parameters: { "clusterName": "mcp-cluster" }
 **Expected:**
 - [ ] Name: `mcp-cluster`, namespace: `strimzi-kafka`
 - [ ] Kafka version: `4.3.1`
-- [ ] 4 listeners returned, each with `name`, `type` and `bootstrap_address` (port, TLS and auth details are checked in T2.6 and T2.9):
+- [ ] 4 listeners returned (plain, tls, console and `route` or `external`), each with `name`, `type` and `bootstrap_address` (port, TLS and auth details are checked in T2.6 and T2.9):
   - `plain`: internal, `...-kafka-bootstrap.strimzi-kafka.svc:9092`
   - `tls`: internal, `...-kafka-bootstrap.strimzi-kafka.svc:9093`
-  - `route`: route, `<route host>:443`
+  - `[OpenShift]` `route`: route, `<route host>:443`
+  - `[kind]` `external`: nodeport, `<node address>:<node port>`
   - `console`: internal, `...-kafka-bootstrap.strimzi-kafka.svc:9777`
 - [ ] `authorization_enabled` is `true` (the authorization type `simple` is checked in T2.9)
 - [ ] `authentication_enabled` is `true` and `unauthenticated_listeners` is `["plain"]` (the only listener without authentication)
@@ -304,7 +324,8 @@ Parameters: { "clusterName": "mcp-cluster" }
 - [ ] `plain` listener: `mcp-cluster-kafka-bootstrap.strimzi-kafka.svc:9092`
 - [ ] `tls` listener: `mcp-cluster-kafka-bootstrap.strimzi-kafka.svc:9093`
 - [ ] `console` listener: `mcp-cluster-kafka-bootstrap.strimzi-kafka.svc:9777`
-- [ ] `route` listener: external route address on port 443 (OpenShift route; 9666 is the listener's internal port)
+- [ ] `[OpenShift]` `route` listener: external route address on port 443 (OpenShift route; 9666 is the listener's internal port)
+- [ ] `[kind]` `external` listener: NodePort address (node address and the allocated node port)
 
 ### T2.6 - Get Cluster Certificates (all)
 
@@ -317,7 +338,7 @@ Parameters: { "clusterName": "mcp-cluster" }
 - [ ] Returns cluster CA certificate info
 - [ ] Certificate is not expired
 - [ ] No private key material exposed
-- [ ] TLS listeners (`tls`, `route`, `console`) have certificate data
+- [ ] The response has the cluster CA and clients CA certificates, plus `listener_authentication` for every listener (TLS listeners are `tls`, `console` and `route`/`external`); certificate data is not repeated per listener
 - [ ] `cluster_ca_policy` present: `renewal_days`, `validity_days`, `generate_certificate_authority`, `certificate_expiration_policy`, `calculated_renewal_date` all populated (effective values with Strimzi defaults applied; `defaulted_fields` lists the ones not set in the spec)
 - [ ] `clients_ca_policy` present: same sub-fields as `cluster_ca_policy` (present even when `spec.clientsCa` is omitted)
 - [ ] The dev Kafka manifests set neither `spec.clusterCa` nor `spec.clientsCa`, so both policies report the Strimzi defaults (`validity_days: 365`, `renewal_days: 30`, `generate_certificate_authority: true`, `certificate_expiration_policy: renew-certificate`) and `defaulted_fields` is `["validity_days", "renewal_days", "generate_certificate_authority", "certificate_expiration_policy"]`
@@ -410,10 +431,11 @@ Parameters: { "clusterName": "mcp-cluster" }
 - [ ] `listeners[]` carries per-listener details:
   - `plain`: port 9092, internal, tls=false, `auth_type`=none
   - `tls`: port 9093, internal, tls=true, `auth_type`=tls
-  - `route`: port 9666, route, tls=true, `auth_type`=tls
+  - `[OpenShift]` `route`: port 9666, route, tls=true, `auth_type`=tls
+  - `[kind]` `external`: port 9666, nodeport, tls=true, `auth_type`=tls
   - `console`: port 9777, internal, tls=true, `auth_type`=scram-sha-512
-- [ ] `tiered_storage` field present (null or a `TieredStorageInfo` object — dev cluster does not use tiered storage, so it should be null/absent)
-- [ ] `quotas` field present (null or a `QuotasInfo` object — dev cluster has no cluster-level quotas plugin configured, so it should be null/absent)
+- [ ] `tiered_storage` is absent (null fields are omitted; a `TieredStorageInfo` object appears only when the cluster configures tiered storage, which the dev cluster does not)
+- [ ] `quotas` is absent (null fields are omitted; a `QuotasInfo` object appears only when a cluster-level quotas plugin is configured, which the dev cluster does not)
 
 ### T2.10 - Get Cluster Logs (basic)
 
@@ -577,7 +599,7 @@ Parameters: { "clusterName": "mcp-cluster", "statusFilter": "READY" }
 
 **Expected:**
 - [ ] Every returned topic has `status` = `Ready`
-- [ ] An invalid value (e.g. `statusFilter`: `Bogus`) is rejected by the schema `enum` before the tool runs
+- [ ] An invalid value (e.g. `statusFilter`: `Bogus`) returns an `isError` result ("unable to convert value"); only clients that validate arguments against the schema `enum` reject it before the call
 
 ### T3.3c - List Topics (unmanaged filter)
 
@@ -763,6 +785,7 @@ Parameters: { "nodePoolName": "broker-np1", "clusterName": "mcp-cluster" }
 - [ ] Phase 2 areas (`pvcs`, `events`, `logs`) appear in `steps_completed` or `steps_failed`
 - [ ] With a Sampling-capable client: `analysis` is present; without one it is omitted
 - [ ] `timestamp` and `message` are present
+- [ ] Known issue (L1): `has_errors` may be `true` with a non-zero `error_count` on a healthy pool, because the error regex also matches words such as `ExitOnOutOfMemoryError` in the JVM start line and INFO lines that mention an exception name. Judge by the matched lines, not by the flag alone
 
 ### T4.7 - Diagnose Node Pool (not found)
 
@@ -895,9 +918,11 @@ Parameters: { "clusterName": "mcp-cluster", "resourceType": "bogus" }
 
 ### T5.9 - Get User ACLs Matrix (cluster)
 
+> The schema enum is upper-case (`CLUSTER`); the server also accepts lower-case.
+
 ```
 Tool: get_kafka_user_acls_matrix
-Parameters: { "clusterName": "mcp-cluster", "resourceType": "cluster" }
+Parameters: { "clusterName": "mcp-cluster", "resourceType": "CLUSTER" }
 ```
 
 **Expected:**
@@ -964,6 +989,7 @@ Parameters: { "tailLines": 50, "sinceMinutes": 30 }
 - [ ] Returns operator log lines
 - [ ] Logs show reconciliation activity for `mcp-cluster`
 - [ ] At most 50 lines returned
+- [ ] Negative case: with `"container": "no-such-container"` the result never contains lines of another container (an empty result, with a hint where the log provider can tell, or an error). The operator pod has a single container, so the positive case alone cannot show that narrowing works
 
 ### T6.5 - Get Operator Logs (filtered for errors)
 
@@ -973,7 +999,7 @@ Parameters: { "filter": "ERROR", "tailLines": 100 }
 ```
 
 **Expected:**
-- [ ] Only ERROR-level log lines returned (or empty if operator healthy)
+- [ ] Only ERROR-level log lines returned. A freshly started operator logs real ERROR lines, so expect a non-empty result; do not expect an empty one on a healthy operator
 
 ### T6.5a - Get Operator Logs (single container)
 
@@ -1054,6 +1080,8 @@ Parameters: {
   "sinceMinutes": 60
 }
 ```
+
+> Precondition: the cluster is older than the window. On a younger cluster, use a smaller `sinceMinutes` (for example 10), or the check for older events cannot fail.
 
 **Expected:**
 - [ ] Only events from the last 60 minutes
@@ -1199,13 +1227,14 @@ Parameters: {}
 
 > Manual: remove the sensitive RoleBinding in `strimzi-drain-cleaner` first
 > (`kubectl -n strimzi-drain-cleaner delete rolebinding streamshub-mcp-strimzi-sensitive`), and re-grant it afterwards
-> (`dev/scripts/dev-deploy.sh <image> --sensitive`). Reading the Drain Cleaner TLS Secret now returns `403 Forbidden`.
+> (`kubectl apply -n strimzi-drain-cleaner -f install/strimzi-mcp/optional/rolebinding-sensitive.yaml`; no redeploy is needed). Reading the Drain Cleaner TLS Secret now returns `403 Forbidden`.
 
 **Expected:**
 - [ ] `certificate_valid` is omitted and the `TLS certificate` check has no `passed` value; its detail says the Secret is forbidden and names the optional sensitive RBAC Role
 - [ ] `unverified_checks` is `["TLS certificate"]`
 - [ ] Overall verdict: ready (`overall_ready` true) when every other check passes
 - [ ] `assess_upgrade_readiness` and `diagnose_kafka_cluster` report the Drain Cleaner TLS check as unverified, not NO-GO, and their progress reads `ready, unverified: TLS certificate`
+- [ ] The progress text `ready, unverified: TLS certificate` is only visible in clients that show progress notifications; otherwise mark this check client-limited
 - [ ] After re-granting the Role, T9.3 passes again (`certificate_valid` true, no `unverified_checks`)
 
 ### T9.4 - Get Drain Cleaner Logs
@@ -1342,7 +1371,7 @@ Parameters: {}
 
 **Expected:**
 - [ ] Returns at least 1 connector: `mcp-timer-source` in namespace `strimzi-kafka`
-- [ ] Each entry has: name, namespace, connect cluster (`mcp-connect`), class, status
+- [ ] Each entry has: name, namespace, connect cluster (`mcp-connect`), class, `state` and `readiness` (there is no `status` field)
 
 ### T11.2 - List Connectors (by Connect cluster)
 
@@ -1659,7 +1688,7 @@ Parameters: {
 **Expected:**
 - [ ] The network processor idle ratio returns data (one value close to 1.0 on an idle dev cluster)
 - [ ] At the default level the series carries `aggregation_fn` = `min` (the most saturated broker, not the mean across brokers)
-- [ ] Repeating the call with `"aggregation": "BROKER"` returns one series per broker pod, and the default value equals the lowest of them
+- [ ] Repeating the call with `"aggregation": "BROKER"` returns one series per node pod (brokers and controllers: 9 on the dev cluster), and the default value equals the lowest of them. The metric name is returned as `…avgidlepercent` (the name the backend populates)
 - [ ] *(JMX exporter clusters only)* the same checks pass for `kafka_server_kafkarequesthandlerpool_requesthandleravgidle_percent`
 - [ ] `{ "clusterName": "mcp-cluster", "category": "performance" }` returns the request metrics (`requestqueuetimems`, `totaltimems`, ... with p50 and p99; on SMR p50 is labelled `quantile: "0.5"`) for `Produce`, `FetchConsumer` and `FetchFollower` only, **and** the network processor idle ratio, and is not truncated. The interpretation carries a `[REQUEST TYPES]` note naming the default
 - [ ] Repeating it with `"requestTypes": "*"` returns every request type; `"requestTypes": "Metadata"` returns only `Metadata`
@@ -1820,6 +1849,7 @@ Parameters: {
 - [ ] `storage_metrics.aggregation` is `broker`: one `kafka_log_log_size` series per broker (summed), not one per topic partition
 - [ ] With the Prometheus provider, `volume_usage.volumes` has one entry per PVC with `used_bytes`, `capacity_bytes` and `usage_percent`; compare with `kubectl exec <broker> -- df -h /var/lib/kafka/data-0`
 - [ ] With the pod-scraping provider, `volume_usage` has a message that it needs Prometheus and lists every PVC in `missing_pvcs`; `steps_degraded` has `volume_usage: no volume stats for N of N PVCs, ...` and the message ends in `1 steps degraded`
+- [ ] `[kind]` With the Prometheus provider but a kubelet that exposes no volume statistics, `volume_usage` lists every PVC in `missing_pvcs`, `steps_degraded` has `volume_usage: no volume stats for N of N PVCs, ...`, and the other steps still complete
 - [ ] `steps_failed` is left out when no step failed
 
 ### T15.3 - Diagnose Connectivity
@@ -1830,9 +1860,9 @@ Parameters: { "clusterName": "mcp-cluster" }
 ```
 
 **Expected:**
-- [ ] Report covers all 4 listeners (plain, tls, route, console)
+- [ ] Report covers all 4 listeners (plain, tls, console and `route` on `[OpenShift]` / `external` on `[kind]`)
 - [ ] Bootstrap servers listed
-- [ ] TLS certificates checked for tls/route/console listeners
+- [ ] TLS certificates checked for the tls, console and `route`/`external` listeners
 - [ ] KafkaUser ACLs reviewed (at least 3 users)
 - [ ] Pod health assessed (12 cluster pods: 9 nodes + EO + CC + KE)
 
@@ -2014,8 +2044,16 @@ Parameters: { "clusterName": "nonexistent-cluster-xyz" }
 
 ### T15.14 - Stateless Client MRTR - Diagnose Cluster
 
+> **Emulating a stateless client with curl** (when the real client is stateful): POST JSON-RPC to
+> `/mcp` with the headers `MCP-Protocol-Version: 2026-07-28`, `Mcp-Method: tools/call` and `Mcp-Name: <tool name>`, and a
+> `_meta` object in `params` with `io.modelcontextprotocol/protocolVersion`, `io.modelcontextprotocol/clientInfo` and
+> `io.modelcontextprotocol/clientCapabilities` (`sampling`, and `elicitation` for T15.15). A missing header or `_meta`
+> field is reported with an error that names it. To answer an `input_required` result, repeat the call with the returned
+> `requestState` and an `inputResponses` entry for each request (`analysis` for sampling). In T15.15 the elicitation answer
+> is followed by the sampling request in a second round trip: elicitation first, then sampling.
+
 > **Note:** This test requires a stateless MCP client (streamable HTTP, protocol `2026-07-28`) **that advertises
-> Sampling**. A stateless client without Sampling (e.g. Claude Code) gets the full raw report with no
+> Sampling**. A stateless client without Sampling gets the full raw report with no
 > `input_required`; record SKIP in that case.
 
 ```
@@ -2126,10 +2164,10 @@ Parameters: { "clusterName": "mcp-cluster", "tailLines": 1000 }
 - [ ] In Claude Code, the result is shown inline, not saved to a tool-results file
 - [ ] When truncated, `logs` still holds content close to the size limit (whole log lines, not a ~100-character stub), and the response says it was truncated
 - [ ] A truncated response has `truncated: true` at the root, `has_more: true`, `log_lines` equal to the number of log lines in `logs`, and every pod's `=== Pod: <name> ===` header is present
-- [ ] Asking for more lines never returns less log content than asking for fewer (compare `tailLines` 100, 200 and 1000)
+- [ ] Asking for more lines never returns less log content than asking for fewer (compare `tailLines` 100, 200 and 1000 by the number of non-blank lines in `logs`, not by bytes: the size stays flat once the guardrail truncates)
 - [ ] Sensitive data is redacted if `mcp.guardrail.log-redaction.enabled` is true
 - [ ] Values stored under secret-named JSON fields or config keys are redacted even when the value has no `key=value` shape
-- [ ] Container image references are not altered: the digest (`sha256:...`) **and** the image name before it are kept (check a digest-pinned image such as the OpenShift-built Connect image)
+- [ ] Container image references are not altered: the digest (`sha256:...`) **and** the image name before it are kept (this needs a pod that runs an image pinned by digest, such as the OpenShift-built Connect image on `[OpenShift]`; on `[kind]` the check is SKIP unless you pin an image by digest yourself)
 - [ ] Log messages containing `@` (e.g. Java `Object@1a2b3c`) keep their text
 
 ---
@@ -2174,7 +2212,7 @@ sequentially and verify cross-tool consistency.
 
 **Expected:**
 - [ ] Bootstrap addresses match listener config (4 listeners, 4 bootstrap entries)
-- [ ] Cluster CA and clients CA certificates present; `listener_authentication` shows `tls`, `route`, `console` with TLS enabled, and `plain` with `authentication_type` `none`
+- [ ] Cluster CA and clients CA certificates present; `listener_authentication` shows `tls`, `console` and `route` (`[OpenShift]`) / `external` (`[kind]`) with TLS enabled, and `plain` with `authentication_type` `none`
 - [ ] Diagnostic references listeners, certs, and users
 
 ### E2E-4: Operator Health
@@ -2218,7 +2256,7 @@ sequentially and verify cross-tool consistency.
 
 **Expected:**
 - [ ] All individual checks pass on a healthy dev cluster
-- [ ] With a Sampling-capable client: assessment gives a GO verdict; without Sampling: no `preflight_findings` with severity `BLOCKER` and no failed checks in the raw data
+- [ ] With a Sampling-capable client: assessment gives a GO verdict; without Sampling: `preflight_findings` is absent when there are no findings (and has no `BLOCKER` entry otherwise) and no failed checks in the raw data
 - [ ] All data points from individual tools are referenced in assessment
 
 ### E2E-7: Cross-Cluster Comparison (main vs mirror)
@@ -2244,7 +2282,7 @@ sequentially and verify cross-tool consistency.
 
 **System test class:** `NamespaceScopedRbacST`
 
-**Setup:** MCP has RoleBinding access only to `strimzi-kafka` and `strimzi` namespaces. A second cluster exists in `strimzi-kafka-2` (inaccessible).
+**Setup:** MCP has RoleBinding access only to `strimzi-kafka` and `strimzi` namespaces. A second cluster exists in `strimzi-kafka-2` (inaccessible). `NamespaceScopedRbacST` binds the ClusterRole `streamshub-mcp-strimzi` with RoleBindings in `strimzi-kafka` and `strimzi` instead of the ClusterRoleBinding, with no monitoring binding and no sensitive Role (T18.14 adds it). To run it by hand, delete the ClusterRoleBinding `streamshub-mcp-strimzi`, create those two RoleBindings, and restore the ClusterRoleBinding afterwards.
 
 This phase tests all three server-side error handling patterns under RBAC restriction:
 1. **Direct tools** — 403 propagated as a failed tool response
@@ -2291,7 +2329,7 @@ This phase tests all three server-side error handling patterns under RBAC restri
 ### T18.7 — get_kafka_fleet_overview (accessible namespace)
 - **Tool:** `get_kafka_fleet_overview`
 - **Args:** `namespace: strimzi-kafka`
-- **Expected:** `total_clusters=1`, success
+- **Expected:** success. `total_clusters=1` only when `strimzi-kafka` holds a single Kafka cluster (more if extra fixtures such as `mcp-cluster-2` exist there); the response lists `namespace_local_resources`, and `mirror_maker_count` is 0 when MirrorMaker 2 runs in a namespace the server cannot read
 
 ### T18.8 — get_kafka_fleet_overview (inaccessible namespace)
 - **Tool:** `get_kafka_fleet_overview`
@@ -2306,7 +2344,7 @@ This phase tests all three server-side error handling patterns under RBAC restri
 ### T18.10 — diagnose_kafka_cluster (accessible namespace)
 - **Tool:** `diagnose_kafka_cluster`
 - **Args:** `clusterName: mcp-cluster, namespace: strimzi-kafka`
-- **Expected:** Success, `steps_completed` non-empty
+- **Expected:** Success, `steps_completed` non-empty (`cluster_status`, `node_pools`, `pod_health`, `cluster_logs`, `events`, `users`, `metrics`). `steps_failed` is expected to list `drain_cleaner`, `operator_status`, `operator_logs` and `drain_cleaner_logs`, each with a 403 (these lookups are `app=...` queries across all namespaces, which a namespace RoleBinding does not allow). Known issue (L2): the `drain_cleaner` section of this report says `deployed: false` ("No Strimzi Drain Cleaner deployment found") although the lookup was only forbidden; trust `steps_failed`, not that section
 
 ### T18.11 — diagnose_kafka_cluster (inaccessible namespace)
 - **Tool:** `diagnose_kafka_cluster`
@@ -2321,12 +2359,12 @@ This phase tests all three server-side error handling patterns under RBAC restri
 ### T18.13 — get_kafka_cluster_certificates (no sensitive RBAC)
 - **Tool:** `get_kafka_cluster_certificates`
 - **Args:** `clusterName: mcp-cluster, namespace: strimzi-kafka`
-- **Expected:** `isError=true` (no secrets access)
+- **Expected:** success (`isError=false`) with `certificates: []` and one 403 entry per CA Secret in `errors` (cluster CA and clients CA), as in the sensitive RBAC prerequisite. The `message` ("Found 0 certificates and N listeners") does not mention the 403s
 
 ### T18.14 — get_kafka_cluster_certificates (with sensitive RBAC)
 - **Tool:** `get_kafka_cluster_certificates`
 - **Args:** Same as T18.13, after deploying sensitive Role+RoleBinding
-- **Expected:** Success, certificates array present, no private keys
+- **Expected:** Success, `certificates` non-empty, `errors` empty, no private keys
 
 ---
 
@@ -2349,13 +2387,13 @@ This phase tests all three server-side error handling patterns under RBAC restri
 
 ### T19.3 — get_kafka_cluster (cluster 1)
 - **Tool:** `get_kafka_cluster`
-- **Args:** `clusterName: mcp-cluster`
+- **Args:** `clusterName: mcp-cluster` (add `namespace: strimzi-kafka` if the phase 20 fixture, a second `mcp-cluster` in `strimzi-kafka-2`, also exists; otherwise the call is AMBIGUOUS)
 - **Expected:** Correct name, Ready
 
 ### T19.4 — get_kafka_cluster (cluster 2)
 - **Tool:** `get_kafka_cluster`
 - **Args:** `clusterName: mcp-cluster-2`
-- **Expected:** Correct name, Ready
+- **Expected:** Correct name, Ready (`mcp-cluster-2` is unique, so no namespace is needed)
 
 ### T19.5 — get_kafka_bootstrap_servers (different per cluster)
 - **Tool:** `get_kafka_bootstrap_servers`
@@ -2371,7 +2409,7 @@ This phase tests all three server-side error handling patterns under RBAC restri
 
 ### T19.8 — compare_kafka_clusters
 - **Tool:** `compare_kafka_clusters`
-- **Args:** `clusterName1: mcp-cluster, clusterName2: mcp-cluster-2`
+- **Args:** `clusterName1: mcp-cluster, clusterName2: mcp-cluster-2` (add `namespace1: strimzi-kafka` when the phase 20 fixture also exists; otherwise `mcp-cluster` is AMBIGUOUS)
 - **Expected:** Side-by-side comparison, success
 
 ---
@@ -2405,10 +2443,12 @@ This phase tests all three server-side error handling patterns under RBAC restri
 
 ### T20.5 — get_kafka_fleet_overview (per namespace)
 - **Tool:** `get_kafka_fleet_overview`
+- **Precondition:** run phase 20 in an environment without the phase 19 fixture; with `mcp-cluster-2` also in `strimzi-kafka`, that namespace has 2 clusters.
 - **Expected:** Each namespace shows exactly 1 cluster
 
 ### T20.6 — list_kafka_clusters (per namespace)
 - **Tool:** `list_kafka_clusters`
+- **Precondition:** same as T20.5.
 - **Expected:** Each namespace returns 1 cluster with correct namespace field
 
 ### T20.7 — compare_kafka_clusters (cross-namespace)
@@ -2444,6 +2484,9 @@ This phase tests all three server-side error handling patterns under RBAC restri
 | 2     | T2.5    | get_kafka_bootstrap_servers | core | | |
 | 2     | T2.6    | get_kafka_cluster_certificates | core | | |
 | 2     | T2.7    | get_kafka_cluster_certificates (listener) | core | | |
+| 2     | T2.7b   | get_kafka_cluster_policies | core | | |
+| 2     | T2.7c   | get_kafka_pvcs | core | | |
+| 2     | T2.7d   | get_strimzi_pod_sets | core | | |
 | 2     | T2.8    | get_kafka_cluster_pods | core | | |
 | 2     | T2.9    | get_kafka_cluster_config | core | | |
 | 2     | T2.10   | get_kafka_cluster_logs | core | | |
@@ -2451,6 +2494,7 @@ This phase tests all three server-side error handling patterns under RBAC restri
 | 2     | T2.12   | get_kafka_cluster_logs (keywords) | core | | |
 | 2     | T2.13   | get_kafka_cluster_logs (specific pod) | core | | |
 | 2     | T2.14   | get_kafka_cluster_logs (no match) | core | | |
+| 2     | T2.15   | get_kafka_cluster_logs (single container) | core | | |
 | 3     | T3.1    | list_kafka_topics | core | | |
 | 3     | T3.2    | list_kafka_topics (paginated) | core | | |
 | 3     | T3.3    | list_kafka_topics (page 2) | core | | |
@@ -2460,6 +2504,8 @@ This phase tests all three server-side error handling patterns under RBAC restri
 | 3     | T3.3d   | list_kafka_topics (nonexistent cluster) | core | | |
 | 3     | T3.4    | get_kafka_topic | --test-clients | | |
 | 3     | T3.5    | get_kafka_topic (nonexistent) | core | | |
+| 3     | T3.5a   | get_kafka_topic (Kafka name, not a Kubernetes name) | --test-clients | | |
+| 3     | T3.5b   | get_kafka_topic (wrong cluster) | --test-clients | | |
 | 4     | T4.1    | list_kafka_node_pools | core | | |
 | 4     | T4.1a   | list_kafka_node_pools (nonexistent cluster) | core | | |
 | 4     | T4.2    | get_kafka_node_pool (controller) | core | | |
@@ -2484,6 +2530,7 @@ This phase tests all three server-side error handling patterns under RBAC restri
 | 6     | T6.3    | get_strimzi_operator (ns) | core | | |
 | 6     | T6.4    | get_strimzi_operator_logs | core | | |
 | 6     | T6.5    | get_strimzi_operator_logs (filter) | core | | |
+| 6     | T6.5a   | get_strimzi_operator_logs (container) | core | | |
 | 6     | T6.6    | get_strimzi_operator_pod | core | | |
 | 6     | T6.7    | get_strimzi_operator_config | core | | |
 | 6     | T6.8    | get_strimzi_operator_config (not found) | core | | |
@@ -2507,6 +2554,7 @@ This phase tests all three server-side error handling patterns under RBAC restri
 | 10    | T10.2   | get_kafka_connect | --connect | | |
 | 10    | T10.3   | get_kafka_connect_pods | --connect | | |
 | 10    | T10.4   | get_kafka_connect_logs | --connect | | |
+| 10    | T10.4a  | get_kafka_connect_logs (container) | --connect | | |
 | 10    | T10.5   | get_strimzi_events (KafkaConnect) | --connect | | |
 | 11    | T11.1   | list_kafka_connectors | --connect | | |
 | 11    | T11.2   | list_kafka_connectors (cluster) | --connect | | |
@@ -2516,6 +2564,7 @@ This phase tests all three server-side error handling patterns under RBAC restri
 | 12    | T12.2   | get_kafka_bridge | --bridge | | |
 | 12    | T12.3   | get_kafka_bridge_pods | --bridge | | |
 | 12    | T12.4   | get_kafka_bridge_logs | --bridge | | |
+| 12    | T12.4a  | get_kafka_bridge_logs (container) | --bridge | | |
 | 12    | T12.5   | get_strimzi_events (KafkaBridge) | --bridge | | |
 | 12    | T12.6   | diagnose_kafka_bridge | --bridge | | |
 | 12    | T12.7   | diagnose_kafka_bridge (not found) | --bridge | | |
@@ -2523,6 +2572,7 @@ This phase tests all three server-side error handling patterns under RBAC restri
 | 13    | T13.2   | get_kafka_mirror_maker | --mirror-maker | | |
 | 13    | T13.3   | get_kafka_mirror_maker_pods | --mirror-maker | | |
 | 13    | T13.4   | get_kafka_mirror_maker_logs | --mirror-maker | | |
+| 13    | T13.4a  | get_kafka_mirror_maker_logs (container) | --mirror-maker | | |
 | 13    | T13.5   | get_strimzi_events (MM2) | --mirror-maker | | |
 | 13    | T13.6   | get_kafka_cluster (mirror) | --mirror-maker | | |
 | 13    | T13.7   | list_kafka_node_pools (mirror) | --mirror-maker | | |
@@ -2535,9 +2585,11 @@ This phase tests all three server-side error handling patterns under RBAC restri
 | 14    | T14.6   | get_kafka_connect_metrics | --connect | | |
 | 14    | T14.7   | get_strimzi_operator_metrics | core | | |
 | 14    | T14.8   | get_strimzi_operator_metrics (cluster) | core | | |
-| 14    | T14.9   | get_kafka_metrics (nonexistent) | core | | |
+| 14    | T14.9   | get_cruise_control_metrics | core | | |
+| 14    | T14.10  | get_kafka_metrics (nonexistent cluster) | core | | |
 | 15    | T15.1   | diagnose_kafka_cluster | core | | |
 | 15    | T15.2   | diagnose_kafka_cluster (symptom) | core | | |
+| 15    | T15.2b  | diagnose_kafka_storage | core | | |
 | 15    | T15.3   | diagnose_kafka_connectivity | core | | |
 | 15    | T15.4   | diagnose_kafka_connectivity (listener) | core | | |
 | 15    | T15.5   | diagnose_kafka_metrics | core | | |
@@ -2550,6 +2602,9 @@ This phase tests all three server-side error handling patterns under RBAC restri
 | 15    | T15.12  | assess_upgrade_readiness | core | | |
 | 15    | T15.12b | audit_kafka_security | core | | |
 | 15    | T15.13  | diagnose_kafka_cluster (nonexistent) | core | | |
+| 15    | T15.14  | MRTR: diagnose_kafka_cluster (stateless client) | core, stateless client | | |
+| 15    | T15.15  | MRTR: namespace disambiguation (stateless client) | 2 same-name clusters, stateless client | | |
+| 15    | T15.16  | MRTR: compare_kafka_clusters (structured error) | --mirror-maker, stateless client | | |
 | 16    | T16.1   | error: wrong namespace | core | | |
 | 16    | T16.2   | error: empty namespace | core | | |
 | 16    | T16.3   | error: short metric range | core | | |

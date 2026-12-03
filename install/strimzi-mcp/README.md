@@ -17,6 +17,7 @@ install/strimzi-mcp/
 ├── optional/                    # Optional resources (applied manually)
 │   ├── role-sensitive.yaml
 │   ├── rolebinding-sensitive.yaml
+│   ├── clusterrolebinding-cluster-monitoring-view.yaml
 │   ├── clusterrole-loki-application-view.yaml
 │   ├── clusterrolebinding-loki-application-view.yaml
 │   └── podmonitor.yaml

@@ -30,9 +30,9 @@ Both commands should succeed.
 
 == Step 1: Clone the repository
 
-[source,bash]
+[source,bash,subs="attributes+"]
 ----
-git clone https://github.com/streamshub/streamshub-mcp.git
+git clone {GitHubRepo}.git
 cd streamshub-mcp
 ----
 

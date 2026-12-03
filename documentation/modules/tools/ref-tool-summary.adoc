@@ -21,7 +21,7 @@ If you are new, read xref:ref-kafka-cluster-tools-{context}[Kafka cluster tools]
 |xref:ref-kafka-bridge-tools-{context}[KafkaBridge] |4 |Read-only |Bridge instances, pods, logs
 |xref:ref-kafka-mirrormaker2-tools-{context}[MirrorMaker2] |4 |Read-only |MM2 instances, pods, logs
 |xref:ref-drain-cleaner-tools-{context}[Drain Cleaner] |4 |Read-only |Drain Cleaner deployment, webhook, readiness
-|xref:ref-diagnostic-tools-{context}[Diagnostics] |14 |Composite |Multi-step workflows with LLM-guided triage
+|xref:ref-diagnostic-tools-{context}[Diagnostics] |{DiagnosticToolCount} |Composite |Multi-step workflows with LLM-guided triage
 |xref:ref-metrics-tools-{context}[Metrics] |6 |Read-only |Prometheus metrics from all Kafka components
 |xref:ref-prompt-templates-{context}[Prompts & resources] |{PromptCount} prompts, {ResourceCount} resources |- |Prompt templates and resource templates
 |===
