@@ -33,6 +33,7 @@ import org.mockito.Mockito;
 
 import java.util.Map;
 
+import static io.streamshub.mcp.strimzi.testutil.DiagnosticStepAssertions.assertStepFailed;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -167,5 +168,6 @@ class KafkaConnectorDiagnosticServiceTest {
         assertNotNull(report);
         assertNotNull(report.connector());
         assertTrue(report.stepsCompleted().contains("connector_status"));
+        assertStepFailed(report.stepsFailed(), report.stepsCompleted(), "connect_cluster");
     }
 }

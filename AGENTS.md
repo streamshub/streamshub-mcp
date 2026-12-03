@@ -418,6 +418,9 @@ public class DiagnosticTools {
   - `stepsDegraded` (`steps_degraded`): the step returned data but with gaps (some Secrets unreadable,
     some PVCs without stats, a filter the provider cannot apply), recorded as `"step: reason"`.
   - `stepsFailed` (`steps_failed`): the step returned no data, recorded as `"step: reason"`.
+  A lookup that fails is never reported as an absent resource: the section is omitted and the step is in
+  `stepsFailed` (diagnostics), or in `warnings` (`get_strimzi_kafka_cluster_overview`). Only a lookup that
+  succeeded and found nothing counts as "not deployed".
   Reports pass the lists through `DiagnosticSteps.nonEmptyOrNull()` so empty lists are omitted, and
   build the message with `DiagnosticSteps.summary(completed, degraded, failed)` (common `util/`).
 - **Progress tracking**: Reports progress via `DiagnosticHelper.sendProgress()`

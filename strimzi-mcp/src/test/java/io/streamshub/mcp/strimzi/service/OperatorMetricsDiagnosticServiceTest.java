@@ -26,6 +26,7 @@ import org.mockito.Mockito;
 import java.util.List;
 import java.util.Map;
 
+import static io.streamshub.mcp.strimzi.testutil.DiagnosticStepAssertions.assertStepFailed;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -102,6 +103,7 @@ class OperatorMetricsDiagnosticServiceTest {
 
         assertNotNull(report);
         assertTrue(report.stepsCompleted().contains("operator_status"));
+        assertStepFailed(report.stepsFailed(), report.stepsCompleted(), "operator_logs");
     }
 
     /**

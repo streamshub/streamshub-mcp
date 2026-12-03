@@ -4,8 +4,11 @@
  */
 package io.streamshub.mcp.strimzi.service.kafka;
 
+import io.fabric8.kubernetes.client.KubernetesClientException;
 import io.streamshub.mcp.common.config.KubernetesConstants;
+import io.streamshub.mcp.common.service.KubernetesQueryException;
 import io.streamshub.mcp.common.service.KubernetesResourceService;
+import io.streamshub.mcp.common.util.ExceptionUtils;
 import io.streamshub.mcp.common.util.InputUtils;
 import io.streamshub.mcp.common.util.McpErrors;
 import io.streamshub.mcp.strimzi.dto.draincleaner.DrainCleanerResponse;
@@ -42,6 +45,7 @@ import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -118,17 +122,22 @@ public class KafkaClusterOverviewService {
 
         BootstrapMatcher matcher = BootstrapMatcher.forCluster(cluster);
 
+        List<String> warnings = new ArrayList<>();
+        if (cluster.warnings() != null) {
+            cluster.warnings().forEach(w -> warnings.add("cluster: " + w));
+        }
         return new KafkaClusterOverviewResponse(
             buildClusterSummary(cluster),
-            gatherOperator(null),
-            gatherNodePools(resolvedNs, name),
-            countTopics(resolvedNs, name),
-            countUsers(resolvedNs, name),
-            gatherRebalances(resolvedNs, name),
-            findConnectedConnects(null, matcher),
-            findConnectedMirrorMakers(null, matcher),
-            findConnectedBridges(null, matcher),
-            gatherDrainCleaner(),
+            gatherOperator(null, warnings),
+            gatherNodePools(resolvedNs, name, warnings),
+            countTopics(resolvedNs, name, warnings),
+            countUsers(resolvedNs, name, warnings),
+            gatherRebalances(resolvedNs, name, warnings),
+            findConnectedConnects(null, matcher, warnings),
+            findConnectedMirrorMakers(null, matcher, warnings),
+            findConnectedBridges(null, matcher, warnings),
+            gatherDrainCleaner(warnings),
+            warnings,
             Instant.now());
     }
 
@@ -144,7 +153,8 @@ public class KafkaClusterOverviewService {
             expectedBrokers, readyBrokers, expectedControllers, readyControllers);
     }
 
-    private KafkaClusterOverviewResponse.OperatorSummary gatherOperator(final String namespace) {
+    private KafkaClusterOverviewResponse.OperatorSummary gatherOperator(final String namespace,
+                                                                                   final List<String> warnings) {
         try {
             List<StrimziOperatorResponse> operators = operatorService.listOperators(namespace);
             if (operators.isEmpty()) {
@@ -155,11 +165,13 @@ public class KafkaClusterOverviewService {
                 op.name(), op.namespace(), op.version(), op.status());
         } catch (Exception e) {
             LOG.warnf("Could not gather operator info: %s", e.getMessage());
+            warnings.add(warning("operator", e));
             return null;
         }
     }
 
-    private List<NodePoolSummary> gatherNodePools(final String namespace, final String clusterName) {
+    private List<NodePoolSummary> gatherNodePools(final String namespace, final String clusterName,
+                                                  final List<String> warnings) {
         try {
             List<KafkaNodePoolResponse> pools = nodePoolService.listNodePools(namespace, clusterName);
             if (pools == null || pools.isEmpty()) {
@@ -170,11 +182,13 @@ public class KafkaClusterOverviewService {
                 .toList();
         } catch (Exception e) {
             LOG.warnf("Could not gather node pools: %s", e.getMessage());
+            warnings.add(warning("node_pools", e));
             return null;
         }
     }
 
-    private ResourceCount countTopics(final String namespace, final String clusterName) {
+    private ResourceCount countTopics(final String namespace, final String clusterName,
+                                     final List<String> warnings) {
         try {
             List<KafkaTopic> topics = k8sService.queryResourcesByLabel(
                 KafkaTopic.class, namespace, ResourceLabels.STRIMZI_CLUSTER_LABEL, clusterName);
@@ -182,11 +196,13 @@ public class KafkaClusterOverviewService {
             return ResourceCount.of(topics.size(), ready, topics.size() - ready);
         } catch (Exception e) {
             LOG.warnf("Could not count topics: %s", e.getMessage());
+            warnings.add(warning("topics", e));
             return null;
         }
     }
 
-    private ResourceCount countUsers(final String namespace, final String clusterName) {
+    private ResourceCount countUsers(final String namespace, final String clusterName,
+                                    final List<String> warnings) {
         try {
             List<KafkaUser> users = k8sService.queryResourcesByLabel(
                 KafkaUser.class, namespace, ResourceLabels.STRIMZI_CLUSTER_LABEL, clusterName);
@@ -194,11 +210,13 @@ public class KafkaClusterOverviewService {
             return ResourceCount.of(users.size(), ready, users.size() - ready);
         } catch (Exception e) {
             LOG.warnf("Could not count users: %s", e.getMessage());
+            warnings.add(warning("users", e));
             return null;
         }
     }
 
-    private RebalanceSummary gatherRebalances(final String namespace, final String clusterName) {
+    private RebalanceSummary gatherRebalances(final String namespace, final String clusterName,
+                                              final List<String> warnings) {
         try {
             List<KafkaRebalanceResponse> rebalances = rebalanceService.listRebalances(
                 namespace, clusterName);
@@ -216,18 +234,20 @@ public class KafkaClusterOverviewService {
             return new RebalanceSummary(rebalances.size(), active, states);
         } catch (Exception e) {
             LOG.warnf("Could not gather rebalances: %s", e.getMessage());
+            warnings.add(warning("rebalances", e));
             return null;
         }
     }
 
     private List<ConnectSummary> findConnectedConnects(final String namespace,
-                                                       final BootstrapMatcher matcher) {
+                                                       final BootstrapMatcher matcher,
+                                                       final List<String> warnings) {
         try {
             List<KafkaConnectResponse> allConnects = connectService.listConnects(namespace);
             return allConnects.stream()
                 .filter(c -> matcher.matches(c.namespace(), c.bootstrapServers()))
                 .map(c -> {
-                    int connectorCount = countConnectors(c.namespace(), c.name());
+                    Integer connectorCount = countConnectors(c.namespace(), c.name(), warnings);
                     Integer replicas = c.replicas() != null ? c.replicas().expected() : null;
                     return new ConnectSummary(c.name(), c.namespace(),
                         c.readiness(), replicas, connectorCount);
@@ -235,12 +255,14 @@ public class KafkaClusterOverviewService {
                 .toList();
         } catch (Exception e) {
             LOG.warnf("Could not find connected KafkaConnect clusters: %s", e.getMessage());
+            warnings.add(warning("kafka_connects", e));
             return null;
         }
     }
 
     private List<MirrorMakerSummary> findConnectedMirrorMakers(final String namespace,
-                                                               final BootstrapMatcher matcher) {
+                                                               final BootstrapMatcher matcher,
+                                                       final List<String> warnings) {
         try {
             List<KafkaMirrorMaker2Response> allMm2 = mirrorMakerService.listMirrorMakers(namespace);
             return allMm2.stream()
@@ -255,12 +277,14 @@ public class KafkaClusterOverviewService {
                 .toList();
         } catch (Exception e) {
             LOG.warnf("Could not find connected KafkaMirrorMaker2 instances: %s", e.getMessage());
+            warnings.add(warning("kafka_mirror_makers", e));
             return null;
         }
     }
 
     private List<BridgeSummary> findConnectedBridges(final String namespace,
-                                                     final BootstrapMatcher matcher) {
+                                                     final BootstrapMatcher matcher,
+                                                       final List<String> warnings) {
         try {
             List<KafkaBridgeResponse> allBridges = bridgeService.listBridges(namespace);
             return allBridges.stream()
@@ -272,11 +296,12 @@ public class KafkaClusterOverviewService {
                 .toList();
         } catch (Exception e) {
             LOG.warnf("Could not find connected KafkaBridge instances: %s", e.getMessage());
+            warnings.add(warning("kafka_bridges", e));
             return null;
         }
     }
 
-    private DrainCleanerSummary gatherDrainCleaner() {
+    private DrainCleanerSummary gatherDrainCleaner(final List<String> warnings) {
         try {
             List<DrainCleanerResponse> drainCleaners = drainCleanerService.listDrainCleaners(null);
             if (drainCleaners.isEmpty()) {
@@ -287,19 +312,44 @@ public class KafkaClusterOverviewService {
             return new DrainCleanerSummary(dc.name(), dc.namespace(), readiness, dc.replicas());
         } catch (Exception e) {
             LOG.warnf("Could not check Drain Cleaner: %s", e.getMessage());
+            warnings.add(warning("drain_cleaner", e));
             return null;
         }
     }
 
     // ---- Helpers ----
 
-    private int countConnectors(final String namespace, final String connectClusterName) {
+    private Integer countConnectors(final String namespace, final String connectClusterName,
+                                    final List<String> warnings) {
         try {
             return connectorService.listConnectors(namespace, connectClusterName).size();
         } catch (Exception e) {
-            LOG.debugf("Could not count connectors for %s: %s", connectClusterName, e.getMessage());
-            return 0;
+            LOG.warnf("Could not count connectors for %s: %s", connectClusterName, e.getMessage());
+            warnings.add(warning("kafka_connectors(" + connectClusterName + ")", e));
+            return null;
         }
+    }
+
+    /**
+     * Builds a {@code "section: lookup failed: reason"} warning. The reason is the message of the first
+     * {@link KubernetesQueryException} in the cause chain (for example {@code Failed to query Deployment
+     * by app=strimzi across all namespaces (403 Forbidden)}), not the raw Kubernetes client message with
+     * the API server URL and the full status object. When the message carries no status suffix (timeout,
+     * connection error), the root cause message is appended.
+     */
+    private static String warning(final String section, final Exception e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof KubernetesQueryException kqe && kqe.getMessage() != null) {
+                String message = kqe.getMessage();
+                // A timeout or connection error has no status code, hence no "(403 Forbidden)" suffix
+                boolean hasStatus = kqe.getCause() instanceof KubernetesClientException kce && kce.getCode() > 0;
+                if (!hasStatus && kqe.getCause() != null) {
+                    message += ": " + ExceptionUtils.rootCauseMessage(kqe.getCause());
+                }
+                return section + ": lookup failed: " + message;
+            }
+        }
+        return section + ": lookup failed: " + ExceptionUtils.rootCauseMessage(e);
     }
 
     private boolean isReady(final Status status) {

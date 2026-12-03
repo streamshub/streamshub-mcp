@@ -238,7 +238,7 @@ Create `strimzi-mcp/src/test/java/.../service/XxxDiagnosticServiceTest.java`:
 
 - Test full workflow with Sampling supported (all 3 phases)
 - Test graceful degradation without Sampling (raw data returned)
-- Test individual step failure resilience (workflow continues)
+- Test individual step failure resilience (workflow continues): make each gather step fail in turn and assert the step appears in `stepsFailed` with its reason (`step: reason`), is absent from `stepsCompleted`, and that its report section is `null` rather than an empty or "not found" value
 - Test namespace elicitation when ambiguous
 - Test cancellation handling
 - Mock domain services and Sampling responses

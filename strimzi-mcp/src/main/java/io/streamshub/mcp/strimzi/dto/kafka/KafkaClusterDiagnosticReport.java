@@ -24,7 +24,8 @@ import java.util.List;
  *
  * <p>Each field corresponds to one diagnostic step. Fields are null when the
  * step was skipped (Sampling-guided selective investigation) or failed
- * (recorded in {@code stepsFailed}).</p>
+ * (recorded in {@code stepsFailed}). {@code drainCleaner} is also null when no Drain Cleaner exists
+ * (the step is then completed).</p>
  *
  * @param cluster        Kafka cluster status and conditions
  * @param nodePools      KafkaNodePool summaries for the cluster

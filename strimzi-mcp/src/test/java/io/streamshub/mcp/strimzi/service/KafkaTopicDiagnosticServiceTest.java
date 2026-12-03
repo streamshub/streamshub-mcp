@@ -40,6 +40,7 @@ import org.mockito.Mockito;
 import java.util.List;
 import java.util.Map;
 
+import static io.streamshub.mcp.strimzi.testutil.DiagnosticStepAssertions.assertStepFailed;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -166,6 +167,7 @@ class KafkaTopicDiagnosticServiceTest {
 
         assertNotNull(report);
         assertTrue(report.stepsCompleted().contains("topic_status"));
+        assertStepFailed(report.stepsFailed(), report.stepsCompleted(), "cluster_status");
     }
 
     @Test

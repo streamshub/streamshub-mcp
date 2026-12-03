@@ -238,6 +238,7 @@ Parameters: { "clusterName": "mcp-cluster" }
 - [ ] If `--connect` deployed: KafkaConnect section lists `mcp-connect`
 - [ ] If `--bridge` deployed: KafkaBridge section lists `mcp-bridge`
 - [ ] Strimzi operator info references `strimzi-cluster-operator`
+- [ ] `warnings` is absent (every lookup succeeded)
 
 ### T1.6 - Cluster Overview (nonexistent)
 
@@ -2258,6 +2259,7 @@ sequentially and verify cross-tool consistency.
 - [ ] All individual checks pass on a healthy dev cluster
 - [ ] With a Sampling-capable client: assessment gives a GO verdict; without Sampling: `preflight_findings` is absent when there are no findings (and has no `BLOCKER` entry otherwise) and no failed checks in the raw data
 - [ ] All data points from individual tools are referenced in assessment
+- [ ] `steps_degraded` is absent on the healthy cluster (it appears only when `node_pools_and_pods` gathered just one of its two halves)
 
 ### E2E-7: Cross-Cluster Comparison (main vs mirror)
 
@@ -2344,7 +2346,12 @@ This phase tests all three server-side error handling patterns under RBAC restri
 ### T18.10 — diagnose_kafka_cluster (accessible namespace)
 - **Tool:** `diagnose_kafka_cluster`
 - **Args:** `clusterName: mcp-cluster, namespace: strimzi-kafka`
-- **Expected:** Success, `steps_completed` non-empty (`cluster_status`, `node_pools`, `pod_health`, `cluster_logs`, `events`, `users`, `metrics`). `steps_failed` is expected to list `drain_cleaner`, `operator_status`, `operator_logs` and `drain_cleaner_logs`, each with a 403 (these lookups are `app=...` queries across all namespaces, which a namespace RoleBinding does not allow). Known issue (L2): the `drain_cleaner` section of this report says `deployed: false` ("No Strimzi Drain Cleaner deployment found") although the lookup was only forbidden; trust `steps_failed`, not that section
+- **Expected:** Success, `steps_completed` non-empty (`cluster_status`, `node_pools`, `pod_health`, `cluster_logs`, `events`, `users`, `metrics`). `steps_failed` is expected to list `drain_cleaner`, `operator_status`, `operator_logs` and `drain_cleaner_logs`, each with a 403 (these lookups are `app=...` queries across all namespaces, which a namespace RoleBinding does not allow). The report has no `drain_cleaner` and no `operator` section: a forbidden lookup is never reported as "not deployed" (`deployed: false`)
+
+### T18.10b — get_strimzi_kafka_cluster_overview (accessible namespace)
+- **Tool:** `get_strimzi_kafka_cluster_overview`
+- **Args:** `clusterName: mcp-cluster, namespace: strimzi-kafka`
+- **Expected:** Success. The cluster summary, `node_pools`, `topics`, `users` and `rebalances` are present. `operator` and `drain_cleaner` are absent, and `warnings` lists `operator: lookup failed: ...` and `drain_cleaner: lookup failed: ...` with a 403 reason (cluster-wide lookups). `kafka_connects`, `kafka_bridges` and `kafka_mirror_makers` are absent with matching warnings whether or not those components are deployed, because their lookups always span all namespaces. No section reports "not deployed" or a `connector_count` of 0 for a failed lookup. On a cluster-wide installation (T1.5) `warnings` is absent
 
 ### T18.11 — diagnose_kafka_cluster (inaccessible namespace)
 - **Tool:** `diagnose_kafka_cluster`
@@ -2626,6 +2633,7 @@ This phase tests all three server-side error handling patterns under RBAC restri
 | 18    | T18.8   | get_kafka_fleet_overview (inaccessible) | rbac-scoped | | |
 | 18    | T18.9   | get_kafka_fleet_overview (cluster-wide) | rbac-scoped | | |
 | 18    | T18.10  | diagnose_kafka_cluster (accessible) | rbac-scoped | | |
+| 18    | T18.10b | get_strimzi_kafka_cluster_overview (accessible) | rbac-scoped | | |
 | 18    | T18.11  | diagnose_kafka_cluster (inaccessible) | rbac-scoped | | |
 | 18    | T18.12  | list_drain_cleaners (cluster-scope) | rbac-scoped | | |
 | 18    | T18.13  | certificates (no sensitive RBAC) | rbac-scoped | | |

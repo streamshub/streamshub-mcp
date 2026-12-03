@@ -23,6 +23,8 @@ Gathers cluster status, node pools, pods, Drain Cleaner readiness, operator logs
 ** *Smart time window*: The triage LLM recommends a time window based on the symptom -- relative (last N minutes) for active issues, or absolute (start/end ISO 8601) for past incidents. The same time window is applied to logs, events, and metrics. If no errors are found, the window auto-escalates once, then uses Elicitation to ask if the user wants to expand further.
 . *Phase 3 -- Analysis*: If Sampling is supported, sends all gathered data to the LLM for root cause analysis. If not supported, returns raw data without analysis.
 
+The `drain_cleaner` section is left out when no Drain Cleaner exists (the step is still completed) and when the lookup fails (the step is then listed in `steps_failed` with the reason). A failed lookup is never reported as "not deployed".
+
 *Parameters:*
 
 * `clusterName` (required) -- Name of the Kafka cluster
@@ -230,6 +232,8 @@ Checks cluster health, operator status, pod health, replication, topic durabilit
 * `topic_durability` -- `BLOCKER` for topics whose effective `min.insync.replicas` (topic override, else broker default) is greater than or equal to the replication factor, because `acks=all` producers cannot write while one broker restarts; `WARNING` for single-replica topics. A topic without `spec.replicas` uses the broker's `default.replication.factor`; if that is not set either, Kafka's default of 1 applies and the topic is reported as a single-replica topic. A `targetVersion` that does not parse as a version is ignored; the topic checks still run.
 * `unclean_leader_election` -- `WARNING` when `unclean.leader.election.enable=true` on the brokers or on a topic.
 * `version_path` -- when `targetVersion` is a Kafka version: `BLOCKER` if the installed Strimzi operator does not list it in `supported_kafka_versions`; `WARNING` for a downgrade or a same-version target. Also a `WARNING` when the metadata version is older than the running Kafka version (an earlier upgrade was never finalized). A Strimzi target (for example `Strimzi 1.3.0`) is not checked; a bare version below `2.0` is read as a Strimzi version, so prefix a Kafka version with `Kafka`.
+
+A step that gathered only part of its data is listed in `steps_degraded` with the reason instead of `steps_completed`: when only the node pools or only the cluster pods could be read, `node_pools_and_pods` is listed there; when neither could, it is listed in `steps_failed`. The verdict treats an area that could not be gathered as unverified, never as passing.
 
 *Parameters:*
 

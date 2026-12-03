@@ -34,6 +34,7 @@ import java.util.List;
  * @param preflightFindings   deterministic pre-flight findings (topic durability, unclean election, version path)
  * @param analysis            LLM-generated GO/NO-GO verdict (null if Sampling not supported)
  * @param stepsCompleted      the list of successfully completed check steps
+ * @param stepsDegraded       the list of steps that gathered only part of their data, with the reason
  * @param stepsFailed         the list of failed check steps with error messages
  * @param timestamp           the time this report was generated
  * @param message             a human-readable summary
@@ -54,6 +55,7 @@ public record UpgradeReadinessReport(
     @JsonProperty("preflight_findings") List<UpgradePreflightFinding> preflightFindings,
     @JsonProperty("analysis") String analysis,
     @JsonProperty("steps_completed") List<String> stepsCompleted,
+    @JsonProperty("steps_degraded") List<String> stepsDegraded,
     @JsonProperty("steps_failed") List<String> stepsFailed,
     @JsonProperty("timestamp") Instant timestamp,
     @JsonProperty("message") String message
@@ -76,6 +78,7 @@ public record UpgradeReadinessReport(
      * @param preflightFindings  the deterministic pre-flight findings
      * @param analysis           the LLM verdict
      * @param stepsCompleted     the completed steps
+     * @param stepsDegraded      the degraded steps (null if none)
      * @param stepsFailed        the failed steps (null if none)
      * @return a new readiness report
      */
@@ -94,9 +97,10 @@ public record UpgradeReadinessReport(
                                              final List<UpgradePreflightFinding> preflightFindings,
                                              final String analysis,
                                              final List<String> stepsCompleted,
+                                             final List<String> stepsDegraded,
                                              final List<String> stepsFailed) {
         String msg = "Upgrade readiness check completed: "
-            + DiagnosticSteps.summary(stepsCompleted, null, stepsFailed);
+            + DiagnosticSteps.summary(stepsCompleted, stepsDegraded, stepsFailed);
         List<KafkaRebalanceResponse> rebalances =
             activeRebalances != null && !activeRebalances.isEmpty() ? activeRebalances : null;
         return new UpgradeReadinessReport(cluster, operator, nodePools, pods,
@@ -104,6 +108,7 @@ public record UpgradeReadinessReport(
             drainCleaner, certificates, events, rebalances,
             preflightFindings != null && !preflightFindings.isEmpty() ? preflightFindings : null,
             analysis, stepsCompleted,
-            DiagnosticSteps.nonEmptyOrNull(stepsFailed), Instant.now(), msg);
+            DiagnosticSteps.nonEmptyOrNull(stepsDegraded), DiagnosticSteps.nonEmptyOrNull(stepsFailed),
+            Instant.now(), msg);
     }
 }

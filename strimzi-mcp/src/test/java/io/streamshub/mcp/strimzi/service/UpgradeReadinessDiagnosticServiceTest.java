@@ -11,6 +11,7 @@ import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.api.model.apps.DeploymentBuilder;
 import io.fabric8.kubernetes.api.model.apps.DeploymentList;
 import io.fabric8.kubernetes.client.KubernetesClient;
+import io.fabric8.kubernetes.client.KubernetesClientException;
 import io.fabric8.kubernetes.client.dsl.AppsAPIGroupDSL;
 import io.fabric8.kubernetes.client.dsl.MixedOperation;
 import io.fabric8.kubernetes.client.dsl.NonNamespaceOperation;
@@ -31,12 +32,14 @@ import io.strimzi.api.kafka.model.topic.KafkaTopic;
 import io.strimzi.api.kafka.model.topic.KafkaTopicBuilder;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -117,6 +120,27 @@ class UpgradeReadinessDiagnosticServiceTest {
 
         assertNotNull(report);
         assertTrue(report.stepsCompleted().contains("cluster_status"));
+    }
+
+    @Test
+    @DisplayName("diagnose_podLookupForbidden_recordsNodePoolsAndPodsStepAsDegraded")
+    void testDiagnosePodLookupForbiddenRecordsNodePoolsAndPodsStepAsDegraded() {
+        setupKafkaCluster("my-cluster", "kafka");
+        when(kubernetesClient.resources(Pod.class))
+            .thenThrow(new KubernetesClientException("Forbidden: pods is forbidden", 403, null));
+
+        UpgradeReadinessReport report = upgradeReadinessDiagnosticService.diagnose(
+            "kafka", "my-cluster", null,
+            null, null, null, null);
+
+        assertNull(report.pods());
+        assertNotNull(report.nodePools(), "The node pools half still arrived");
+        assertNotNull(report.stepsDegraded());
+        assertTrue(report.stepsDegraded().stream()
+                .anyMatch(d -> d.startsWith("node_pools_and_pods: pods unavailable: ")),
+            "Degraded steps: " + report.stepsDegraded());
+        assertFalse(report.stepsCompleted().contains("node_pools_and_pods"));
+        assertTrue(report.message().contains("1 steps degraded"), report.message());
     }
 
     @Test

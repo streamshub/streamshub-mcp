@@ -6,6 +6,7 @@ package io.streamshub.mcp.strimzi.service.kafka;
 
 import io.streamshub.mcp.strimzi.dto.draincleaner.DrainCleanerReadinessResponse;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaClusterResponse;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -44,11 +45,31 @@ class KafkaClusterDiagnosticSummaryTest {
     }
 
     @Test
+    @DisplayName("buildPhase1Summary_lookupsFailed_omitsDrainCleanerAndNodePoolKeys")
+    void testBuildPhase1SummaryLookupsFailedOmitsDrainCleanerAndNodePoolKeys() {
+        Map<String, Object> summary = service.buildPhase1Summary(CLUSTER, null, null, null, null);
+
+        assertFalse(summary.containsKey("drain_cleaner_deployed"));
+        assertFalse(summary.containsKey("drain_cleaner_ready"));
+        assertFalse(summary.containsKey("node_pool_count"));
+    }
+
+    @Test
     void testPhase1SummaryOmitsUnverifiedKeyWhenAllVerified() {
         Map<String, Object> summary = service.buildPhase1Summary(CLUSTER, List.of(), null,
             readiness(true, null), null);
 
         assertEquals(true, summary.get("drain_cleaner_ready"));
         assertFalse(summary.containsKey("drain_cleaner_unverified_checks"));
+    }
+
+    @Test
+    @DisplayName("buildPhase1Summary_drainCleanerAbsent_reportsDeployedFalse")
+    void testBuildPhase1SummaryDrainCleanerAbsentReportsDeployedFalse() {
+        Map<String, Object> summary = service.buildPhase1Summary(CLUSTER, List.of(), null,
+            DrainCleanerReadinessResponse.notDeployed(), null);
+
+        assertEquals(false, summary.get("drain_cleaner_deployed"));
+        assertFalse(summary.containsKey("drain_cleaner_ready"));
     }
 }

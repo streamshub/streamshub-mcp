@@ -31,6 +31,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import static io.streamshub.mcp.strimzi.testutil.DiagnosticStepAssertions.assertStepFailed;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -158,6 +159,7 @@ class KafkaConnectDiagnosticServiceTest {
         assertNotNull(report);
         assertNotNull(report.connectCluster());
         assertTrue(report.stepsCompleted().contains("connect_status"));
+        assertStepFailed(report.stepsFailed(), report.stepsCompleted(), "events");
     }
 
     /**

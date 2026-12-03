@@ -18,6 +18,7 @@ import io.streamshub.mcp.common.util.InputUtils;
 import io.streamshub.mcp.common.util.McpErrors;
 import io.streamshub.mcp.common.util.NamespaceElicitationHelper;
 import io.streamshub.mcp.strimzi.config.StrimziConstants;
+import io.streamshub.mcp.strimzi.config.metrics.KafkaMetricCategories;
 import io.streamshub.mcp.strimzi.dto.draincleaner.DrainCleanerReadinessResponse;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaCertificateResponse;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaClusterPodsResponse;
@@ -157,6 +158,7 @@ public class UpgradeReadinessDiagnosticService extends BaseDiagnosticService {
         DiagnosticHelper.registerCancellationCallback(cancellation, cancelled);
 
         List<String> completed = new ArrayList<>();
+        List<String> degraded = new ArrayList<>();
         List<String> failed = new ArrayList<>();
         int stepIndex = 0;
 
@@ -179,14 +181,14 @@ public class UpgradeReadinessDiagnosticService extends BaseDiagnosticService {
                 : "No Strimzi operator found");
         DiagnosticHelper.checkCancellation(cancellation);
 
+        List<String> nodePoolsAndPodsReasons = new ArrayList<>();
         List<KafkaNodePoolResponse> nodePools = gatherNodePoolsData(
-            resolvedNs, name);
+            resolvedNs, name, nodePoolsAndPodsReasons);
         KafkaClusterPodsResponse pods = gatherPodsData(
-            resolvedNs, name);
-        recordNodePoolsAndPodsStep(nodePools, pods, completed, failed);
-        int poolCount = nodePools != null ? nodePools.size() : 0;
+            resolvedNs, name, nodePoolsAndPodsReasons);
+        recordNodePoolsAndPodsStep(nodePools, pods, nodePoolsAndPodsReasons, completed, degraded, failed);
         DiagnosticHelper.sendProgress(progress, ++stepIndex, maxSteps,
-            String.format("Gathered %d node pool(s) and cluster pod health", poolCount));
+            describeNodePoolsAndPods(nodePools, pods));
         DiagnosticHelper.checkCancellation(cancellation);
 
         KafkaMetricsResponse replicationMetrics = gatherReplicationMetrics(
@@ -272,13 +274,13 @@ public class UpgradeReadinessDiagnosticService extends BaseDiagnosticService {
         String analysis = produceAnalysis(sampling, cluster, operator,
             nodePools, pods, replicationMetrics, activeRebalances,
             performanceMetrics, resourceMetrics, drainCleaner,
-            certificates, events, preflight, version, cancelled);
+            certificates, events, preflight, version, unavailableData(degraded, failed), cancelled);
         DiagnosticHelper.checkAsyncCancellation(cancelled);
 
         return UpgradeReadinessReport.of(cluster, operator, nodePools, pods,
             replicationMetrics, performanceMetrics, resourceMetrics,
             drainCleaner, certificates, events, activeRebalances, preflight, analysis,
-            completed, failed.isEmpty() ? null : failed);
+            completed, degraded, failed.isEmpty() ? null : failed);
     }
 
     // ---- Phase 1: Initial data gathering ----
@@ -325,35 +327,67 @@ public class UpgradeReadinessDiagnosticService extends BaseDiagnosticService {
 
     @WithSpan("diagnose.upgrade.node_pools")
     List<KafkaNodePoolResponse> gatherNodePoolsData(final String namespace,
-                                                     final String clusterName) {
+                                                     final String clusterName,
+                                                     final List<String> reasons) {
         try {
             return nodePoolService.listNodePools(namespace, clusterName);
         } catch (Exception e) {
             LOG.warnf("Failed to gather node pools: %s", e.getMessage());
+            reasons.add("node pools unavailable: " + e.getMessage());
             return null;
         }
     }
 
     @WithSpan("diagnose.upgrade.cluster_pods")
     KafkaClusterPodsResponse gatherPodsData(final String namespace,
-                                             final String clusterName) {
+                                             final String clusterName,
+                                             final List<String> reasons) {
         try {
             return kafkaService.getClusterPods(namespace, clusterName);
         } catch (Exception e) {
             LOG.warnf("Failed to gather cluster pods: %s", e.getMessage());
+            reasons.add("pods unavailable: " + e.getMessage());
             return null;
         }
     }
 
+    /**
+     * Record the combined node pools and pods step: completed when both halves arrived, degraded when
+     * only one did, failed when neither did.
+     */
     void recordNodePoolsAndPodsStep(final List<KafkaNodePoolResponse> nodePools,
                                      final KafkaClusterPodsResponse pods,
+                                     final List<String> reasons,
                                      final List<String> completed,
+                                     final List<String> degraded,
                                      final List<String> failed) {
-        if (nodePools != null || pods != null) {
+        String detail = STEP_NODE_POOLS_AND_PODS + ": " + String.join("; ", reasons);
+        if (nodePools != null && pods != null) {
             completed.add(STEP_NODE_POOLS_AND_PODS);
+        } else if (nodePools != null || pods != null) {
+            degraded.add(detail);
         } else {
-            failed.add(STEP_NODE_POOLS_AND_PODS + ": failed to gather node pools and pods");
+            failed.add(detail);
         }
+    }
+
+    private static String describeNodePoolsAndPods(final List<KafkaNodePoolResponse> nodePools,
+                                                   final KafkaClusterPodsResponse pods) {
+        if (nodePools != null && pods != null) {
+            return String.format("Gathered %d node pool(s) and cluster pod health", nodePools.size());
+        }
+        if (nodePools != null) {
+            return String.format("Gathered %d node pool(s); failed to gather cluster pod health", nodePools.size());
+        }
+        return pods != null
+            ? "Failed to gather node pools; gathered cluster pod health"
+            : "Failed to gather node pools and cluster pod health";
+    }
+
+    private static List<String> unavailableData(final List<String> degraded, final List<String> failed) {
+        List<String> all = new ArrayList<>(degraded);
+        all.addAll(failed);
+        return all;
     }
 
     @WithSpan("diagnose.upgrade.replication_metrics")
@@ -363,7 +397,7 @@ public class UpgradeReadinessDiagnosticService extends BaseDiagnosticService {
                                                    final List<String> failed) {
         try {
             KafkaMetricsResponse result = metricsService.getKafkaMetrics(
-                namespace, clusterName, "replication",
+                namespace, clusterName, KafkaMetricCategories.REPLICATION,
                 null, REPLICATION_RANGE_MINUTES, null, null, null, null, null);
             completed.add(STEP_REPLICATION_METRICS);
             return result;
@@ -568,11 +602,12 @@ public class UpgradeReadinessDiagnosticService extends BaseDiagnosticService {
                            final StrimziEventsResponse events,
                            final List<UpgradePreflightFinding> preflight,
                            final String targetVersion,
+                           final List<String> unavailableData,
                            final AtomicBoolean cancelled) {
         return performAnalysisMrtr(sampling, ANALYSIS_SYSTEM_PROMPT,
             buildFullSummary(cluster, operator, nodePools, pods, replicationMetrics,
                 activeRebalances, performanceMetrics, resourceMetrics,
-                drainCleaner, certificates, events, preflight, targetVersion),
+                drainCleaner, certificates, events, preflight, targetVersion, unavailableData),
             "analysis", cluster.namespace(), cancelled);
     }
 
@@ -627,7 +662,8 @@ public class UpgradeReadinessDiagnosticService extends BaseDiagnosticService {
                                                   final KafkaCertificateResponse certificates,
                                                   final StrimziEventsResponse events,
                                                   final List<UpgradePreflightFinding> preflight,
-                                                  final String targetVersion) {
+                                                  final String targetVersion,
+                                                  final List<String> unavailableData) {
         Map<String, Object> data = new LinkedHashMap<>();
         if (targetVersion != null) {
             data.put("target_version", targetVersion);
@@ -647,6 +683,9 @@ public class UpgradeReadinessDiagnosticService extends BaseDiagnosticService {
         DiagnosticHelper.putIfNotNull(data, STEP_EVENTS, events);
         if (preflight != null && !preflight.isEmpty()) {
             data.put("preflight_findings", preflight);
+        }
+        if (unavailableData != null && !unavailableData.isEmpty()) {
+            data.put("unavailable_data", unavailableData);
         }
         return data;
     }
@@ -765,6 +804,10 @@ Stopped and Ready are not blockers)
         min.insync.replicas is not lower than the replication factor, single-replica topics, unclean \
         leader election, and the Kafka version path. Every finding with severity BLOCKER means NO-GO; \
         report every WARNING under recommendations.
+
+        The data may contain unavailable_data: checks the server could not gather or only partly gathered, \
+        with the reason. Treat every such area as UNVERIFIED, never as passing; say so in the checklist and \
+        do not return GO while an area that matters for a rolling restart (pods, node pools, replication) is unverified.
 
         Be conservative: flag CONDITIONAL if any area shows degradation, \
         and NO-GO if there are active rebalances (New, PendingProposal, ProposalReady, Rebalancing), \

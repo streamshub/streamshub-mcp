@@ -9,6 +9,7 @@ import io.fabric8.kubernetes.api.model.PodList;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.api.model.apps.DeploymentList;
 import io.fabric8.kubernetes.client.KubernetesClient;
+import io.fabric8.kubernetes.client.KubernetesClientException;
 import io.fabric8.kubernetes.client.dsl.AppsAPIGroupDSL;
 import io.fabric8.kubernetes.client.dsl.MixedOperation;
 import io.fabric8.kubernetes.client.dsl.NonNamespaceOperation;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import static io.streamshub.mcp.strimzi.testutil.DiagnosticStepAssertions.assertStepFailed;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -116,6 +118,8 @@ class KafkaMetricsDiagnosticServiceTest {
     @Test
     void testStepFailureDoesNotAbortWorkflow() {
         setupKafkaCluster("my-cluster", "kafka", false);
+        when(kubernetesClient.resources(Pod.class))
+            .thenThrow(new KubernetesClientException("Forbidden: pods is forbidden", 403, null));
 
         KafkaMetricsDiagnosticReport report = diagnosticService.diagnose(
             "kafka", "my-cluster", "high latency",
@@ -125,6 +129,7 @@ class KafkaMetricsDiagnosticServiceTest {
         assertNotNull(report);
         assertNotNull(report.cluster());
         assertEquals("Error", report.cluster().readiness());
+        assertStepFailed(report.stepsFailed(), report.stepsCompleted(), "pod_health");
         assertTrue(report.stepsCompleted().contains("cluster_status"));
     }
 

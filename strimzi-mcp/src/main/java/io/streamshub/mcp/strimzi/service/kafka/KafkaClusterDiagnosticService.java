@@ -175,7 +175,9 @@ public class KafkaClusterDiagnosticService extends BaseDiagnosticService {
         List<KafkaNodePoolResponse> nodePools = gatherNodePools(
             resolvedNs, name, completed, failed);
         DiagnosticHelper.sendProgress(progress, ++stepIndex, maxSteps,
-            String.format("Found %d KafkaNodePools", nodePools.size()));
+            nodePools != null
+                ? String.format("Found %d KafkaNodePools", nodePools.size())
+                : "Failed to list KafkaNodePools");
         DiagnosticHelper.checkCancellation(cancellation);
 
         KafkaClusterPodsResponse pods = gatherClusterPods(
@@ -187,7 +189,7 @@ public class KafkaClusterDiagnosticService extends BaseDiagnosticService {
         DrainCleanerReadinessResponse drainCleaner = gatherDrainCleanerStatus(
             completed, failed);
         DiagnosticHelper.sendProgress(progress, ++stepIndex, maxSteps,
-            "Checked Strimzi Drain Cleaner readiness: " + drainCleaner.readinessLabel());
+            describeDrainCleaner(drainCleaner));
         DiagnosticHelper.checkCancellation(cancellation);
 
         // === Phase 2: Deep investigation ===
@@ -264,7 +266,8 @@ public class KafkaClusterDiagnosticService extends BaseDiagnosticService {
         DiagnosticHelper.checkAsyncCancellation(cancelled);
 
         return KafkaClusterDiagnosticReport.of(cluster, nodePools, pods, operator,
-            operatorLogs, clusterLogs, events, users, metrics, drainCleaner, drainCleanerLogs,
+            operatorLogs, clusterLogs, events, users, metrics,
+            reportedDrainCleaner(drainCleaner), drainCleanerLogs,
             analysis, completed, failed.isEmpty() ? null : failed);
     }
 
@@ -303,7 +306,7 @@ public class KafkaClusterDiagnosticService extends BaseDiagnosticService {
         } catch (Exception e) {
             LOG.warnf("Failed to gather KafkaNodePools: %s", e.getMessage());
             failed.add(STEP_NODE_POOLS + ": " + e.getMessage());
-            return List.of();
+            return null;
         }
     }
 
@@ -332,8 +335,25 @@ public class KafkaClusterDiagnosticService extends BaseDiagnosticService {
         } catch (Exception e) {
             LOG.warnf("Failed to gather Drain Cleaner status: %s", e.getMessage());
             failed.add(STEP_DRAIN_CLEANER + ": " + e.getMessage());
-            return DrainCleanerReadinessResponse.notDeployed();
+            return null;
         }
+    }
+
+    /** The report section: omitted when no Drain Cleaner exists (the step still counts as completed). */
+    private static DrainCleanerReadinessResponse reportedDrainCleaner(final DrainCleanerReadinessResponse result) {
+        if (result == null || !result.deployed()) {
+            return null;
+        }
+        return result;
+    }
+
+    private static String describeDrainCleaner(final DrainCleanerReadinessResponse drainCleaner) {
+        if (drainCleaner == null) {
+            return "Could not check Strimzi Drain Cleaner readiness";
+        }
+        return drainCleaner.deployed()
+            ? "Checked Strimzi Drain Cleaner readiness: " + drainCleaner.readinessLabel()
+            : "No Strimzi Drain Cleaner found";
     }
 
     // ---- Phase 2: Deep investigation ----
@@ -747,14 +767,19 @@ public class KafkaClusterDiagnosticService extends BaseDiagnosticService {
             summary.put("expected_controller_replicas", cluster.controllerReplicas().expected());
             summary.put("ready_controller_replicas", cluster.controllerReplicas().ready());
         }
-        summary.put("node_pool_count", nodePools.size());
+        if (nodePools != null) {
+            summary.put("node_pool_count", nodePools.size());
+        }
         if (pods != null) {
             summary.put("pods", pods);
         }
         if (drainCleaner != null) {
             summary.put("drain_cleaner_deployed", drainCleaner.deployed());
-            summary.put("drain_cleaner_ready", drainCleaner.overallReady());
-            DiagnosticHelper.putIfNotNull(summary, "drain_cleaner_unverified_checks", drainCleaner.unverifiedChecks());
+            if (drainCleaner.deployed()) {
+                summary.put("drain_cleaner_ready", drainCleaner.overallReady());
+                DiagnosticHelper.putIfNotNull(summary, "drain_cleaner_unverified_checks",
+                    drainCleaner.unverifiedChecks());
+            }
         }
         summary.put("current_time_utc", Instant.now().toString());
         return summary;
@@ -786,7 +811,11 @@ public class KafkaClusterDiagnosticService extends BaseDiagnosticService {
         DiagnosticHelper.putIfNotNull(data, STEP_EVENTS, events);
         DiagnosticHelper.putIfNotNull(data, STEP_USERS, users);
         DiagnosticHelper.putIfNotNull(data, STEP_METRICS, metrics);
-        DiagnosticHelper.putIfNotNull(data, STEP_DRAIN_CLEANER, drainCleaner);
+        if (drainCleaner != null && !drainCleaner.deployed()) {
+            data.put("drain_cleaner_deployed", false);
+        } else {
+            DiagnosticHelper.putIfNotNull(data, STEP_DRAIN_CLEANER, drainCleaner);
+        }
         DiagnosticHelper.putIfNotNull(data, STEP_DRAIN_CLEANER_LOGS, drainCleanerLogs);
         return data;
     }

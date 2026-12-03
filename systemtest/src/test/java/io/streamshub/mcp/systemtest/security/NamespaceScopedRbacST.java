@@ -368,6 +368,55 @@ class NamespaceScopedRbacST extends AbstractST {
     }
 
     @Test
+    @Story("diagnose_kafka_cluster reports a forbidden Drain Cleaner lookup as failed, not as not deployed")
+    void testDiagnoseClusterForbiddenLookupsAreFailedSteps() {
+        Map<String, Object> args = Map.of(
+            "clusterName", Constants.KAFKA_CLUSTER_NAME,
+            "namespace", Constants.KAFKA_NAMESPACE);
+
+        mcpClient.when()
+            .toolsCall("diagnose_kafka_cluster", args, response -> {
+                JsonNode root = assertToolSuccess(response);
+
+                assertTrue(root.path("drain_cleaner").isMissingNode(),
+                    "A forbidden lookup must not be reported as 'not deployed'");
+                boolean drainCleanerFailed = false;
+                for (JsonNode failed : root.path("steps_failed")) {
+                    drainCleanerFailed |= failed.asText().startsWith("drain_cleaner: ")
+                        && failed.asText().contains("403");
+                }
+                assertTrue(drainCleanerFailed, "steps_failed should name the forbidden Drain Cleaner lookup");
+            })
+            .thenAssertResults();
+    }
+
+    @Test
+    @Story("get_strimzi_kafka_cluster_overview names the sections it could not read")
+    void testClusterOverviewWarnsAboutForbiddenLookups() {
+        Map<String, Object> args = Map.of(
+            "clusterName", Constants.KAFKA_CLUSTER_NAME,
+            "namespace", Constants.KAFKA_NAMESPACE);
+
+        mcpClient.when()
+            .toolsCall("get_strimzi_kafka_cluster_overview", args, response -> {
+                JsonNode root = assertToolSuccess(response);
+
+                assertEquals(Constants.KAFKA_CLUSTER_NAME, root.path("cluster").path("name").asText());
+                assertTrue(root.path("drain_cleaner").isMissingNode());
+                assertTrue(root.path("operator").isMissingNode());
+                boolean operatorWarned = false;
+                boolean drainCleanerWarned = false;
+                for (JsonNode warning : root.path("warnings")) {
+                    operatorWarned |= warning.asText().startsWith("operator: lookup failed");
+                    drainCleanerWarned |= warning.asText().startsWith("drain_cleaner: lookup failed");
+                }
+                assertTrue(operatorWarned, "warnings should contain the operator lookup failure");
+                assertTrue(drainCleanerWarned, "warnings should contain the drain_cleaner lookup failure");
+            })
+            .thenAssertResults();
+    }
+
+    @Test
     @Story("diagnose_kafka_cluster returns error for inaccessible namespace")
     void testDiagnoseClusterInaccessible() {
         Map<String, Object> args = Map.of(
