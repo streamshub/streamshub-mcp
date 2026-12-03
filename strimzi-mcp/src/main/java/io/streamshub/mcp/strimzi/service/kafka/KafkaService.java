@@ -38,6 +38,7 @@ import io.streamshub.mcp.strimzi.dto.kafka.ListenerInfo;
 import io.streamshub.mcp.strimzi.dto.kafka.RoleReplicasInfo;
 import io.streamshub.mcp.strimzi.dto.kafkanodepool.KafkaNodePoolResponse;
 import io.streamshub.mcp.strimzi.service.kafkanodepool.KafkaNodePoolService;
+import io.streamshub.mcp.strimzi.util.ReconciliationStatus;
 import io.strimzi.api.ResourceLabels;
 import io.strimzi.api.kafka.model.common.Condition;
 import io.strimzi.api.kafka.model.kafka.Kafka;
@@ -532,12 +533,7 @@ public class KafkaService {
         String kind = kafka.getKind();
         List<String> warnings = new ArrayList<>();
 
-        String readiness;
-        if (kafka.getStatus() != null) {
-            readiness = determineResourceStatus(kafka.getStatus().getConditions());
-        } else {
-            readiness = KubernetesConstants.ResourceStatus.UNKNOWN;
-        }
+        String readiness = determineResourceStatus(kafka);
 
         String specVersion = extractSpecVersion(kafka);
         String runningVersion = extractRunningVersion(kafka);
@@ -577,7 +573,12 @@ public class KafkaService {
             autoRebalance, clusterSecurity, reconciliation, warnings);
     }
 
-    private String determineResourceStatus(final List<Condition> conditions) {
+    private String determineResourceStatus(final Kafka kafka) {
+        String reconciliationStatus = ReconciliationStatus.override(kafka);
+        if (reconciliationStatus != null) {
+            return reconciliationStatus;
+        }
+        List<Condition> conditions = kafka.getStatus() != null ? kafka.getStatus().getConditions() : null;
         if (conditions == null || conditions.isEmpty()) {
             return KubernetesConstants.ResourceStatus.UNKNOWN;
         }

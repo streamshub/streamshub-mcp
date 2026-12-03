@@ -4,6 +4,7 @@
  */
 package io.streamshub.mcp.strimzi.service.kafka;
 
+import io.fabric8.kubernetes.client.CustomResource;
 import io.fabric8.kubernetes.client.KubernetesClientException;
 import io.streamshub.mcp.common.config.KubernetesConstants;
 import io.streamshub.mcp.common.service.KubernetesQueryException;
@@ -36,6 +37,7 @@ import io.streamshub.mcp.strimzi.service.kafkamirrormaker2.KafkaMirrorMaker2Serv
 import io.streamshub.mcp.strimzi.service.kafkanodepool.KafkaNodePoolService;
 import io.streamshub.mcp.strimzi.service.kafkarebalance.KafkaRebalanceService;
 import io.streamshub.mcp.strimzi.service.operator.StrimziOperatorService;
+import io.streamshub.mcp.strimzi.util.ReconciliationStatus;
 import io.strimzi.api.ResourceLabels;
 import io.strimzi.api.kafka.model.kafka.Status;
 import io.strimzi.api.kafka.model.topic.KafkaTopic;
@@ -192,7 +194,7 @@ public class KafkaClusterOverviewService {
         try {
             List<KafkaTopic> topics = k8sService.queryResourcesByLabel(
                 KafkaTopic.class, namespace, ResourceLabels.STRIMZI_CLUSTER_LABEL, clusterName);
-            int ready = (int) topics.stream().filter(t -> isReady(t.getStatus())).count();
+            int ready = (int) topics.stream().filter(t -> isReady(t)).count();
             return ResourceCount.of(topics.size(), ready, topics.size() - ready);
         } catch (Exception e) {
             LOG.warnf("Could not count topics: %s", e.getMessage());
@@ -206,7 +208,7 @@ public class KafkaClusterOverviewService {
         try {
             List<KafkaUser> users = k8sService.queryResourcesByLabel(
                 KafkaUser.class, namespace, ResourceLabels.STRIMZI_CLUSTER_LABEL, clusterName);
-            int ready = (int) users.stream().filter(u -> isReady(u.getStatus())).count();
+            int ready = (int) users.stream().filter(u -> isReady(u)).count();
             return ResourceCount.of(users.size(), ready, users.size() - ready);
         } catch (Exception e) {
             LOG.warnf("Could not count users: %s", e.getMessage());
@@ -308,7 +310,8 @@ public class KafkaClusterOverviewService {
                 return null;
             }
             DrainCleanerResponse dc = drainCleaners.getFirst();
-            String readiness = dc.ready() ? "Ready" : "NotReady";
+            String readiness = dc.ready() ? KubernetesConstants.ResourceStatus.READY
+                : KubernetesConstants.ResourceStatus.NOT_READY;
             return new DrainCleanerSummary(dc.name(), dc.namespace(), readiness, dc.replicas());
         } catch (Exception e) {
             LOG.warnf("Could not check Drain Cleaner: %s", e.getMessage());
@@ -352,7 +355,11 @@ public class KafkaClusterOverviewService {
         return section + ": lookup failed: " + ExceptionUtils.rootCauseMessage(e);
     }
 
-    private boolean isReady(final Status status) {
+    private boolean isReady(final CustomResource<?, ? extends Status> resource) {
+        if (ReconciliationStatus.override(resource) != null) {
+            return false;
+        }
+        Status status = resource.getStatus();
         if (status == null || status.getConditions() == null) {
             return false;
         }

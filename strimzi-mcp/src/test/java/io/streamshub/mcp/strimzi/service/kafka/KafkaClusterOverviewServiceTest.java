@@ -5,6 +5,7 @@
 package io.streamshub.mcp.strimzi.service.kafka;
 
 import io.fabric8.kubernetes.client.KubernetesClientException;
+import io.fabric8.kubernetes.client.utils.Serialization;
 import io.quarkiverse.mcp.server.McpException;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
@@ -16,6 +17,7 @@ import io.streamshub.mcp.strimzi.dto.kafka.KafkaClusterResponse;
 import io.streamshub.mcp.strimzi.dto.kafka.RoleReplicasInfo;
 import io.streamshub.mcp.strimzi.dto.kafkaconnect.KafkaConnectResponse;
 import io.streamshub.mcp.strimzi.dto.kafkarebalance.KafkaRebalanceResponse;
+import io.streamshub.mcp.strimzi.service.ReconciliationFixtures;
 import io.streamshub.mcp.strimzi.service.draincleaner.DrainCleanerService;
 import io.streamshub.mcp.strimzi.service.kafkabridge.KafkaBridgeService;
 import io.streamshub.mcp.strimzi.service.kafkaconnect.KafkaConnectService;
@@ -358,5 +360,29 @@ class KafkaClusterOverviewServiceTest {
             null, null, null, readiness,
             null, null, RoleReplicasInfo.of(expected, ready, null, null), null,
             null, null, null, null, null, 1000L, null, null, null, null, List.of());
+    }
+
+    @Test
+    @DisplayName("getOverview_pausedOrStaleTopicAndUser_notCountedReady")
+    void testOverviewDoesNotCountPausedOrStaleTopicAndUserAsReady() {
+        KafkaTopic ready = Serialization.unmarshal(
+            ReconciliationFixtures.json("KafkaTopic", "t-ready", CLUSTER, 1, 1L, false, false), KafkaTopic.class);
+        KafkaTopic stale = Serialization.unmarshal(
+            ReconciliationFixtures.json("KafkaTopic", "t-stale", CLUSTER, 3, 2L, false, false), KafkaTopic.class);
+        KafkaTopic paused = Serialization.unmarshal(
+            ReconciliationFixtures.json("KafkaTopic", "t-paused", CLUSTER, 1, 1L, true, false), KafkaTopic.class);
+        KafkaUser pausedUser = Serialization.unmarshal(
+            ReconciliationFixtures.json("KafkaUser", "u-paused", CLUSTER, 1, 1L, false, true), KafkaUser.class);
+        when(k8sService.queryResourcesByLabel(eq(KafkaTopic.class), any(), anyString(), anyString()))
+            .thenReturn(List.of(ready, stale, paused));
+        when(k8sService.queryResourcesByLabel(eq(KafkaUser.class), any(), anyString(), anyString()))
+            .thenReturn(List.of(pausedUser));
+
+        KafkaClusterOverviewResponse response = overviewService.getOverview(NS, CLUSTER);
+
+        assertEquals(3, response.topics().total());
+        assertEquals(1, response.topics().ready());
+        assertEquals(2, response.topics().notReady());
+        assertEquals(0, response.users().ready());
     }
 }

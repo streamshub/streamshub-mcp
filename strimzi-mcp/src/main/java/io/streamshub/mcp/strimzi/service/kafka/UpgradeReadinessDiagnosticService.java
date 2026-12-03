@@ -436,6 +436,8 @@ public class UpgradeReadinessDiagnosticService extends BaseDiagnosticService {
                                                            final String targetVersion,
                                                            final List<String> completed,
                                                            final List<String> failed) {
+        // Needs only the cluster, so a failed topic listing must not drop it.
+        List<UpgradePreflightFinding> reconciliation = UpgradePreflightChecks.reconciliationFindings(cluster);
         try {
             Map<String, Object> brokerConfig = null;
             Kafka kafka = kafkaService.findKafkaCluster(namespace, clusterName);
@@ -446,8 +448,8 @@ public class UpgradeReadinessDiagnosticService extends BaseDiagnosticService {
                 namespace, clusterName, null, Integer.MAX_VALUE, null, null);
             List<KafkaTopicResponse> topics = topicPage.items();
 
-            List<UpgradePreflightFinding> findings = new ArrayList<>(
-                UpgradePreflightChecks.topicFindings(brokerConfig, topics));
+            List<UpgradePreflightFinding> findings = new ArrayList<>(reconciliation);
+            findings.addAll(UpgradePreflightChecks.topicFindings(brokerConfig, topics));
             if (Boolean.TRUE.equals(topicPage.truncated())) {
                 findings.add(UpgradePreflightChecks.truncationFinding(topics.size(), topicPage.total()));
             }
@@ -463,7 +465,7 @@ public class UpgradeReadinessDiagnosticService extends BaseDiagnosticService {
         } catch (Exception e) {
             LOG.warnf("Failed to run upgrade pre-flight checks: %s", e.getMessage());
             failed.add(STEP_PREFLIGHT + ": " + e.getMessage());
-            return null;
+            return reconciliation.isEmpty() ? null : reconciliation;
         }
     }
 
@@ -781,7 +783,10 @@ public class UpgradeReadinessDiagnosticService extends BaseDiagnosticService {
         Structure your response as:
         - Verdict: GO / NO-GO / CONDITIONAL
         - Pre-flight checklist (pass/fail for each area checked):
-          * Topic durability, unclean leader election and version path (preflight_findings)
+          * Reconciliation state, topic durability, unclean leader election and version path \
+(preflight_findings)
+          * Cluster status values: Ready, NotReady, Error, Unknown, Paused (blocker), \
+Reconciling (Ready condition is stale; conditional)
           * Cluster health
           * Operator readiness
           * Node pool and pod status
@@ -800,10 +805,12 @@ Stopped and Ready are not blockers)
         - Maintenance window estimate: rolling restart typically takes 3–15+ min per broker \
 (production clusters commonly 5–10+ min) depending on partition count and storage speed
 
-        The data may contain preflight_findings computed deterministically by the server: topics whose \
-        min.insync.replicas is not lower than the replication factor, single-replica topics, unclean \
-        leader election, and the Kafka version path. Every finding with severity BLOCKER means NO-GO; \
-        report every WARNING under recommendations.
+        The data may contain preflight_findings computed deterministically by the server: a cluster whose \
+        reconciliation is paused (BLOCKER) or behind its spec (WARNING: the Ready condition is stale, \
+        re-run once observedGeneration catches up), topics whose min.insync.replicas is not lower than \
+        the replication factor, single-replica topics, unclean leader election, and the Kafka version \
+        path. Every finding with severity BLOCKER means NO-GO; report every WARNING under \
+        recommendations.
 
         The data may contain unavailable_data: checks the server could not gather or only partly gathered, \
         with the reason. Treat every such area as UNVERIFIED, never as passing; say so in the checklist and \

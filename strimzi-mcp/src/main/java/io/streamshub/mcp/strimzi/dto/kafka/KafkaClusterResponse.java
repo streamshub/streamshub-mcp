@@ -24,7 +24,7 @@ import java.util.Objects;
  * @param kafkaMetadataVersion          the KRaft metadata version from status
  * @param operatorLastSuccessfulVersion the operator version that last successfully reconciled this cluster
  * @param clusterId                     the Kafka cluster ID from status
- * @param readiness                     the cluster readiness status (Ready, NotReady, Error, Unknown)
+ * @param readiness                     the cluster readiness status (Ready, NotReady, Error, Unknown, Paused, Reconciling)
  * @param conditions                    the list of status conditions from the Kafka resource
  * @param listeners                     the list of configured listeners with type and bootstrap address
  * @param brokerReplicas                the broker replica and storage information

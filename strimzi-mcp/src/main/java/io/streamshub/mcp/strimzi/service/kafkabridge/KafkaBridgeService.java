@@ -22,6 +22,7 @@ import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.dto.kafkabridge.KafkaBridgeLogsResponse;
 import io.streamshub.mcp.strimzi.dto.kafkabridge.KafkaBridgePodsResponse;
 import io.streamshub.mcp.strimzi.dto.kafkabridge.KafkaBridgeResponse;
+import io.streamshub.mcp.strimzi.util.ReconciliationStatus;
 import io.strimzi.api.ResourceLabels;
 import io.strimzi.api.kafka.model.bridge.KafkaBridge;
 import io.strimzi.api.kafka.model.common.Condition;
@@ -283,6 +284,11 @@ public class KafkaBridgeService {
     }
 
     private String determineResourceStatus(final KafkaBridge bridge) {
+        String reconciliationStatus = ReconciliationStatus.override(bridge);
+        if (reconciliationStatus != null) {
+            return reconciliationStatus;
+        }
+
         if (bridge.getStatus() == null || bridge.getStatus().getConditions() == null
             || bridge.getStatus().getConditions().isEmpty()) {
             return KubernetesConstants.ResourceStatus.UNKNOWN;

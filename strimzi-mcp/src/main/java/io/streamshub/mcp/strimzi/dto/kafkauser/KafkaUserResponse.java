@@ -25,7 +25,7 @@ import java.util.List;
  * @param aclRules       the ACL rules (null for list operations or if no authorization)
  * @param username       the Kafka principal name from status (may differ from resource name for TLS users)
  * @param secretName     the name of the K8s Secret holding credentials (never the secret data itself)
- * @param readiness      the readiness status (Ready, NotReady, Error, Unknown)
+ * @param readiness      the readiness status (Ready, NotReady, Error, Unknown, Paused, Reconciling)
  * @param conditions     the list of status conditions
  * @param reconciliation reconciliation status tracking (generation vs observedGeneration)
  */

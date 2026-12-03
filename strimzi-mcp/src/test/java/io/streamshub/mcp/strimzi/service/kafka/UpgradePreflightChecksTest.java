@@ -247,4 +247,24 @@ class UpgradePreflightChecksTest {
 
         assertTrue(json.contains("\"severity\":\"BLOCKER\""), json);
     }
+
+    /**
+     * Verify a paused cluster is a blocker, a reconciling one a warning, and a Ready one neither.
+     */
+    @Test
+    void testReconciliationFindingsBlockOnPausedAndWarnOnReconciling() {
+        assertEquals(1, blockers(UpgradePreflightChecks.reconciliationFindings(clusterWithStatus("Paused"))).size());
+        List<UpgradePreflightFinding> reconciling =
+            UpgradePreflightChecks.reconciliationFindings(clusterWithStatus("Reconciling"));
+        assertEquals(1, reconciling.size());
+        assertEquals(UpgradePreflightFinding.Severity.WARNING, reconciling.getFirst().severity());
+        assertTrue(UpgradePreflightChecks.reconciliationFindings(clusterWithStatus("Ready")).isEmpty());
+        assertTrue(UpgradePreflightChecks.reconciliationFindings(clusterWithStatus("NotReady")).isEmpty());
+    }
+
+    private static KafkaClusterResponse clusterWithStatus(final String readiness) {
+        return KafkaClusterResponse.of("c", "kafka", "Kafka", "4.2.0", "4.2.0",
+            null, null, null, readiness, null, null, null, null,
+            null, null, null, null, null, 1L, null, null, null, null, List.of());
+    }
 }

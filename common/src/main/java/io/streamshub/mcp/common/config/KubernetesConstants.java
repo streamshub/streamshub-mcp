@@ -126,6 +126,15 @@ public final class KubernetesConstants {
          */
         public static final String ERROR = "Error";
         /**
+         * Status indicating reconciliation of the resource is paused, so its conditions may be outdated.
+         */
+        public static final String PAUSED = "Paused";
+        /**
+         * Status indicating the operator has not yet processed the latest spec
+         * ({@code metadata.generation} is ahead of {@code status.observedGeneration}).
+         */
+        public static final String RECONCILING = "Reconciling";
+        /**
          * Status indicating the resource status is unknown.
          */
         public static final String UNKNOWN = "Unknown";

@@ -21,7 +21,7 @@ import java.util.Map;
  * @param className       the connector class name
  * @param tasksMax        the maximum number of tasks
  * @param state           the desired connector state (running, paused, stopped)
- * @param readiness       the readiness status from conditions (Ready, NotReady, Error, Unknown)
+ * @param readiness       the readiness status from conditions (Ready, NotReady, Error, Unknown, Paused, Reconciling)
  * @param autoRestart     the auto-restart configuration and status
  * @param topics          the list of topics used by the connector
  * @param connectorStatus the connector status from the Connect REST API (null for list operations)

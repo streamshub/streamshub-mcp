@@ -19,7 +19,7 @@ List KafkaRebalance resources with state, mode, cluster association, and optimiz
 
 *Returns:* List of rebalances with name, cluster, state, mode, auto-approval status, session ID, and optimization result summary (data to move, replica/leader movements, balancedness scores)
 
-*States:* New, PendingProposal, ProposalReady, Rebalancing, Stopped, NotReady, Ready, ReconciliationPaused
+*States:* New, PendingProposal, ProposalReady, Rebalancing, Stopped, NotReady, Ready, ReconciliationPaused. The state is the first true condition whose type is one of these, so a `Warning` condition does not hide it.
 
 .Example
 ----

@@ -39,4 +39,15 @@ class TopicStatusFilterTest {
         assertFalse(TopicStatusFilter.UNMANAGED.matches(response("Ready", Boolean.TRUE)));
         assertFalse(TopicStatusFilter.UNMANAGED.matches(response("Ready", null)));
     }
+
+    @Test
+    void testPausedAndReconcilingMatchOnlyTheirOwnStatus() {
+        assertTrue(TopicStatusFilter.PAUSED.matches(response("Paused", Boolean.TRUE)));
+        assertFalse(TopicStatusFilter.PAUSED.matches(response("Ready", Boolean.TRUE)));
+        assertTrue(TopicStatusFilter.RECONCILING.matches(response("Reconciling", Boolean.TRUE)));
+        assertFalse(TopicStatusFilter.RECONCILING.matches(response("Paused", Boolean.TRUE)));
+        assertFalse(TopicStatusFilter.READY.matches(response("Paused", Boolean.TRUE)));
+        assertFalse(TopicStatusFilter.READY.matches(response("Reconciling", Boolean.TRUE)));
+        assertFalse(TopicStatusFilter.NOT_READY.matches(response("Paused", Boolean.TRUE)));
+    }
 }

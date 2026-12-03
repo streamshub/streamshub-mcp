@@ -18,7 +18,7 @@ import java.util.List;
  *
  * @param name                  the KafkaConnect cluster name
  * @param namespace             the Kubernetes namespace
- * @param readiness             the cluster readiness status (Ready, NotReady, Error, Unknown)
+ * @param readiness             the cluster readiness status (Ready, NotReady, Error, Unknown, Paused, Reconciling)
  * @param replicas              the replica count information with expected and ready counts
  * @param version               the Kafka Connect version
  * @param bootstrapServers      the bootstrap servers this Connect cluster connects to

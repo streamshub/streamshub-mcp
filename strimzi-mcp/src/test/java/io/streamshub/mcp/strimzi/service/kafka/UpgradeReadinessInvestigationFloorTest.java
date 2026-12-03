@@ -16,7 +16,10 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -88,5 +91,53 @@ class UpgradeReadinessInvestigationFloorTest {
         assertTrue(findings.stream().anyMatch(f -> f.severity() == UpgradePreflightFinding.Severity.WARNING
             && UpgradePreflightChecks.CHECK_TOPIC_DURABILITY.equals(f.check())
             && f.message().contains("7200")), findings.toString());
+    }
+
+    /**
+     * Verify a failed topic listing keeps the Paused blocker and records the step as failed.
+     */
+    @Test
+    void testPreflightKeepsPausedBlockerWhenTopicListingFails() {
+        UpgradeReadinessDiagnosticService service = new UpgradeReadinessDiagnosticService();
+        service.kafkaService = mock(KafkaService.class);
+        service.topicService = mock(KafkaTopicService.class);
+        Kafka kafka = new KafkaBuilder()
+            .withNewMetadata().withName("c").withNamespace("kafka").endMetadata()
+            .withNewSpec().withNewKafka().endKafka().endSpec()
+            .build();
+        when(service.kafkaService.findKafkaCluster(anyString(), anyString())).thenReturn(kafka);
+        when(service.topicService.listTopics(anyString(), anyString(), any(), eq(Integer.MAX_VALUE), any(), any()))
+            .thenThrow(new IllegalStateException("topics are forbidden"));
+        List<String> completed = new ArrayList<>();
+        List<String> failed = new ArrayList<>();
+
+        List<UpgradePreflightFinding> findings = service.gatherPreflightFindings(
+            "kafka", "c", cluster("Paused"), null, null, completed, failed);
+
+        assertNotNull(findings, "the reconciliation finding must survive a failed topic listing");
+        assertEquals(1, findings.size(), findings.toString());
+        assertEquals(UpgradePreflightFinding.Severity.BLOCKER, findings.getFirst().severity());
+        assertEquals(UpgradePreflightChecks.CHECK_RECONCILIATION, findings.getFirst().check());
+        assertTrue(failed.stream().anyMatch(s -> s.contains("topics are forbidden")), failed.toString());
+        assertTrue(completed.isEmpty(), completed.toString());
+    }
+
+    /**
+     * Verify a failed topic listing on a Ready cluster still returns no findings (step failed).
+     */
+    @Test
+    void testPreflightReturnsNullWhenTopicListingFailsOnReadyCluster() {
+        UpgradeReadinessDiagnosticService service = new UpgradeReadinessDiagnosticService();
+        service.kafkaService = mock(KafkaService.class);
+        service.topicService = mock(KafkaTopicService.class);
+        when(service.kafkaService.findKafkaCluster(anyString(), anyString()))
+            .thenThrow(new IllegalStateException("kafka is forbidden"));
+        List<String> failed = new ArrayList<>();
+
+        List<UpgradePreflightFinding> findings = service.gatherPreflightFindings(
+            "kafka", "c", cluster("Ready"), null, null, new ArrayList<>(), failed);
+
+        assertNull(findings);
+        assertEquals(1, failed.size(), failed.toString());
     }
 }

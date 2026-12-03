@@ -51,7 +51,7 @@ Found 5 topics in mcp-cluster:
 * AI calls `list_kafka_topics` with `nameFilter="orders-*"` and `statusFilter="NOT_READY"`
 * The server filters across all matching topics before paginating, so you get only the topics you asked for instead of paging through thousands
 
-`nameFilter` accepts a prefix or a glob (`*`, `?`, case-sensitive). `statusFilter` is one of `READY`, `NOT_READY`, `ERROR`, `UNKNOWN`, or `UNMANAGED` -- the last matches orphaned topics annotated `strimzi.io/managed=false`, which each result also reports via a `managed` flag.
+`nameFilter` accepts a prefix or a glob (`*`, `?`, case-sensitive). `statusFilter` is one of `READY`, `NOT_READY`, `ERROR`, `PAUSED`, `RECONCILING`, `UNKNOWN`, or `UNMANAGED` -- the last matches orphaned topics annotated `strimzi.io/managed=false`, which each result also reports via a `managed` flag.
 
 == Topic status
 

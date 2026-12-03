@@ -7,6 +7,7 @@ package io.streamshub.mcp.strimzi.service;
 import io.fabric8.kubernetes.api.model.ConfigMap;
 import io.fabric8.kubernetes.api.model.ConfigMapBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;
+import io.fabric8.kubernetes.client.utils.Serialization;
 import io.quarkiverse.mcp.server.McpException;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
@@ -16,7 +17,10 @@ import io.strimzi.api.kafka.model.connector.KafkaConnector;
 import io.strimzi.api.kafka.model.connector.KafkaConnectorBuilder;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.List;
 import java.util.Map;
@@ -211,5 +215,26 @@ class KafkaConnectorServiceTest {
             .endMetadata()
             .withData(Map.of("offsets.json", payload))
             .build();
+    }
+
+    /**
+     * Verify the status is derived from paused and stale reconciliation before the conditions.
+     *
+     * @param generation       metadata.generation
+     * @param observed         status.observedGeneration, null when absent
+     * @param pausedAnnotation whether strimzi.io/pause-reconciliation=true is set
+     * @param pausedCondition  whether a ReconciliationPaused condition is reported
+     * @param expected         the expected status
+     */
+    @ParameterizedTest(name = "generation={0} observed={1} annotation={2} condition={3} -> {4}")
+    @MethodSource("io.streamshub.mcp.strimzi.service.ReconciliationFixtures#cases")
+    @DisplayName("getConnector_reconciliationState_derivesStatus")
+    void testGetConnectorDerivesStatusFromReconciliationState(final long generation, final Long observed,
+            final boolean pausedAnnotation, final boolean pausedCondition, final String expected) {
+        KafkaConnector resource = Serialization.unmarshal(ReconciliationFixtures.json("KafkaConnector", "my-sink",
+            "my-connect", generation, observed, pausedAnnotation, pausedCondition), KafkaConnector.class);
+        KubernetesMockHelper.setupResourceQuery(kubernetesClient, KafkaConnector.class, List.of(resource));
+
+        assertEquals(expected, connectorService.getConnector("kafka", "my-sink").readiness());
     }
 }

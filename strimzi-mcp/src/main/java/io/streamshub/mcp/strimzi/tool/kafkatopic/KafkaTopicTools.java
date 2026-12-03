@@ -96,8 +96,8 @@ public class KafkaTopicTools {
             required = false
         ) final String nameFilter,
         @ToolArg(
-            description = "Optional status filter. One of READY, NOT_READY, ERROR, UNKNOWN"
-                + " (exact readiness state) or UNMANAGED (strimzi.io/managed=false).",
+            description = "Optional status filter. One of READY, NOT_READY, ERROR, PAUSED, RECONCILING,"
+                + " UNKNOWN (exact readiness state) or UNMANAGED (strimzi.io/managed=false).",
             required = false
         ) final TopicStatusFilter statusFilter
     ) {

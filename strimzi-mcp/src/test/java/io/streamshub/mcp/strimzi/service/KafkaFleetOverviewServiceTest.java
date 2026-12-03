@@ -30,6 +30,7 @@ import io.strimzi.api.kafka.model.topic.KafkaTopic;
 import io.strimzi.api.kafka.model.user.KafkaUser;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -548,5 +549,23 @@ class KafkaFleetOverviewServiceTest {
             .filter(c -> namespace.equals(c.namespace()))
             .findFirst()
             .orElseThrow();
+    }
+
+    @Test
+    @DisplayName("getFleetOverview_pausedAndReconcilingClusters_countedSeparatelyAndWarned")
+    void testFleetOverviewCountsAndWarnsPausedAndReconcilingSeparately() {
+        when(kafkaService.listClusters(null)).thenReturn(List.of(
+            buildCluster("prod", "kafka-prod", "Ready", "4.2.0", 3, 3),
+            buildCluster("paused", "kafka-paused", "Paused", "4.2.0", 3, 3),
+            buildCluster("stale", "kafka-stale", "Reconciling", "4.2.0", 3, 3)));
+
+        KafkaFleetOverviewResponse response = fleetOverviewService.getFleetOverview(null);
+
+        assertEquals(1, response.statusDistribution().ready());
+        assertEquals(1, response.statusDistribution().paused());
+        assertEquals(1, response.statusDistribution().reconciling());
+        assertEquals(0, response.statusDistribution().unknown());
+        assertEquals(List.of("Paused", "Reconciling"),
+            response.warnings().stream().map(KafkaFleetOverviewResponse.ClusterWarning::warningType).toList());
     }
 }

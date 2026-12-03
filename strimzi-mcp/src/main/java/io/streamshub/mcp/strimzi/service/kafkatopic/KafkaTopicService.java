@@ -18,6 +18,7 @@ import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.dto.kafkatopic.KafkaTopicResponse;
 import io.streamshub.mcp.strimzi.dto.kafkatopic.TopicStatusFilter;
 import io.streamshub.mcp.strimzi.util.KafkaClusterChecks;
+import io.streamshub.mcp.strimzi.util.ReconciliationStatus;
 import io.strimzi.api.ResourceLabels;
 import io.strimzi.api.kafka.model.common.Condition;
 import io.strimzi.api.kafka.model.topic.KafkaTopic;
@@ -303,14 +304,13 @@ public class KafkaTopicService {
             config = (specConfig != null && !specConfig.isEmpty()) ? specConfig : null;
         }
 
-        String status = KubernetesConstants.ResourceStatus.UNKNOWN;
+        String status = determineResourceStatus(topic);
         String topicId = null;
         String topicName = null;
         KafkaTopicResponse.ReplicasChangeInfo replicasChange = null;
         List<io.streamshub.mcp.common.dto.ConditionInfo> conditions = null;
 
         if (topic.getStatus() != null) {
-            status = determineResourceStatus(topic.getStatus().getConditions());
             topicId = topic.getStatus().getTopicId();
             topicName = topic.getStatus().getTopicName();
             if (topic.getStatus().getConditions() != null) {
@@ -340,7 +340,12 @@ public class KafkaTopicService {
             status, topicId, topicName, replicasChange, conditions, config, reconciliation, managed);
     }
 
-    private String determineResourceStatus(final List<Condition> conditions) {
+    private String determineResourceStatus(final KafkaTopic topic) {
+        String reconciliationStatus = ReconciliationStatus.override(topic);
+        if (reconciliationStatus != null) {
+            return reconciliationStatus;
+        }
+        List<Condition> conditions = topic.getStatus() != null ? topic.getStatus().getConditions() : null;
         if (conditions == null || conditions.isEmpty()) {
             return KubernetesConstants.ResourceStatus.UNKNOWN;
         }

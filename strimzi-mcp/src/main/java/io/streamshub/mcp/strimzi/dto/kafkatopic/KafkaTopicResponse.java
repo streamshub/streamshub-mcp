@@ -20,7 +20,7 @@ import java.util.Map;
  * @param cluster        the Kafka cluster this topic belongs to
  * @param partitions     the number of partitions
  * @param replicas       the number of replicas
- * @param status         the topic status (Ready, NotReady, etc.)
+ * @param status         the topic status (Ready, NotReady, Error, Unknown, Paused, Reconciling)
  * @param topicId        the Kafka topic ID from status
  * @param topicName      the actual Kafka topic name from status
  * @param replicasChange ongoing or pending replication factor changes

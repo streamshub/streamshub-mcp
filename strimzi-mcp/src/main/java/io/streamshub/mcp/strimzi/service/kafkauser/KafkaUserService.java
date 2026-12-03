@@ -13,6 +13,7 @@ import io.streamshub.mcp.common.util.McpErrors;
 import io.streamshub.mcp.strimzi.dto.kafkauser.KafkaUserAclMatrixResponse;
 import io.streamshub.mcp.strimzi.dto.kafkauser.KafkaUserResponse;
 import io.streamshub.mcp.strimzi.util.KafkaClusterChecks;
+import io.streamshub.mcp.strimzi.util.ReconciliationStatus;
 import io.strimzi.api.ResourceLabels;
 import io.strimzi.api.kafka.model.common.Condition;
 import io.strimzi.api.kafka.model.user.KafkaUser;
@@ -484,6 +485,11 @@ public class KafkaUserService {
     }
 
     private String determineResourceStatus(final KafkaUser user) {
+        String reconciliationStatus = ReconciliationStatus.override(user);
+        if (reconciliationStatus != null) {
+            return reconciliationStatus;
+        }
+
         if (user.getStatus() == null || user.getStatus().getConditions() == null
             || user.getStatus().getConditions().isEmpty()) {
             return KubernetesConstants.ResourceStatus.UNKNOWN;

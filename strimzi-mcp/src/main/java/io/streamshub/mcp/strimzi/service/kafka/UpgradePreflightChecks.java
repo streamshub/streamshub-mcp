@@ -4,6 +4,7 @@
  */
 package io.streamshub.mcp.strimzi.service.kafka;
 
+import io.streamshub.mcp.common.config.KubernetesConstants;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaClusterResponse;
 import io.streamshub.mcp.strimzi.dto.kafka.UpgradePreflightFinding;
 import io.streamshub.mcp.strimzi.dto.kafkatopic.KafkaTopicResponse;
@@ -29,6 +30,9 @@ public final class UpgradePreflightChecks {
 
     /** Check name for version path findings. */
     public static final String CHECK_VERSION_PATH = "version_path";
+
+    /** Check name for the paused or stale reconciliation finding. */
+    public static final String CHECK_RECONCILIATION = "reconciliation";
 
     private static final String MIN_ISR = "min.insync.replicas";
     private static final String DEFAULT_REPLICATION_FACTOR = "default.replication.factor";
@@ -131,6 +135,36 @@ public final class UpgradePreflightChecks {
             "Only the first " + checked + " of " + total + " topics were checked because the topic list is capped "
                 + "(mcp.topics.max-list-size); the other " + (total - checked) + " topics were not checked "
                 + "and may reject acks=all writes during the rolling restart.");
+    }
+
+    /**
+     * Check that the operator is reconciling the cluster and has processed its latest spec.
+     *
+     * <p>A paused cluster ignores spec changes, so the rolling restart of an upgrade cannot happen: a
+     * blocker. A reconciling cluster is only behind its spec, which holds for every rolling update and
+     * right after any spec edit, so it is a warning: the {@code Ready} condition is stale, re-run once
+     * {@code observedGeneration} catches up.</p>
+     *
+     * @param cluster the cluster status
+     * @return a blocker finding for a {@code Paused} cluster, a warning finding for a {@code Reconciling}
+     *         cluster, empty otherwise
+     */
+    public static List<UpgradePreflightFinding> reconciliationFindings(final KafkaClusterResponse cluster) {
+        if (KubernetesConstants.ResourceStatus.PAUSED.equals(cluster.readiness())) {
+            return List.of(UpgradePreflightFinding.blocker(CHECK_RECONCILIATION,
+                "Reconciliation of cluster '" + cluster.name() + "' is paused (annotation strimzi.io/pause-reconciliation=true or a ReconciliationPaused condition); "
+                    + "the operator will not roll the cluster or apply the upgrade until reconciliation is resumed (the "
+                    + "strimzi.io/pause-reconciliation annotation is removed or set to false, and no "
+                    + "ReconciliationPaused condition remains)."));
+        }
+        if (KubernetesConstants.ResourceStatus.RECONCILING.equals(cluster.readiness())) {
+            return List.of(UpgradePreflightFinding.warning(CHECK_RECONCILIATION,
+                "The operator has not yet processed the latest spec of cluster '" + cluster.name()
+                    + "' (observedGeneration is behind generation); wait for reconciliation to finish "
+                    + "before upgrading; the Ready condition is stale until observedGeneration catches up, so re-run "
+                    + "this assessment afterwards."));
+        }
+        return List.of();
     }
 
     /**

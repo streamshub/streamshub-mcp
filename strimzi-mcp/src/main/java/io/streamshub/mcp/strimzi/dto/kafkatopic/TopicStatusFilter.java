@@ -11,7 +11,8 @@ import io.streamshub.mcp.common.config.KubernetesConstants;
  *
  * <p>Rendered as a JSON-schema {@code enum} on the tool input. Each readiness value matches
  * exactly one status computed by the topic service (so {@code NOT_READY} does not absorb
- * {@code ERROR}/{@code UNKNOWN}); {@code UNMANAGED} is orthogonal to readiness and matches
+ * {@code ERROR}/{@code UNKNOWN}), and {@code PAUSED} and {@code RECONCILING} topics are
+ * matched only by their own filters (not by {@code READY}); {@code UNMANAGED} is orthogonal to readiness and matches
  * topics annotated {@code strimzi.io/managed=false}.</p>
  */
 public enum TopicStatusFilter {
@@ -22,6 +23,10 @@ public enum TopicStatusFilter {
     NOT_READY(KubernetesConstants.ResourceStatus.NOT_READY),
     /** Matches topics whose status is {@code Error} (a {@code Ready=False} condition). */
     ERROR(KubernetesConstants.ResourceStatus.ERROR),
+    /** Matches topics whose status is {@code Paused} (reconciliation paused). */
+    PAUSED(KubernetesConstants.ResourceStatus.PAUSED),
+    /** Matches topics whose status is {@code Reconciling} (the operator has not processed the latest spec). */
+    RECONCILING(KubernetesConstants.ResourceStatus.RECONCILING),
     /** Matches topics whose status is {@code Unknown} (no conditions). */
     UNKNOWN(KubernetesConstants.ResourceStatus.UNKNOWN),
     /** Matches unmanaged topics ({@code strimzi.io/managed=false}), regardless of status. */

@@ -51,6 +51,19 @@ public final class StrimziConstants {
     }
 
     /**
+     * Strimzi condition types not available as named constants in the shared Kubernetes constants.
+     */
+    public static final class Conditions {
+        /**
+         * Condition type set by the operator while {@code strimzi.io/pause-reconciliation=true}.
+         */
+        public static final String RECONCILIATION_PAUSED = "ReconciliationPaused";
+
+        private Conditions() {
+        }
+    }
+
+    /**
      * Values for the strimzi.io/kind label.
      */
     public static final class KindValues {
