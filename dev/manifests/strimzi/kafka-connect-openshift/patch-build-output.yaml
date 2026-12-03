@@ -1,7 +1,16 @@
-- op: replace
-  path: /spec/build/output/image
-  value: image-registry.openshift-image-registry.svc:5000/strimzi-kafka/mcp-connect-build:dev
+# Build the Connect image in the cluster and push it to the OpenShift internal registry,
+# instead of using the prebuilt image of the plain Kubernetes manifest.
 - op: remove
-  path: /spec/build/output/additionalBuildOptions
-- op: remove
-  path: /spec/build/output/additionalPushOptions
+  path: /spec/image
+- op: add
+  path: /spec/build
+  value:
+    output:
+      type: docker
+      image: image-registry.openshift-image-registry.svc:5000/strimzi-kafka/mcp-connect-build:dev
+    plugins:
+      - name: camel-timer-source
+        artifacts:
+          - type: tgz
+            url: https://repo.maven.apache.org/maven2/org/apache/camel/kafkaconnector/camel-timer-source-kafka-connector/4.18.0/camel-timer-source-kafka-connector-4.18.0-package.tar.gz
+            sha512sum: 79fd69db4a99911d952630cd14cee4e2447c2dad1c47d59910c71218701535c09be4171ebd76f689695892b711a71553bb91ef6b33c52ee795a7c173a0f3a69e

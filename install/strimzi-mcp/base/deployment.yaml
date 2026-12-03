@@ -29,18 +29,24 @@ spec:
               value: "-Dquarkus.http.host=0.0.0.0 -Djava.util.logging.manager=org.jboss.logmanager.LogManager"
             - name: MCP_LOG_TAIL_LINES
               value: "200"
+          # Allows up to 3 minutes for the JVM to start on a loaded node before liveness applies
+          startupProbe:
+            httpGet:
+              path: /q/health/started
+              port: management
+            periodSeconds: 5
+            failureThreshold: 36
+            timeoutSeconds: 5
           livenessProbe:
             httpGet:
               path: /q/health/live
               port: management
-            initialDelaySeconds: 10
             periodSeconds: 30
             timeoutSeconds: 5
           readinessProbe:
             httpGet:
               path: /q/health/ready
               port: management
-            initialDelaySeconds: 5
             periodSeconds: 10
             timeoutSeconds: 5
           resources:

@@ -27,16 +27,18 @@ usage() {
     echo "  <image>      Container image to deploy (e.g. quay.io/streamshub/strimzi-mcp:0.1.0-SNAPSHOT)"
     echo ""
     echo "Options:"
-    echo "  --kind       Load image into Kind cluster before deploying"
+    echo "  --kind       Load image into Kind cluster before deploying (works with Docker and Podman;"
+    echo "               cluster name from \$KIND_CLUSTER_NAME, else the kubectl context kind-<name>)"
     echo "  --minikube   Load image into Minikube before deploying"
     echo "  --k3d        Import image into k3d cluster before deploying"
-    echo "  --ocp          Deploy with OpenShift Route for external access"
+    echo "  --ocp          Deploy with OpenShift Route for external access (required on OpenShift for"
+    echo "                 --loki and --prometheus; without it they use standalone Loki / Prometheus)"
     echo "  --loki         Enable Loki log provider"
     echo "                 (OCP: OCP Logging with sa-token auth | Kind: no auth)"
     echo "  --elasticsearch Enable Elasticsearch log provider"
     echo "                 (OCP: ECK with API key from elasticsearch-mcp-read-token | Kind: no auth)"
     echo "  --prometheus   Enable Prometheus metrics provider"
-    echo "                 (OCP: Thanos Querier with sa-token auth)"
+    echo "                 (OCP: Thanos Querier with sa-token auth | Kind: in-cluster Prometheus, no auth)"
     echo "  --otel         Enable OpenTelemetry tracing"
     echo "                 (defaults to Jaeger in observability namespace)"
     echo "  --sensitive    Grant the optional sensitive Role (Secrets, pods/proxy) in the Strimzi"
@@ -120,11 +122,46 @@ done
 
 cd "$PROJECT_ROOT"
 
+# Resolve the kind cluster name: KIND_CLUSTER_NAME wins, then the current kubectl
+# context ("kind-<name>"), then kind's default name "kind".
+resolve_kind_cluster_name() {
+    if [ -n "${KIND_CLUSTER_NAME:-}" ]; then
+        echo "$KIND_CLUSTER_NAME"
+        return
+    fi
+    local context
+    context="$(kubectl config current-context 2>/dev/null || true)"
+    case "$context" in
+        kind-*) echo "${context#kind-}" ;;
+        *)      echo "kind" ;;
+    esac
+}
+
+# Load an image into kind. `kind load docker-image` needs a working Docker-compatible
+# daemon API and fails with Podman 6, so fall back to an image archive, which works with
+# both engines.
+load_image_into_kind() {
+    local image="$1" cluster="$2"
+    if [ "${CONTAINER_ENGINE:-}" != "podman" ] && command -v docker > /dev/null 2>&1 \
+            && kind load docker-image "$image" --name "$cluster"; then
+        return
+    fi
+    local engine="${CONTAINER_ENGINE:-}"
+    if [ -z "$engine" ]; then
+        if command -v podman > /dev/null 2>&1; then engine="podman"; else engine="docker"; fi
+    fi
+    echo "==> Falling back to '$engine save' + 'kind load image-archive'"
+    IMAGE_ARCHIVE="$(mktemp "${TMPDIR:-/tmp}/dev-deploy-image.XXXXXX")"
+    trap 'rm -f "$IMAGE_ARCHIVE"' EXIT
+    "$engine" save "$image" -o "$IMAGE_ARCHIVE"
+    kind load image-archive "$IMAGE_ARCHIVE" --name "$cluster"
+}
+
 case "$LOADER" in
     kind)
-        CLUSTER_NAME="${KIND_CLUSTER_NAME:-kind}"
+        CLUSTER_NAME="$(resolve_kind_cluster_name)"
         echo "==> Loading image into Kind cluster '$CLUSTER_NAME'"
-        kind load docker-image "$IMAGE" --name "$CLUSTER_NAME"
+        load_image_into_kind "$IMAGE" "$CLUSTER_NAME"
         ;;
     minikube)
         echo "==> Loading image into Minikube"
@@ -144,15 +181,26 @@ else
 fi
 
 echo "==> Deploying $MODULE with image: $IMAGE"
-kustomize build "$OVERLAY_DIR" | sed "s|$BASE_IMAGE|$IMAGE|g" | kubectl apply -f -
-
+MANIFESTS="$(kustomize build "$OVERLAY_DIR" | sed "s|$BASE_IMAGE|$IMAGE|g")"
+if [ -n "$LOADER" ]; then
+    # The dev overlay pulls Always so that a pushed image is refreshed. An image loaded into a
+    # local cluster exists only on the node and cannot be pulled, so use the loaded copy.
+    MANIFESTS="${MANIFESTS//imagePullPolicy: Always/imagePullPolicy: IfNotPresent}"
+fi
 DEPLOY_NS="streamshub-mcp"
 DEPLOY_TARGET="deployment/streamshub-mcp-strimzi"
 SA_NAME="streamshub-mcp-strimzi"
 
+echo "$MANIFESTS" | kubectl apply -f -
+if [ -n "$LOADER" ]; then
+    # Re-loading an image under the same tag does not change the Deployment, so restart the pods
+    kubectl -n "$DEPLOY_NS" rollout restart "$DEPLOY_TARGET"
+fi
+
 OPTIONAL_DIR="$PROJECT_ROOT/install/$MODULE/optional"
 
-if [ "$LOKI" = true ] || [ "$PROMETHEUS" = true ]; then
+if [ "$OCP" = true ] && { [ "$LOKI" = true ] || [ "$PROMETHEUS" = true ]; }; then
+    # cluster-monitoring-view exists only on OpenShift
     echo "==> Granting monitoring RBAC to service account $SA_NAME"
     kubectl apply -f "$OPTIONAL_DIR/clusterrolebinding-cluster-monitoring-view.yaml"
 fi
@@ -229,11 +277,19 @@ if [ "$ELASTICSEARCH" = true ]; then
 fi
 
 if [ "$PROMETHEUS" = true ]; then
-    echo "==> Configuring Prometheus metrics provider"
-    kubectl -n "$DEPLOY_NS" set env "$DEPLOY_TARGET" \
-        MCP_METRICS_PROVIDER="${MCP_METRICS_PROVIDER:-streamshub-prometheus}" \
-        MCP_METRICS_PROMETHEUS_AUTH_MODE="${MCP_METRICS_PROMETHEUS_AUTH_MODE:-sa-token}" \
-        QUARKUS_REST_CLIENT_PROMETHEUS_URL="${QUARKUS_REST_CLIENT_PROMETHEUS_URL:-https://thanos-querier.openshift-monitoring.svc:9091}"
+    if [ "$OCP" = true ]; then
+        echo "==> Configuring Prometheus metrics provider (OpenShift Thanos Querier)"
+        kubectl -n "$DEPLOY_NS" set env "$DEPLOY_TARGET" \
+            MCP_METRICS_PROVIDER="${MCP_METRICS_PROVIDER:-streamshub-prometheus}" \
+            MCP_METRICS_PROMETHEUS_AUTH_MODE="${MCP_METRICS_PROMETHEUS_AUTH_MODE:-sa-token}" \
+            QUARKUS_REST_CLIENT_PROMETHEUS_URL="${QUARKUS_REST_CLIENT_PROMETHEUS_URL:-https://thanos-querier.openshift-monitoring.svc:9091}"
+    else
+        echo "==> Configuring Prometheus metrics provider (standalone Prometheus from setup-prometheus.sh)"
+        kubectl -n "$DEPLOY_NS" set env "$DEPLOY_TARGET" \
+            MCP_METRICS_PROVIDER="${MCP_METRICS_PROVIDER:-streamshub-prometheus}" \
+            MCP_METRICS_PROMETHEUS_AUTH_MODE="${MCP_METRICS_PROMETHEUS_AUTH_MODE:-none}" \
+            QUARKUS_REST_CLIENT_PROMETHEUS_URL="${QUARKUS_REST_CLIENT_PROMETHEUS_URL:-http://prometheus-operated.monitoring.svc:9090}"
+    fi
 fi
 
 if [ "$OTEL" = true ]; then

@@ -19,6 +19,21 @@ The dev environment is deployed via:
   --test-clients --jaeger
 ```
 
+On plain Kubernetes (kind), omit `--ocp`; `--loki` then deploys standalone Loki and Alloy (`setup-loki-kind.sh`) and
+`--prometheus` deploys the Prometheus operator and instance. Deploy the MCP server with the matching flags:
+
+```bash
+# OpenShift
+./dev/scripts/dev-deploy.sh <image> --ocp --loki --prometheus --sensitive
+
+# kind (Docker or Podman; loads the image, uses the loaded copy and in-cluster Loki and Prometheus without auth)
+./dev/scripts/dev-deploy.sh <image> --kind --loki --prometheus --sensitive
+```
+
+The dev manifests install Strimzi operator 1.3.1 (`dev/manifests/strimzi/strimzi-operator/`) and Strimzi Drain Cleaner 1.8.0
+(`dev/manifests/strimzi/drain-cleaner/`). `get_strimzi_operator` (T6.2) and `get_drain_cleaner` (T9.2) are expected to report
+these versions. Update them when the manifests are bumped.
+
 The Kafka version used throughout this plan is the one pinned in
 `dev/manifests/strimzi/kafka/010-Kafka.yaml` (currently `4.3.1`, metadata version `4.3-IV0`).
 Update the expected versions below when the manifests are bumped.
@@ -73,7 +88,7 @@ Without it, these checks return `403 Forbidden` entries in `errors` and the Drai
 
 | Kind           | Name                   | Namespace       | Details                                        |
 |----------------|------------------------|-----------------|------------------------------------------------|
-| KafkaConnect   | `mcp-connect`          | `strimzi-kafka` | 1 replica, Camel Timer Source plugin            |
+| KafkaConnect   | `mcp-connect`          | `strimzi-kafka` | 1 replica, Camel Timer Source plugin (built in-cluster on OpenShift, prebuilt image on plain Kubernetes) |
 | KafkaConnector | `mcp-timer-source`     | `strimzi-kafka` | Camel Timer Source, 1 task, emits every 60s     |
 | KafkaTopic     | `mcp-connect-timer-topic` | `strimzi-kafka` | 3 partitions, 3 replicas                    |
 | KafkaUser      | `mcp-connect-user`     | `strimzi-kafka` | TLS auth for Connect                            |
@@ -926,7 +941,7 @@ Parameters: { "operatorName": "strimzi-cluster-operator" }
 **Expected:**
 - [ ] Name: `strimzi-cluster-operator`, namespace: `strimzi`
 - [ ] Deployment is ready (available replicas match desired)
-- [ ] Strimzi version info present
+- [ ] `version` is `1.3.1`
 
 ### T6.3 - Get Operator (namespace-scoped)
 
@@ -1153,6 +1168,7 @@ Parameters: { "drainCleanerName": "strimzi-drain-cleaner" }
 **Expected:**
 - [ ] Namespace: `strimzi-drain-cleaner`
 - [ ] Deployment is ready
+- [ ] `version` is `1.8.0`
 - [ ] Webhook configuration present (`ValidatingWebhookConfiguration`)
 - [ ] Environment variables visible: `STRIMZI_DENY_EVICTION`, `STRIMZI_DRAIN_KAFKA`
 - [ ] *(Only with `valueFrom`/`envFrom` env, SKIP on the dev manifests)* `STRIMZI_DENY_EVICTION` set through `valueFrom` or a matching `envFrom` source shows `unknown (...)` naming the source; a literal `env` entry wins over `envFrom`
@@ -1253,17 +1269,17 @@ Parameters: { "connectName": "mcp-connect" }
 - [ ] Bootstrap: `mcp-cluster-kafka-bootstrap:9093`
 - [ ] Replicas: 1
 - [ ] Bootstrap on the TLS port (9093). The response has no authentication/TLS fields; the spec's `authentication.type: tls` is not surfaced
-- [ ] Build plugins include: `camel-timer-source` (v4.18.0)
+- [ ] OpenShift: build plugins include `camel-timer-source` (v4.18.0). Plain Kubernetes: the dev manifest uses the prebuilt `quay.io/streamshub/mcp-connect-test:latest` image (`spec.image`, no `spec.build`), so the plugin is listed in `connector_plugins` instead
 - [ ] Status conditions present
-- [ ] `build` object present (dev cluster uses `spec.build`):
+- [ ] OpenShift only (dev manifest uses `spec.build`; on plain Kubernetes the `build` object is absent and the checks below are SKIP, and the dev setup cannot reach the Kubernetes builder-pod case): `build` object present:
   - [ ] `build.output_image` is present and non-empty
   - [ ] `build.output_type` is `docker` or `imagestream`
-  - [ ] `build.build_mechanism` is `KubernetesPod` or `OpenShiftBuild`
+  - [ ] `build.build_mechanism` is `OpenShiftBuild`
   - [ ] `build.plugins` array contains at least one plugin with `name` and `artifacts`
   - [ ] `build.plugins[0].artifacts` contains at least one artifact with `type` and `source`; `source` is the full Maven URL, unaltered (`https://repo.maven.apache.org/maven2/org/apache/camel/kafkaconnector/...`)
   - [ ] `build.build_logs` is null/absent (dev cluster build is healthy)
-  - [ ] `build.builder` is absent on Kubernetes once the operator deletes the builder pod; on OpenShift it is present with `kind=Build` and `phase=Complete` (the Build object persists)
-  - [ ] `build.message` indicates build state (e.g., "Build completed" or "Build configured"); on OpenShift it is not an "introspection failed" message
+  - [ ] `build.builder` is present with `kind=Build` and `phase=Complete` (the Build object persists)
+  - [ ] `build.message` indicates build state (e.g., "Build completed" or "Build configured"); it is not an "introspection failed" message
   - [ ] `build.message` never contains a raw API error (no service-account name, no API server address)
 
 ### T10.3 - Get Connect Pods

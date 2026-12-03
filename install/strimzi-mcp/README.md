@@ -93,6 +93,11 @@ Extends the prod overlay with an OpenShift Route for external access.
 kubectl apply -k install/strimzi-mcp/overlays/prod-openshift/
 ```
 
+## Start-up probe
+
+The Deployment has a `startupProbe` on `/q/health/started` (every 5 seconds, up to 36 failures, so 3 minutes) so that the liveness probe does not restart a JVM that is still starting.
+The 500m CPU limit in the base is tight for start-up on a loaded node; raise it in an overlay if the pod is slow to become ready.
+
 ## Configuration
 
 The prod overlay references an optional ConfigMap and Secret for environment-based configuration.

@@ -39,10 +39,10 @@ Set up a local Strimzi environment for testing:
 # With Prometheus for metrics
 ./dev/scripts/setup-strimzi.sh deploy --prometheus
 
-# With Loki for log collection (OpenShift only)
+# With Loki for log collection (standalone Loki + Alloy on plain Kubernetes; OpenShift needs --ocp for LokiStack)
 ./dev/scripts/setup-strimzi.sh deploy --loki
 
-# With both, on OpenShift
+# With both, on OpenShift (--ocp selects LokiStack and Thanos)
 ./dev/scripts/setup-strimzi.sh deploy --prometheus --loki --ocp
 
 # With Jaeger for distributed tracing

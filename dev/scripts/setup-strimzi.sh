@@ -89,11 +89,19 @@ teardown_prometheus() {
 }
 
 deploy_loki() {
-    "$SCRIPT_DIR/setup-loki.sh" deploy
+    if [ "$OCP" = true ]; then
+        "$SCRIPT_DIR/setup-loki.sh" deploy
+    else
+        "$SCRIPT_DIR/setup-loki-kind.sh" deploy
+    fi
 }
 
 teardown_loki() {
-    "$SCRIPT_DIR/setup-loki.sh" teardown
+    if [ "$OCP" = true ]; then
+        "$SCRIPT_DIR/setup-loki.sh" teardown
+    else
+        "$SCRIPT_DIR/setup-loki-kind.sh" teardown
+    fi
 }
 
 deploy_elasticsearch() {
@@ -174,6 +182,8 @@ teardown_drain_cleaner() {
     log_success "Drain Cleaner removed"
 }
 
+CONNECT_READY=true
+
 deploy_connect() {
     log_info "Deploying KafkaConnect..."
     if [ "$OCP" = true ]; then
@@ -182,18 +192,28 @@ deploy_connect() {
         kubectl apply -k "$STRIMZI_DIR/kafka-connect/"
     fi
 
+    # Connect is optional for the rest of the stack: report a failure but keep deploying
+    # Bridge, MirrorMaker2 and the test clients.
     log_info "Waiting for KafkaConnect user to be ready..."
-    kubectl wait kafkauser/mcp-connect-user \
-        --for=condition=Ready \
-        -n "$KAFKA_NS" \
-        --timeout=120s
+    if ! kubectl wait kafkauser/mcp-connect-user \
+            --for=condition=Ready \
+            -n "$KAFKA_NS" \
+            --timeout=120s; then
+        log_warning "KafkaConnect user did not become ready; continuing without waiting for KafkaConnect"
+        CONNECT_READY=false
+        return 0
+    fi
 
     log_info "Waiting for KafkaConnect to be ready..."
-    kubectl wait kafkaconnect/mcp-connect \
-        --for=condition=Ready \
-        -n "$KAFKA_NS" \
-        --timeout=300s
-    log_success "KafkaConnect is ready"
+    if kubectl wait kafkaconnect/mcp-connect \
+            --for=condition=Ready \
+            -n "$KAFKA_NS" \
+            --timeout=300s; then
+        log_success "KafkaConnect is ready"
+    else
+        CONNECT_READY=false
+        log_warning "KafkaConnect did not become ready; continuing. Inspect with: kubectl describe kafkaconnect/mcp-connect -n $KAFKA_NS"
+    fi
 }
 
 teardown_connect() {
@@ -375,7 +395,11 @@ deploy() {
         echo "Monitoring namespace: monitoring"
     fi
     if [ "$INSTALL_LOKI" = true ]; then
-        echo "Logging namespace:   openshift-logging"
+        if [ "$OCP" = true ]; then
+            echo "Logging namespace:   openshift-logging"
+        else
+            echo "Logging namespace:   logging"
+        fi
     fi
     if [ "$INSTALL_ELASTICSEARCH" = true ]; then
         if [ "$OCP" = true ]; then
@@ -394,7 +418,11 @@ deploy() {
     echo "Kafka namespace:     $KAFKA_NS"
     echo "Cluster name:        $CLUSTER_NAME"
     if [ "$INSTALL_CONNECT" = true ]; then
-        echo "KafkaConnect:        mcp-connect"
+        if [ "$CONNECT_READY" = true ]; then
+            echo "KafkaConnect:        mcp-connect"
+        else
+            echo "KafkaConnect:        mcp-connect (NOT READY, see warning above)"
+        fi
     fi
     if [ "$INSTALL_BRIDGE" = true ]; then
         echo "KafkaBridge:         mcp-bridge"
@@ -413,7 +441,11 @@ deploy() {
         echo "  kubectl get pods -n monitoring"
     fi
     if [ "$INSTALL_LOKI" = true ]; then
-        echo "  kubectl get pods -n openshift-logging"
+        if [ "$OCP" = true ]; then
+            echo "  kubectl get pods -n openshift-logging"
+        else
+            echo "  kubectl get pods -n logging"
+        fi
     fi
     if [ "$INSTALL_ELASTICSEARCH" = true ]; then
         echo "  kubectl get pods -n elasticsearch"
@@ -582,7 +614,7 @@ case "$COMMAND" in
         echo "Options:"
         echo "  --ocp            Use OpenShift route listener (default: NodePort)"
         echo "  --prometheus     Also deploy/remove Prometheus for metrics collection"
-        echo "  --loki           Also deploy/remove Loki for log collection (OpenShift only)"
+        echo "  --loki           Also deploy/remove Loki for log collection (OpenShift: LokiStack, otherwise standalone Loki + Alloy)"
         echo "  --elasticsearch  Also deploy/remove Elasticsearch for log collection (Kind clusters)"
         echo "  --drain-cleaner  Also deploy/remove Strimzi Drain Cleaner"
         echo "  --connect        Also deploy/remove KafkaConnect with a sample connector"

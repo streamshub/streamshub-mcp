@@ -13,20 +13,11 @@ metadata:
 spec:
   replicas: 1
   bootstrapServers: mcp-cluster-kafka-bootstrap:9093
-  build:
-    output:
-      type: docker
-      image: localhost:5001/strimzi-kafka/mcp-connect-build:dev
-      additionalBuildOptions:
-        - "--tls-verify=false"
-      additionalPushOptions:
-        - "--tls-verify=false"
-    plugins:
-      - name: camel-timer-source
-        artifacts:
-          - type: tgz
-            url: https://repo.maven.apache.org/maven2/org/apache/camel/kafkaconnector/camel-timer-source-kafka-connector/4.18.0/camel-timer-source-kafka-connector-4.18.0-package.tar.gz
-            sha512sum: 79fd69db4a99911d952630cd14cee4e2447c2dad1c47d59910c71218701535c09be4171ebd76f689695892b711a71553bb91ef6b33c52ee795a7c173a0f3a69e
+  # Prebuilt image with the Camel Timer Source plugin, built from
+  # systemtest/src/main/resources/connect/Dockerfile. A build inside the cluster needs a registry,
+  # which plain Kubernetes does not have; the OpenShift variant (../kafka-connect-openshift)
+  # replaces this with spec.build pushing to the internal registry.
+  image: quay.io/streamshub/mcp-connect-test:latest
   tls:
     trustedCertificates:
       - secretName: mcp-cluster-cluster-ca-cert
