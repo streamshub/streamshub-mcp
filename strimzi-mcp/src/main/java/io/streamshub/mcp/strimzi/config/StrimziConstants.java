@@ -193,6 +193,11 @@ public final class StrimziConstants {
         public static final String KAFKA_CRUISE_CONTROL = "cruise-control";
 
         /**
+         * Component type value for Entity Operator (Topic and User Operator) components.
+         */
+        public static final String ENTITY_OPERATOR = "entity-operator";
+
+        /**
          * Component types representing Kafka broker pods.
          */
         public static final java.util.Set<String> BROKER_TYPES =
@@ -244,19 +249,6 @@ public final class StrimziConstants {
         public static final String MODE_LEGACY = "legacy";
 
         private DrainCleaner() {
-        }
-    }
-
-    /**
-     * Strimzi operator label values for discovery.
-     */
-    public static final class Operator {
-        /**
-         * Value of the app label on the operator deployment (app=strimzi).
-         */
-        public static final String APP_LABEL_VALUE = "strimzi";
-
-        private Operator() {
         }
     }
 

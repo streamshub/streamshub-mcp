@@ -10,8 +10,11 @@ import io.fabric8.kubernetes.api.model.ContainerStateRunning;
 import io.fabric8.kubernetes.api.model.ContainerStateTerminated;
 import io.fabric8.kubernetes.api.model.ContainerStateWaiting;
 import io.fabric8.kubernetes.api.model.ContainerStatus;
+import io.fabric8.kubernetes.api.model.EnvVar;
+import io.fabric8.kubernetes.api.model.EnvVarBuilder;
 import io.fabric8.kubernetes.api.model.ObjectMeta;
 import io.fabric8.kubernetes.api.model.Pod;
+import io.fabric8.kubernetes.api.model.PodBuilder;
 import io.fabric8.kubernetes.api.model.PodCondition;
 import io.fabric8.kubernetes.api.model.PodSpec;
 import io.fabric8.kubernetes.api.model.PodStatus;
@@ -22,12 +25,15 @@ import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.streamshub.mcp.common.dto.PodSummaryResponse;
 import jakarta.inject.Inject;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -130,6 +136,64 @@ class PodsServiceTest {
     void testDescribePodBlankNameThrows() {
         assertThrows(IllegalArgumentException.class, () ->
             podsService.describePod("kafka", "  "));
+    }
+
+    @Test
+    @DisplayName("parseSections normalizes case, spaces and empty parts; blank means summary only")
+    void testParseSectionsNormalizesInputs() {
+        assertEquals(Set.of(), PodsService.parseSections(null));
+        assertEquals(Set.of(), PodsService.parseSections("  "));
+        assertEquals(Set.of("env", "volumes"), PodsService.parseSections(" ENV, volumes ,,"));
+        assertEquals(Set.of("full"), PodsService.parseSections("Full"));
+    }
+
+    @Test
+    @DisplayName("env section redacts secret-named literal values and keeps reference-style names and valueFrom")
+    void testExtractPodDescribeResultRedactsSecretNamedEnvValues() {
+        Pod pod = podWithEnv(
+            new EnvVarBuilder().withName("DB_PASSWORD").withValue("hunter" + 2).build(),
+            new EnvVarBuilder().withName("LOG_LEVEL").withValue("INFO").build(),
+            new EnvVarBuilder().withName("CLUSTER_CA_SECRET_NAME").withValue("my-ca").build(),
+            new EnvVarBuilder().withName("STRIMZI_IMAGE_PULL_SECRETS").withValue("regcred").build(),
+            new EnvVarBuilder().withName("ADMIN_PASSWORD").withNewValueFrom()
+                .withNewSecretKeyRef("password", "admin-secret", false).endValueFrom().build());
+
+        PodSummaryResponse result = podsService.extractPodDescribeResult("kafka", pod, PodsService.parseSections("env"));
+
+        Map<String, PodSummaryResponse.EnvVarInfo> env = result.pods().getFirst().containers().getFirst().envVars()
+            .stream().collect(Collectors.toMap(PodSummaryResponse.EnvVarInfo::name, e -> e));
+        assertEquals("[REDACTED]", env.get("DB_PASSWORD").value());
+        assertEquals("INFO", env.get("LOG_LEVEL").value());
+        assertEquals("my-ca", env.get("CLUSTER_CA_SECRET_NAME").value());
+        assertEquals("regcred", env.get("STRIMZI_IMAGE_PULL_SECRETS").value());
+        assertNull(env.get("ADMIN_PASSWORD").value());
+        assertEquals("secretKeyRef:admin-secret/password", env.get("ADMIN_PASSWORD").valueFrom());
+    }
+
+    @Test
+    @DisplayName("Only the requested sections are returned")
+    void testExtractPodDescribeResultIncludesOnlyRequestedSections() {
+        Pod pod = podWithEnv(new EnvVarBuilder().withName("LOG_LEVEL").withValue("INFO").build());
+
+        PodSummaryResponse.PodInfo summary = podsService.extractPodDescribeResult(
+            "kafka", pod, PodsService.parseSections(null)).pods().getFirst();
+        PodSummaryResponse.PodInfo envOnly = podsService.extractPodDescribeResult(
+            "kafka", pod, PodsService.parseSections("env")).pods().getFirst();
+        PodSummaryResponse.PodInfo volumesOnly = podsService.extractPodDescribeResult(
+            "kafka", pod, PodsService.parseSections("volumes")).pods().getFirst();
+
+        assertNull(summary.containers());
+        assertEquals(1, envOnly.containers().getFirst().envVars().size());
+        assertNull(volumesOnly.containers().getFirst().envVars());
+    }
+
+    private static Pod podWithEnv(final EnvVar... env) {
+        return new PodBuilder()
+            .withNewMetadata().withName("env-pod").withNamespace("kafka").withLabels(Map.of()).endMetadata()
+            .withNewSpec()
+                .addNewContainer().withName("main").withImage("quay.io/example/app:1").withEnv(env).endContainer()
+            .endSpec()
+            .build();
     }
 
     @Test

@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 /**
  * Tests for {@link OperatorMetricsDiagnosticService}.
@@ -133,7 +133,7 @@ class OperatorMetricsDiagnosticServiceTest {
 
         NonNamespaceOperation nsOp = Mockito.mock(NonNamespaceOperation.class);
         when(deploymentOp.inNamespace(namespace)).thenReturn(nsOp);
-        when(nsOp.withLabel(anyString(), anyString())).thenReturn(nsOp);
+        when(nsOp.withLabels(any())).thenReturn(nsOp);
 
         DeploymentList emptyList = new DeploymentList();
         emptyList.setItems(List.of());
@@ -156,6 +156,9 @@ class OperatorMetricsDiagnosticServiceTest {
             .withNewSpec()
                 .withReplicas(1)
                 .withNewTemplate()
+                    .withNewMetadata()
+                        .withLabels(Map.of("strimzi.io/kind", "cluster-operator"))
+                    .endMetadata()
                     .withNewSpec()
                         .withContainers(container)
                     .endSpec()

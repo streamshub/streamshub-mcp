@@ -24,7 +24,6 @@ import io.streamshub.mcp.common.guardrail.LogRateLimitGuardrail;
 import io.streamshub.mcp.common.guardrail.LogRedactionGuardrail;
 import io.streamshub.mcp.common.guardrail.ResponseSizeLimitGuardrail;
 import io.streamshub.mcp.common.observability.MeasuredTool;
-import io.streamshub.mcp.common.service.PodsService;
 import io.streamshub.mcp.common.util.TimeRangeValidator;
 import io.streamshub.mcp.strimzi.config.StrimziToolResources;
 import io.streamshub.mcp.strimzi.config.StrimziToolsPrompts;
@@ -48,12 +47,8 @@ import java.util.List;
 @WrapBusinessError(value = Exception.class, unless = {ToolCallException.class, McpException.class})
 public class StrimziOperatorTools {
 
-
     @Inject
     StrimziOperatorService operatorService;
-
-    @Inject
-    PodsService podsService;
 
     @ConfigProperty(name = "mcp.log.tail-lines", defaultValue = "200")
     int defaultTailLines;
@@ -288,8 +283,8 @@ public class StrimziOperatorTools {
     @Tool(
         name = "get_strimzi_operator_pod",
         structuredContent = true,
-        description = "Get detailed description of a Strimzi operator pod including"
-            + " environment, resources, volumes, and conditions.",
+        description = "Get detailed description of a Strimzi Cluster Operator or Entity Operator pod including"
+            + " environment, resources, volumes, and conditions. Other pods are reported as not found.",
         annotations = @Tool.Annotations(
             readOnlyHint = true,
             destructiveHint = false,
@@ -312,6 +307,6 @@ public class StrimziOperatorTools {
             required = false
         ) final String sections
     ) {
-        return podsService.describePod(namespace, podName, sections);
+        return operatorService.getOperatorPod(namespace, podName, sections);
     }
 }

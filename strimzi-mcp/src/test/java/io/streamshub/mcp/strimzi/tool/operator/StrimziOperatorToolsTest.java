@@ -9,7 +9,6 @@ import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.streamshub.mcp.common.dto.LogCollectionParams;
 import io.streamshub.mcp.common.dto.PodSummaryResponse;
-import io.streamshub.mcp.common.service.PodsService;
 import io.streamshub.mcp.strimzi.dto.operator.StrimziOperatorLogsResponse;
 import io.streamshub.mcp.strimzi.dto.operator.StrimziOperatorResponse;
 import io.streamshub.mcp.strimzi.service.operator.StrimziOperatorService;
@@ -40,9 +39,6 @@ class StrimziOperatorToolsTest {
 
     @InjectMock
     StrimziOperatorService operatorService;
-
-    @InjectMock
-    PodsService podsService;
 
     private McpAssured.McpSseTestClient client;
 
@@ -117,7 +113,7 @@ class StrimziOperatorToolsTest {
 
     @Test
     void testGetStrimziOperatorPod() {
-        when(podsService.describePod("kafka-system", "strimzi-operator-abc123", null)).thenReturn(
+        when(operatorService.getOperatorPod("kafka-system", "strimzi-operator-abc123", null)).thenReturn(
             PodSummaryResponse.of("kafka-system", List.of(
                 PodSummaryResponse.PodInfo.summary(
                     "strimzi-operator-abc123", "Running", true, "operator", 0, 120)

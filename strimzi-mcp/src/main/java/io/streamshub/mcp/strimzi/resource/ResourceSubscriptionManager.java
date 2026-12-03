@@ -17,7 +17,7 @@ import io.quarkiverse.mcp.server.TextResourceContents;
 import io.quarkus.runtime.ShutdownEvent;
 import io.quarkus.runtime.StartupEvent;
 import io.quarkus.scheduler.Scheduled;
-import io.streamshub.mcp.common.config.KubernetesConstants;
+import io.streamshub.mcp.strimzi.config.OperatorSelector;
 import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.dto.kafka.KafkaClusterResponse;
 import io.streamshub.mcp.strimzi.dto.kafkanodepool.KafkaNodePoolResponse;
@@ -98,6 +98,9 @@ public class ResourceSubscriptionManager implements Closeable {
 
     @Inject
     StrimziOperatorService operatorService;
+
+    @Inject
+    OperatorSelector operatorSelector;
 
     @Inject
     ObjectMapper objectMapper;
@@ -406,7 +409,7 @@ public class ResourceSubscriptionManager implements Closeable {
             final AtomicReference<Watch> watchRef = new AtomicReference<>();
             watchRef.set(kubernetesClient.apps().deployments()
                 .inAnyNamespace()
-                .withLabel(KubernetesConstants.Labels.APP, StrimziConstants.Operator.APP_LABEL_VALUE)
+                .withLabels(operatorSelector.labels())
                 .watch(new Watcher<>() {
                     @Override
                     public void eventReceived(final Action action, final Deployment deployment) {

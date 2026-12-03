@@ -1079,6 +1079,80 @@ Parameters: { "namespace": "strimzi", "podName": "<operator-pod-name>", "section
 
 **Expected:**
 - [ ] Returns detailed pod info: containers, volumes, conditions (without `sections` the tool returns a summary only)
+- [ ] `env_vars` lists every variable name; a variable set with `valueFrom` has `value_from` (for example `fieldRef:metadata.namespace`) and no `value`
+
+### T6.6a - Get Operator Pod (Entity Operator)
+
+> Take the pod name from `kubectl -n strimzi-kafka get pods -l strimzi.io/component-type=entity-operator`
+> (e.g., `mcp-cluster-entity-operator-<suffix>`).
+
+```
+Tool: get_strimzi_operator_pod
+Parameters: { "namespace": "strimzi-kafka", "podName": "<entity-operator-pod-name>", "sections": "env" }
+```
+
+**Expected:**
+- [ ] Success: one pod with the Topic Operator and User Operator containers (`topic-operator`, `user-operator`, whichever the Kafka CR enables) and their `env_vars`
+
+### T6.6b - Get Operator Pod (not an operator pod)
+
+Run once for each pod: a Kafka broker (`kubectl -n strimzi-kafka get pods -l strimzi.io/broker-role=true`), the Drain
+Cleaner pod (`kubectl -n strimzi-drain-cleaner get pods`) and a system pod (`kubectl -n kube-system get pods`, for
+example `etcd-<node>` on kind or a `kube-apiserver-*`/DNS pod on OpenShift; `[OpenShift]` system pods live in
+`openshift-*` namespaces, use one the server's ServiceAccount can read).
+
+```
+Tool: get_strimzi_operator_pod
+Parameters: { "namespace": "<namespace>", "podName": "<pod-name>", "sections": "env" }
+```
+
+**Expected:**
+- [ ] Protocol error `-32002` with `category: RESOURCE_NOT_FOUND`, `resource_kind: Strimzi operator pod` and the pod name; no pod data in the response
+- [ ] A pod name that does not exist gives the same error
+- [ ] A pod in a namespace the server cannot read gives a failed tool response naming the 403, not pod data
+
+### T6.6c - Get Operator Pod (env values redacted by name)
+
+Fixture: a pod labelled as an Entity Operator that carries a seeded fake secret, deleted afterwards. It does not have the
+`strimzi.io/cluster` label, so it does not mix into the Entity Operator log and event tools.
+
+```
+kubectl -n strimzi-kafka apply -f - <<'YAML'
+apiVersion: v1
+kind: Pod
+metadata:
+  name: mcp-env-redaction-probe
+  labels:
+    strimzi.io/component-type: entity-operator
+spec:
+  restartPolicy: Never
+  containers:
+    - name: probe
+      image: busybox:1.36
+      command: ["sh", "-c", "sleep 3600"]
+      env:
+        - { name: DB_PASSWORD, value: probe-hunter2 }
+        - { name: STRIMZI_WEBHOOK_TOKEN, value: probe-token-value }
+        - { name: LOG_LEVEL, value: INFO }
+        - { name: CLUSTER_CA_SECRET_NAME, value: my-ca }
+        - { name: STRIMZI_IMAGE_PULL_SECRETS, value: regcred }
+        - { name: KEYSTORE_PASSWORD_FILE, value: /etc/keystore/password }
+        - name: ADMIN_PASSWORD
+          valueFrom: { secretKeyRef: { name: admin-secret, key: password, optional: true } }
+YAML
+# cleanup
+kubectl -n strimzi-kafka delete pod mcp-env-redaction-probe
+```
+
+```
+Tool: get_strimzi_operator_pod
+Parameters: { "namespace": "strimzi-kafka", "podName": "mcp-env-redaction-probe", "sections": "env" }
+```
+
+**Expected:**
+- [ ] `DB_PASSWORD` and `STRIMZI_WEBHOOK_TOKEN` have `value: "[REDACTED]"`; `probe-hunter2` and `probe-token-value` appear nowhere in the response
+- [ ] `LOG_LEVEL` (`INFO`), `CLUSTER_CA_SECRET_NAME` (`my-ca`), `STRIMZI_IMAGE_PULL_SECRETS` (`regcred`) and `KEYSTORE_PASSWORD_FILE` (`/etc/keystore/password`) keep their values
+- [ ] `ADMIN_PASSWORD` has no `value` and `value_from: secretKeyRef:admin-secret/password`
 
 ---
 
@@ -1094,6 +1168,7 @@ Parameters: { "operatorName": "strimzi-cluster-operator", "namespace": "strimzi"
 - [ ] `feature_gates` is present only when `STRIMZI_FEATURE_GATES` is set (empty on the dev operator, so absent)
 - [ ] `supported_kafka_versions` is a non-empty list parsed from `STRIMZI_KAFKA_IMAGES`
 - [ ] `config` contains operator environment variables, with `valueFrom` entries encoded as descriptive reference strings
+- [ ] A variable whose name names a secret has the value `[REDACTED]` (the dev operator has none; T6.6c covers the rule on a pod)
 - [ ] Omitting `operatorName` auto-discovers the operator and returns the same result
 
 ---
@@ -1107,6 +1182,57 @@ Parameters: { "operatorName": "non-existent-operator", "namespace": "strimzi" }
 
 **Expected:**
 - [ ] Protocol error `-32002` with `category: RESOURCE_NOT_FOUND` naming the operator
+
+### T6.9 - Get Operator (Deployment that is not a Cluster Operator)
+
+Run for both tools and both Deployments: `mcp-cluster-entity-operator` in `strimzi-kafka`, and `strimzi-drain-cleaner` in
+`strimzi-drain-cleaner`.
+
+```
+Tool: get_strimzi_operator
+Parameters: { "operatorName": "mcp-cluster-entity-operator", "namespace": "strimzi-kafka" }
+
+Tool: get_strimzi_operator_config
+Parameters: { "operatorName": "strimzi-drain-cleaner", "namespace": "strimzi-drain-cleaner" }
+```
+
+**Expected:**
+- [ ] Protocol error `-32002` with `category: RESOURCE_NOT_FOUND` naming the Deployment; no Deployment data or env values in the response
+
+### T6.10 - Custom operator discovery selector (optional, changes the server Deployment)
+
+The default selector is `app=strimzi`. Label the operator Deployment with an extra label (a metadata change, the operator
+pod does not restart) and point the server at it:
+
+```
+kubectl -n strimzi label deploy strimzi-cluster-operator mcp-test/selector=custom
+kubectl -n streamshub-mcp set env deploy/streamshub-mcp-strimzi MCP_STRIMZI_OPERATOR_SELECTOR=mcp-test/selector=custom
+kubectl -n streamshub-mcp rollout status deploy/streamshub-mcp-strimzi --timeout=300s
+kubectl -n streamshub-mcp logs deploy/streamshub-mcp-strimzi | grep "label selector"
+```
+
+```
+Tool: list_strimzi_operators
+Parameters: {}
+
+Tool: get_strimzi_operator_config
+Parameters: {}
+```
+
+**Expected:**
+- [ ] The startup log reads `Discovering Strimzi Cluster Operator Deployments with label selector 'mcp-test/selector=custom'`
+- [ ] `list_strimzi_operators` returns `strimzi-cluster-operator`, and `get_strimzi_operator_config` without arguments auto-discovers it
+- [ ] With `MCP_STRIMZI_OPERATOR_SELECTOR=mcp-test/selector=other`, `list_strimzi_operators` returns an empty list
+- [ ] A Deployment that matches the selector but whose pod template has no `strimzi.io/kind=cluster-operator` label (such as a standalone Topic Operator) is not listed by `list_strimzi_operators`, and `get_strimzi_operator` for it returns `-32002`
+- [ ] With `MCP_STRIMZI_OPERATOR_SELECTOR=app!=strimzi` the server does not start; the log names `mcp.strimzi.operator.selector` and says `!=` is not supported
+
+Cleanup:
+
+```
+kubectl -n streamshub-mcp set env deploy/streamshub-mcp-strimzi MCP_STRIMZI_OPERATOR_SELECTOR-
+kubectl -n streamshub-mcp rollout status deploy/streamshub-mcp-strimzi --timeout=300s
+kubectl -n strimzi label deploy strimzi-cluster-operator mcp-test/selector-
+```
 
 ---
 

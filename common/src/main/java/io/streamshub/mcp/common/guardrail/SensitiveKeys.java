@@ -85,6 +85,17 @@ public final class SensitiveKeys {
     /** Whole keys that name a secret resource without containing a secret. */
     private static final Set<String> SAFE_KEYS = Set.of("push_secret");
 
+    /**
+     * Environment variable name endings whose value names a Secret, a key in it, or a file,
+     * rather than holding a secret, such as {@code STRIMZI_IMAGE_PULL_SECRETS} or
+     * {@code CLUSTER_CA_SECRET_NAME}. Compared case-insensitively.
+     */
+    private static final List<String> ENV_REFERENCE_SUFFIXES = List.of(
+        "_SECRET_NAME", "_PULL_SECRETS", "_KEY_NAME", "_PATH", "_FILE");
+
+    /** Word endings that mark an environment variable word such as {@code PGPASSWORD} as a secret. */
+    private static final List<String> GLUED_SECRET_ENDINGS = List.of("password", "passwd", "secret", "token");
+
     private SensitiveKeys() {
     }
 
@@ -109,6 +120,58 @@ public final class SensitiveKeys {
      */
     public static boolean isSensitiveConfigKey(final String key) {
         return isSensitive(key, true);
+    }
+
+    /**
+     * Check whether a container environment variable name names a secret value. Uses the
+     * configuration-key rules of {@link #isSensitiveConfigKey(String)}, except that names ending in
+     * {@code _SECRET_NAME}, {@code _PULL_SECRETS}, {@code _KEY_NAME}, {@code _PATH} or {@code _FILE}
+     * are never sensitive: their value names a Secret or a file, not a secret. A word that ends in a
+     * secret word ({@code PGPASSWORD}) or is the abbreviation {@code PAT} ({@code GITHUB_PAT}) also counts.
+     *
+     * @param name the environment variable name (may be null)
+     * @return true when the variable's literal value should be redacted
+     */
+    public static boolean isSensitiveEnvName(final String name) {
+        if (name == null || name.isEmpty()) {
+            return false;
+        }
+        String upper = name.toUpperCase(Locale.ROOT);
+        if (ENV_REFERENCE_SUFFIXES.stream().anyMatch(upper::endsWith)) {
+            return false;
+        }
+        return isSensitiveConfigKey(name) || hasGluedSecretWord(upper);
+    }
+
+    /**
+     * Environment variable names often glue the secret word to a prefix ({@code PGPASSWORD}) or use an
+     * abbreviation ({@code GITHUB_PAT}), which the word-by-word matching misses. Only checked for env names.
+     */
+    private static boolean hasGluedSecretWord(final String upperName) {
+        List<String> words = Arrays.stream(WORD_SEPARATOR.split(upperName.toLowerCase(Locale.ROOT)))
+            .filter(w -> !w.isEmpty())
+            .toList();
+        if (words.isEmpty() || NON_SECRET_SUFFIXES.contains(words.getLast())) {
+            return false;
+        }
+        return words.stream().anyMatch(w -> "pat".equals(w)
+            || GLUED_SECRET_ENDINGS.stream().anyMatch(e -> w.length() > e.length() && w.endsWith(e)));
+    }
+
+    /**
+     * Redact the literal value of a container environment variable when its name names a secret
+     * (see {@link #isSensitiveEnvName(String)}). The name is never changed by callers; only the value is.
+     *
+     * @param name  the environment variable name (may be null)
+     * @param value the literal value (may be null)
+     * @return {@link #REDACTED} when the name is sensitive and the value is a non-empty literal
+     *         other than a config-provider reference, otherwise the value unchanged
+     */
+    public static String redactEnvValue(final String name, final String value) {
+        if (value == null || value.isEmpty() || !isSensitiveEnvName(name) || isReference(value)) {
+            return value;
+        }
+        return REDACTED;
     }
 
     private static boolean isSensitive(final String key, final boolean config) {
