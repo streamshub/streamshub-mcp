@@ -31,7 +31,8 @@ usage() {
     echo "               cluster name from \$KIND_CLUSTER_NAME, else the kubectl context kind-<name>)"
     echo "  --minikube   Load image into Minikube before deploying"
     echo "  --k3d        Import image into k3d cluster before deploying"
-    echo "  --ocp          Deploy with OpenShift Route for external access"
+    echo "  --ocp          Deploy with OpenShift Route for external access (required on OpenShift for"
+    echo "                 --loki and --prometheus; without it they use standalone Loki / Prometheus)"
     echo "  --loki         Enable Loki log provider"
     echo "                 (OCP: OCP Logging with sa-token auth | Kind: no auth)"
     echo "  --elasticsearch Enable Elasticsearch log provider"
@@ -186,15 +187,15 @@ if [ -n "$LOADER" ]; then
     # local cluster exists only on the node and cannot be pulled, so use the loaded copy.
     MANIFESTS="${MANIFESTS//imagePullPolicy: Always/imagePullPolicy: IfNotPresent}"
 fi
-echo "$MANIFESTS" | kubectl apply -f -
-if [ -n "$LOADER" ]; then
-    # Re-loading an image under the same tag does not change the Deployment, so restart the pods
-    kubectl -n streamshub-mcp rollout restart deployment/streamshub-mcp-strimzi
-fi
-
 DEPLOY_NS="streamshub-mcp"
 DEPLOY_TARGET="deployment/streamshub-mcp-strimzi"
 SA_NAME="streamshub-mcp-strimzi"
+
+echo "$MANIFESTS" | kubectl apply -f -
+if [ -n "$LOADER" ]; then
+    # Re-loading an image under the same tag does not change the Deployment, so restart the pods
+    kubectl -n "$DEPLOY_NS" rollout restart "$DEPLOY_TARGET"
+fi
 
 OPTIONAL_DIR="$PROJECT_ROOT/install/$MODULE/optional"
 

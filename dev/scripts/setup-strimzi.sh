@@ -182,6 +182,8 @@ teardown_drain_cleaner() {
     log_success "Drain Cleaner removed"
 }
 
+CONNECT_READY=true
+
 deploy_connect() {
     log_info "Deploying KafkaConnect..."
     if [ "$OCP" = true ]; then
@@ -197,7 +199,8 @@ deploy_connect() {
             --for=condition=Ready \
             -n "$KAFKA_NS" \
             --timeout=120s; then
-        log_error "KafkaConnect user did not become ready; continuing without waiting for KafkaConnect"
+        log_warning "KafkaConnect user did not become ready; continuing without waiting for KafkaConnect"
+        CONNECT_READY=false
         return 0
     fi
 
@@ -208,7 +211,8 @@ deploy_connect() {
             --timeout=300s; then
         log_success "KafkaConnect is ready"
     else
-        log_error "KafkaConnect did not become ready; continuing. Inspect with: kubectl describe kafkaconnect/mcp-connect -n $KAFKA_NS"
+        CONNECT_READY=false
+        log_warning "KafkaConnect did not become ready; continuing. Inspect with: kubectl describe kafkaconnect/mcp-connect -n $KAFKA_NS"
     fi
 }
 
@@ -414,7 +418,11 @@ deploy() {
     echo "Kafka namespace:     $KAFKA_NS"
     echo "Cluster name:        $CLUSTER_NAME"
     if [ "$INSTALL_CONNECT" = true ]; then
-        echo "KafkaConnect:        mcp-connect"
+        if [ "$CONNECT_READY" = true ]; then
+            echo "KafkaConnect:        mcp-connect"
+        else
+            echo "KafkaConnect:        mcp-connect (NOT READY, see warning above)"
+        fi
     fi
     if [ "$INSTALL_BRIDGE" = true ]; then
         echo "KafkaBridge:         mcp-bridge"
