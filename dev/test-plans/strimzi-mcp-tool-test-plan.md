@@ -2249,6 +2249,7 @@ Parameters: { "clusterName": "mcp-cluster", "filter": "(INFO)\\1", "tailLines": 
 - [ ] `[OpenShift]` `[kind]` with the Loki provider (both environments' default): a failed tool response that names `Bad Request, status code 400`, no stack trace. Loki rejects the RE2-invalid regex
 - [ ] With the Kubernetes log provider (`mcp.log.provider` unset): success with unfiltered lines and a `warnings` entry that starts with `Filter ignored: the filter is not a valid RE2 regular expression`
 - [ ] A lookbehind such as `(?<=a)b` behaves the same way
+- [ ] With the Kubernetes log provider, the filter `(?:.{0,400}){0,400}x` returns promptly with unfiltered lines and a `warnings` entry that starts with `Filter ignored: the filter is too complex`
 
 ---
 

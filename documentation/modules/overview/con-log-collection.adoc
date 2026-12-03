@@ -26,7 +26,7 @@ A JVM option that names an error class, such as `-XX:+ExitOnOutOfMemoryError` in
 The `error_count` and `has_errors` that log tools and diagnostics report follow the `errors` rule, but they look at the log level first:
 
 * A line with an `ERROR` or `FATAL` level token counts.
-* A line with an `INFO`, `DEBUG` or `TRACE` level token does not count, even when it names an exception class, for example a healthy broker that logs a retried `CoordinatorLoadInProgressException` at `INFO`.
+* A line with an upper-case `INFO`, `DEBUG` or `TRACE` level token, or a `level` key with that value (`level=info`, `"level":"debug"`), does not count, even when it names an exception class, for example a healthy broker that logs a retried `CoordinatorLoadInProgressException` at `INFO`.
 * A line without a level token, such as a stack-trace line (`Caused by: java.io.IOException: ...`), or a `WARN` line counts when it names an exception or error class.
 
 `filter: "errors"` cannot apply the level check, so it can return `INFO` lines that name an exception class; `error_count` does not count them.
@@ -34,13 +34,14 @@ The `error_count` and `has_errors` that log tools and diagnostics report follow 
 === Custom filter syntax
 
 With the Kubernetes and Loki providers, a custom `filter` is a regular expression in the RE2 syntax that Loki uses.
-The Kubernetes provider evaluates it with RE2/J, a linear-time engine, so a pattern such as `(a+)+$` cannot stall the server.
+The Kubernetes provider evaluates it with RE2/J, a linear-time engine, so a pattern such as `(a+)+$` does not backtrack exponentially.
+Two more limits bound the cost of a pattern with large counted repetitions such as `(?:.{0,400}){0,400}x`: a filter that compiles to a very large program is ignored, and matching the fetched lines of one container is stopped after about one second, in which case the filter is ignored and the logs come back unfiltered.
 RE2 does not support backreferences (`(ERROR)\1`), lookahead (`(?=...)`, `(?!...)`) or lookbehind (`(?<=...)`, `(?<!...)`).
 
 A custom filter that cannot be applied is ignored, and the logs come back unfiltered with a `warnings` entry that starts with `Filter ignored:` and gives the reason:
 
 * A filter longer than 200 characters is ignored by every log provider.
-* With the Kubernetes provider, a filter that is not valid RE2 syntax is ignored too.
+* With the Kubernetes provider, a filter that is not valid RE2 syntax, is too complex (large nested counted repetitions) or takes longer than about one second to match is ignored too.
 With the Loki provider, Loki rejects such a filter and the log tool fails with a `Bad Request, status code 400` error (see the log collection troubleshooting).
 With the OpenSearch provider, the filter is an OpenSearch `regexp` query on single words, which has its own syntax.
 

@@ -107,8 +107,10 @@ Generic, domain-agnostic building blocks shared by every module.
     container-filtered result), `matchesFilterOnWholeLines` (default `true`; OpenSearch matches per analyzed word) and
     `evaluatesFilterInProcess` (default `false`; the Kubernetes provider, whose RE2 syntax errors are then reported).
     `LogFilterUtils` compiles custom `filter` regexes with RE2/J (linear time, Loki's syntax: no backreferences or
-    lookaround); an ignored filter (over 200 characters, or invalid RE2 in process) becomes a `Filter ignored:` warning.
-    `isErrorLine` (`error_count`/`has_errors`) is level-aware: ERROR/FATAL counts, INFO/DEBUG/TRACE never does, other
+    lookaround); an ignored filter (over 200 characters, invalid or over-complex (program size > 10000) RE2 in process,
+    or matching a container's lines for more than 1 s, which throws `FilterEvaluationException` that `LogCollectionService`
+    answers with an unfiltered refetch) becomes a `Filter ignored:` warning.
+    `isErrorLine` (`error_count`/`has_errors`) is level-aware: ERROR/FATAL counts, INFO/DEBUG/TRACE (upper case, or a `level` key value) never does, other
     lines count when they name an exception class. Shortcut regexes must stay RE2-compatible (they go to Loki).
   - `service/metrics/` — `MetricsProvider` (SPI), `PodScrapingMetricsProvider`, `MetricsQueryService`,
     `VolumeUsageService` (PVC usage from `kubelet_volume_stats_*`; needs a provider whose

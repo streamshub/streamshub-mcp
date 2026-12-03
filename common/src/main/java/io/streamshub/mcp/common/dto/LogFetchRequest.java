@@ -57,4 +57,14 @@ public record LogFetchRequest(
             options.sinceSeconds(), options.previous(), options.filter(),
             options.keywords(), options.startTime(), options.endTime(), options.container());
     }
+
+    /**
+     * Copy of this request without the filter, for a retry after the filter was ignored.
+     *
+     * @return a request that differs only in a null filter
+     */
+    public LogFetchRequest withoutFilter() {
+        return new LogFetchRequest(namespace, podName, tailLines, sinceSeconds, previous, null,
+            keywords, startTime, endTime, container);
+    }
 }
