@@ -129,6 +129,9 @@ public class PodsService {
         if (podName == null || podName.isBlank()) {
             throw new IllegalArgumentException("Pod name is required");
         }
+        podName = InputUtils.normalizeInput(podName);
+        InputUtils.validateK8sName(normalizedNamespace, "namespace");
+        InputUtils.validateK8sName(podName, "pod name");
 
         LOG.infof("Describing pod=%s in namespace=%s (sections=%s)",
             podName, normalizedNamespace, sections);

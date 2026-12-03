@@ -17,6 +17,7 @@ import io.fabric8.kubernetes.api.model.PodSpec;
 import io.fabric8.kubernetes.api.model.PodStatus;
 import io.fabric8.kubernetes.api.model.ResourceRequirements;
 import io.fabric8.kubernetes.client.KubernetesClient;
+import io.quarkiverse.mcp.server.McpException;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.streamshub.mcp.common.dto.PodSummaryResponse;
@@ -117,6 +118,12 @@ class PodsServiceTest {
     void testDescribePodNullNamespaceThrows() {
         assertThrows(IllegalArgumentException.class, () ->
             podsService.describePod(null, "my-pod"));
+    }
+
+    @Test
+    void testDescribePodInvalidNamesThrowInvalidParams() {
+        assertThrows(McpException.class, () -> podsService.describePod("Bad_NS", "my-pod"));
+        assertThrows(McpException.class, () -> podsService.describePod("kafka", "Bad_Pod"));
     }
 
     @Test

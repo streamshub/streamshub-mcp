@@ -99,6 +99,19 @@ class KafkaConnectServiceTest {
     }
 
     /**
+     * Verify pods and logs reject an invalid connect name or namespace as INVALID_PARAMS.
+     */
+    @Test
+    void testGetConnectPodsAndLogsRejectInvalidNames() {
+        io.streamshub.mcp.common.dto.LogCollectionParams params =
+            io.streamshub.mcp.common.dto.LogCollectionParams.builder(200).build();
+
+        assertThrows(McpException.class, () -> connectService.getConnectPods("kafka", "Bad_Name"));
+        assertThrows(McpException.class, () -> connectService.getConnectPods("Bad_NS", "my-connect"));
+        assertThrows(McpException.class, () -> connectService.getConnectLogs("kafka", "Bad_Name", params));
+    }
+
+    /**
      * Verify logs returns empty when no pods are found.
      */
     @Test

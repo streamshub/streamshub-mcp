@@ -16,7 +16,7 @@ Returns paginated results.
 *Parameters:*
 
 * `clusterName` (required) -- Name of the Kafka cluster
-* `namespace` (optional) -- Kubernetes namespace
+* `namespace` (optional) -- Kubernetes namespace. See the ambiguity note below.
 * `limit` (optional) -- Maximum number of topics to return per page (default: 100)
 * `offset` (optional) -- Zero-based offset for pagination (default: 0)
 * `nameFilter` (optional) -- Prefix or glob match on topic name. A value with no wildcard matches names that start with it; `*` matches any sequence and `?` any single character (for example, `orders-*`). Case-sensitive.
@@ -25,6 +25,8 @@ Returns paginated results.
 Filters are applied across all matching topics before pagination, so `total` and `has_more` reflect the filtered set.
 
 When the cluster has no topics and no Kafka cluster named `clusterName` exists (in `namespace`, or in any namespace when it is omitted), the call fails with a `RESOURCE_NOT_FOUND` error instead of returning an empty list. A cluster that exists but has no topics, or whose topics all miss the filters, returns an empty list.
+
+When `namespace` is omitted and Kafka clusters named `clusterName` exist in several namespaces, the call fails with an `AMBIGUOUS` error (`-32602`, candidates in `error.data.candidates`) instead of merging their results; pass `namespace` to choose one. For topics the candidates are the namespaces that hold the cluster's KafkaTopics (the Topic Operator can watch another namespace), or the Kafka namespaces when there are none.
 
 *Returns:* Paginated list of topics with name, configuration, partitions, replicas, status, a `managed` flag (`false` when annotated `strimzi.io/managed=false`), and pagination metadata
 
@@ -72,6 +74,8 @@ List KafkaNodePools for a cluster showing roles, replicas, and storage configura
 
 When no node pools match and no Kafka cluster named `clusterName` exists, the call fails with a `RESOURCE_NOT_FOUND` error instead of returning an empty list.
 
+When `namespace` is omitted and Kafka clusters named `clusterName` exist in several namespaces, the call fails with an `AMBIGUOUS` error (`-32602`, candidates in `error.data.candidates`) instead of merging their results; pass `namespace` to choose one.
+
 *Returns:* List of node pools with name, roles (broker/controller), replica counts, and storage configuration
 
 .Example
@@ -87,7 +91,7 @@ Get detailed information about a specific KafkaNodePool including roles, replica
 
 * `clusterName` (required) -- Name of the Kafka cluster
 * `nodePoolName` (required) -- Name of the node pool
-* `namespace` (optional) -- Kubernetes namespace
+* `namespace` (optional) -- Kubernetes namespace. When omitted and a node pool with that name (of that cluster) exists in several namespaces, the call fails with an `AMBIGUOUS` error that lists them instead of returning the first match.
 
 *Returns:* Detailed node pool information including:
 
@@ -110,7 +114,7 @@ Get pod information for a specific KafkaNodePool.
 
 * `clusterName` (required) -- Name of the Kafka cluster
 * `nodePoolName` (required) -- Name of the node pool
-* `namespace` (optional) -- Kubernetes namespace
+* `namespace` (optional) -- Kubernetes namespace. When omitted and a node pool with that name (of that cluster) exists in several namespaces, the call fails with an `AMBIGUOUS` error that lists them.
 
 *Returns:* List of pods in the node pool with status, readiness, and resource usage
 

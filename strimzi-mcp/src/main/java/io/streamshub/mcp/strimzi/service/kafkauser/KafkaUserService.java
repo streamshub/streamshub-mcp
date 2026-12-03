@@ -61,6 +61,9 @@ public class KafkaUserService {
     private static final String WILDCARD_RESOURCE_NAME = "*";
     private static final String WATCHED_NAMESPACE_HINT =
         "KafkaUsers can live in the User Operator's watched namespace; omit namespace to search all namespaces.";
+    private static final String AMBIGUOUS_HINT =
+        "KafkaUsers can live in the User Operator's watched namespace, so the namespaces listed are those"
+            + " of the cluster's KafkaUsers when it has any.";
     private static final String PREFIX_PATTERN_TYPE = "prefix";
     private static final String CLUSTER_RESOURCE_TYPE = "cluster";
     /**
@@ -88,21 +91,27 @@ public class KafkaUserService {
         String ns = InputUtils.normalizeInput(namespace);
         String cluster = InputUtils.normalizeInput(clusterName);
 
+        InputUtils.validateK8sName(cluster, "cluster name");
+        InputUtils.validateK8sName(ns, "namespace");
+
         LOG.infof("Listing KafkaUsers (namespace=%s, cluster=%s)",
             ns != null ? ns : "all", cluster != null ? cluster : "all");
 
         List<KafkaUser> users;
+        List<String> clusterNamespaces = null;
         if (cluster != null) {
             if (ns != null) {
                 users = k8sService.queryResourcesByLabel(
                     KafkaUser.class, ns, ResourceLabels.STRIMZI_CLUSTER_LABEL, cluster);
             } else {
+                clusterNamespaces = KafkaClusterChecks.findClusterNamespaces(k8sService, cluster);
                 users = k8sService.queryResourcesByLabelInAnyNamespace(
                     KafkaUser.class, ResourceLabels.STRIMZI_CLUSTER_LABEL, cluster);
+                KafkaClusterChecks.throwIfAmbiguous(clusterNamespaces, cluster, users, AMBIGUOUS_HINT);
             }
             if (users.isEmpty()) {
                 KafkaClusterChecks.requireClusterExists(k8sService, ns, cluster,
-                    ns != null ? WATCHED_NAMESPACE_HINT : null);
+                    ns != null ? WATCHED_NAMESPACE_HINT : null, clusterNamespaces);
             }
         } else {
             if (ns != null) {
@@ -178,16 +187,19 @@ public class KafkaUserService {
             ns != null ? ns : "all", cluster, effectiveResourceType);
 
         List<KafkaUser> users;
+        List<String> clusterNamespaces = null;
         if (ns != null) {
             users = k8sService.queryResourcesByLabel(
                 KafkaUser.class, ns, ResourceLabels.STRIMZI_CLUSTER_LABEL, cluster);
         } else {
+            clusterNamespaces = KafkaClusterChecks.findClusterNamespaces(k8sService, cluster);
             users = k8sService.queryResourcesByLabelInAnyNamespace(
                 KafkaUser.class, ResourceLabels.STRIMZI_CLUSTER_LABEL, cluster);
+            KafkaClusterChecks.throwIfAmbiguous(clusterNamespaces, cluster, users, AMBIGUOUS_HINT);
         }
         if (users.isEmpty()) {
             KafkaClusterChecks.requireClusterExists(k8sService, ns, cluster,
-                ns != null ? WATCHED_NAMESPACE_HINT : null);
+                ns != null ? WATCHED_NAMESPACE_HINT : null, clusterNamespaces);
         }
 
         Map<String, Map<String, TreeSet<String>>> allowed = new TreeMap<>();

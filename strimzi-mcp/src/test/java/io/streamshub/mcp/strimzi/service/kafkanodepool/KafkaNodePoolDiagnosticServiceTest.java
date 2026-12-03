@@ -8,9 +8,14 @@ import io.fabric8.kubernetes.api.model.PersistentVolumeClaim;
 import io.fabric8.kubernetes.api.model.PersistentVolumeClaimBuilder;
 import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.client.KubernetesClient;
+import io.quarkiverse.mcp.server.Elicitation;
+import io.quarkiverse.mcp.server.ElicitationResponse;
+import io.quarkiverse.mcp.server.InputResponses;
 import io.quarkiverse.mcp.server.McpException;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
+import io.streamshub.mcp.common.dto.error.McpErrorCategory;
+import io.streamshub.mcp.common.dto.error.McpErrorData;
 import io.streamshub.mcp.strimzi.dto.kafkanodepool.KafkaNodePoolDiagnosticReport;
 import io.streamshub.mcp.strimzi.dto.kafkanodepool.KafkaNodePoolPvcStatus;
 import io.streamshub.mcp.strimzi.service.KubernetesMockHelper;
@@ -75,6 +80,60 @@ class KafkaNodePoolDiagnosticServiceTest {
         assertThrows(McpException.class, () ->
             diagnosticService.diagnose(NAMESPACE, "nonexistent", CLUSTER_NAME, null, null,
                 null, null, null, null));
+    }
+
+    /**
+     * Verify diagnose without a namespace reports AMBIGUOUS (the trigger for namespace elicitation)
+     * when the node pool name exists in two namespaces, instead of diagnosing the first match.
+     */
+    @Test
+    void testThrowsAmbiguousWhenNodePoolNameExistsInTwoNamespaces() {
+        KafkaNodePool other = new KafkaNodePoolBuilder(readyNodePool())
+            .editMetadata().withNamespace("kafka-2").endMetadata()
+            .build();
+        KubernetesMockHelper.setupResourceQuery(kubernetesClient, KafkaNodePool.class,
+            List.of(readyNodePool(), other));
+
+        McpException ex = assertThrows(McpException.class, () ->
+            diagnosticService.diagnose(null, POOL_NAME, null, null, null,
+                null, null, null, null));
+
+        McpErrorData data = (McpErrorData) ex.getData();
+        assertEquals(McpErrorCategory.AMBIGUOUS, data.category());
+        assertEquals(List.of(NAMESPACE, "kafka-2"), data.candidates());
+    }
+
+    /**
+     * Verify that a client able to elicit the namespace gets the diagnosis of the chosen pool when the
+     * node pool name exists in two namespaces.
+     */
+    @Test
+    void testElicitedNamespaceResolvesAmbiguousNodePool() {
+        KafkaNodePool other = new KafkaNodePoolBuilder(readyNodePool())
+            .editMetadata().withNamespace("kafka-2").endMetadata()
+            .build();
+        KubernetesMockHelper.setupResourceQuery(kubernetesClient, KafkaNodePool.class,
+            List.of(readyNodePool(), other));
+
+        Elicitation elicitation = Mockito.mock(Elicitation.class);
+        Mockito.when(elicitation.isServerInitiatedRequestSupported()).thenReturn(false);
+        Mockito.when(elicitation.isFormModeSupported()).thenReturn(true);
+        InputResponses responses = Mockito.mock(InputResponses.class);
+        Mockito.when(responses.has("namespace")).thenReturn(true);
+        Mockito.when(elicitation.inputResponses()).thenReturn(responses);
+        ElicitationResponse response = Mockito.mock(ElicitationResponse.class);
+        Mockito.when(responses.getElicitationResponse("namespace")).thenReturn(response);
+        Mockito.when(response.actionAccepted()).thenReturn(true);
+        ElicitationResponse.Content content = Mockito.mock(ElicitationResponse.Content.class);
+        Mockito.when(response.content()).thenReturn(content);
+        Mockito.when(content.getString("namespace")).thenReturn(NAMESPACE);
+
+        KafkaNodePoolDiagnosticReport report = diagnosticService.diagnose(
+            null, POOL_NAME, null, null, null, null, elicitation, null, null);
+
+        assertNotNull(report.nodePool());
+        assertEquals(NAMESPACE, report.nodePool().namespace());
+        assertTrue(report.stepsCompleted().contains("node_pool"));
     }
 
     /**
