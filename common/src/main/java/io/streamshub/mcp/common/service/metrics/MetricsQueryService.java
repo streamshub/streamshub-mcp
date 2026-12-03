@@ -32,6 +32,12 @@ public class MetricsQueryService {
     private static final Logger LOG = Logger.getLogger(MetricsQueryService.class);
     private static final int SECONDS_PER_MINUTE = 60;
 
+    /**
+     * Most points per series a range query may return. Prometheus (and Thanos) reject a query whose
+     * range divided by its step exceeds this, so such a query is refused before it is sent.
+     */
+    static final long MAX_POINTS_PER_SERIES = 11_000;
+
     @Inject
     Instance<MetricsProvider> metricsProviderInstance;
 
@@ -213,7 +219,7 @@ public class MetricsQueryService {
                         + durationMinutes + " minutes requested)");
             }
 
-            int step = stepSeconds != null ? stepSeconds : defaultStepSeconds;
+            int step = resolveStep(stepSeconds, start, end);
             return MetricsQueryParams.range(metricNames, labelMatchers, podTargets, start, end, step, maxSamples);
         }
 
@@ -225,11 +231,41 @@ public class MetricsQueryService {
             }
             Instant end = Instant.now();
             Instant start = end.minusSeconds((long) rangeMinutes * SECONDS_PER_MINUTE);
-            int step = stepSeconds != null ? stepSeconds : defaultStepSeconds;
+            int step = resolveStep(stepSeconds, start, end);
             return MetricsQueryParams.range(metricNames, labelMatchers, podTargets, start, end, step, maxSamples);
         }
 
         // Instant query
         return MetricsQueryParams.instant(metricNames, labelMatchers, podTargets, maxSamples);
+    }
+
+    /**
+     * Returns the range query step: {@code stepSeconds}, or {@code mcp.metrics.default-step-seconds}
+     * when it is null. Rejects a step that is not positive, or that gives more than
+     * {@value #MAX_POINTS_PER_SERIES} points per series over the range (the Prometheus limit), naming
+     * the smallest step that fits.
+     *
+     * @param stepSeconds the requested step, or null for the default
+     * @param start       the range start
+     * @param end         the range end
+     * @return the step in seconds
+     */
+    private int resolveStep(final Integer stepSeconds, final Instant start, final Instant end) {
+        int step = stepSeconds != null ? stepSeconds : defaultStepSeconds;
+        if (step <= 0) {
+            throw McpErrors.invalidParams("stepSeconds must be a positive integer, got: " + step);
+        }
+        // Whole epoch seconds, as PrometheusMetricsProvider sends them
+        long rangeSeconds = end.getEpochSecond() - start.getEpochSecond();
+        long points = rangeSeconds / step;
+        if (points > MAX_POINTS_PER_SERIES) {
+            // Smallest step s with rangeSeconds / s <= MAX_POINTS_PER_SERIES (integer division, as Prometheus does).
+            long minStep = rangeSeconds / (MAX_POINTS_PER_SERIES + 1) + 1;
+            throw McpErrors.invalidParams(String.format(
+                "stepSeconds=%d gives %d points per series over a %d-minute range; Prometheus allows at most"
+                    + " %d. Use stepSeconds of at least %d, or a shorter range.",
+                step, points, rangeSeconds / SECONDS_PER_MINUTE, MAX_POINTS_PER_SERIES, minStep));
+        }
+        return step;
     }
 }

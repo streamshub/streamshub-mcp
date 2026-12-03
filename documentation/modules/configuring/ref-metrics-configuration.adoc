@@ -13,7 +13,7 @@ Choose how the server collects metrics from your Kafka cluster.
 |Property |Default |Description
 
 |`mcp.metrics.provider` |`streamshub-pod-scraping` |Metrics provider: `streamshub-pod-scraping` or `streamshub-prometheus`
-|`mcp.metrics.default-step-seconds` |`60` |Default query resolution in seconds
+|`mcp.metrics.default-step-seconds` |`60` |Default query resolution in seconds. A range query may have at most 11,000 points per series (range in seconds divided by the step), the Prometheus limit; with the default step that allows a range of up to 7.6 days
 |`mcp.metrics.max-samples` |`10000` |Maximum number of samples returned for each metric name in a query. The limit applies to every metric separately, so one high-cardinality metric cannot crowd out the others. When any metric reaches the limit its samples are truncated, and the response then carries `truncated: true` and a message that the data is incomplete.
 |`mcp.metrics.max-range-minutes` |`10080` |Maximum time range for metrics queries in minutes. Default is 7 days. Queries exceeding this range are rejected with an error.
 |===

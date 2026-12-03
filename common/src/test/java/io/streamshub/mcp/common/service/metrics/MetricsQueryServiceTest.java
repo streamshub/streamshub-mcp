@@ -4,11 +4,15 @@
  */
 package io.streamshub.mcp.common.service.metrics;
 
+import io.quarkiverse.mcp.server.McpException;
+import io.streamshub.mcp.common.dto.error.McpErrorCategory;
+import io.streamshub.mcp.common.dto.error.McpErrorData;
 import io.streamshub.mcp.common.dto.metrics.MetricSample;
 import io.streamshub.mcp.common.dto.metrics.MetricsQueryParams;
 import io.streamshub.mcp.common.dto.metrics.PodTarget;
 import jakarta.enterprise.inject.Instance;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -150,6 +154,86 @@ class MetricsQueryServiceTest {
         assertEquals(30, params.stepSeconds());
         assertEquals(1, params.podTargets().size());
         assertEquals("pod", params.podTargets().get(0).podName());
+    }
+
+    @Test
+    @DisplayName("A step that gives more than 11,000 points is rejected with the smallest step that fits")
+    void testQueryMetricsStepTooSmallForRelativeRangeThrowsInvalidParamsNamingMinimumStep() {
+        List<PodTarget> targets = List.of(PodTarget.of("ns", "pod"));
+        List<String> metrics = List.of("metric_a");
+
+        McpException ex = assertThrows(McpException.class,
+            () -> metricsQueryService.queryMetrics(targets, Map.of(), metrics, 10080, null, null, 1));
+
+        assertEquals(McpErrorCategory.INVALID_PARAMS, ((McpErrorData) ex.getData()).category());
+        assertEquals("stepSeconds=1 gives 604800 points per series over a 10080-minute range; Prometheus allows"
+            + " at most 11000. Use stepSeconds of at least 55, or a shorter range.", ex.getMessage());
+        verify(metricsProvider, never()).queryMetrics(any(MetricsQueryParams.class));
+    }
+
+    @Test
+    @DisplayName("The smallest step named in the error is accepted for the same range")
+    void testQueryMetricsMinimumStepForMaximumRangeIsAccepted() {
+        when(metricsProvider.queryMetrics(any(MetricsQueryParams.class))).thenReturn(List.of());
+
+        metricsQueryService.queryMetrics(List.of(PodTarget.of("ns", "pod")), Map.of(), List.of("metric_a"),
+            10080, null, null, 55);
+
+        verify(metricsProvider).queryMetrics(any(MetricsQueryParams.class));
+    }
+
+    @Test
+    @DisplayName("Exactly 11,000 points per series is accepted, one more is rejected")
+    void testQueryMetricsAbsoluteRangeAtPointLimitAcceptsBoundary() {
+        when(metricsProvider.queryMetrics(any(MetricsQueryParams.class))).thenReturn(List.of());
+        List<PodTarget> targets = List.of(PodTarget.of("ns", "pod"));
+        List<String> metrics = List.of("metric_a");
+        // 11,000 points at a 30 s step: 330,000 s = 5,500 minutes, within the 7-day range limit.
+        String start = "2026-12-01T00:00:00Z";
+
+        metricsQueryService.queryMetrics(targets, Map.of(), metrics, null, start, "2026-12-04T19:40:00Z", 30);
+        McpException ex = assertThrows(McpException.class, () -> metricsQueryService.queryMetrics(
+            targets, Map.of(), metrics, null, start, "2026-12-04T19:40:30Z", 30));
+
+        verify(metricsProvider).queryMetrics(any(MetricsQueryParams.class));
+        assertTrue(ex.getMessage().contains("Use stepSeconds of at least 31"), ex.getMessage());
+    }
+
+    @Test
+    @DisplayName("Sub-second endpoints count whole epoch seconds, as the Prometheus provider sends them")
+    void testQueryMetricsSubSecondEndpointsUseEpochSeconds() {
+        when(metricsProvider.queryMetrics(any(MetricsQueryParams.class))).thenReturn(List.of());
+        List<PodTarget> targets = List.of(PodTarget.of("ns", "pod"));
+        List<String> metrics = List.of("metric_a");
+        // Epoch seconds: 330,000 (11,000 points at 30 s) although the instants are 330,000.9 s apart.
+        metricsQueryService.queryMetrics(targets, Map.of(), metrics, null,
+            "2026-12-01T00:00:00.9Z", "2026-12-04T19:40:00.8Z", 30);
+        // Epoch seconds: 330,030 (11,001 points), although the instants are only 330,029.9 s apart.
+        McpException ex = assertThrows(McpException.class, () -> metricsQueryService.queryMetrics(
+            targets, Map.of(), metrics, null, "2026-12-01T00:00:00.9Z", "2026-12-04T19:40:30.8Z", 30));
+
+        verify(metricsProvider).queryMetrics(any(MetricsQueryParams.class));
+        assertTrue(ex.getMessage().contains("gives 11001 points"), ex.getMessage());
+    }
+
+    @Test
+    @DisplayName("The default step is accepted over the maximum range")
+    void testQueryMetricsDefaultStepOverMaximumRangeIsAccepted() {
+        when(metricsProvider.queryMetrics(any(MetricsQueryParams.class))).thenReturn(List.of());
+
+        metricsQueryService.queryMetrics(List.of(PodTarget.of("ns", "pod")), Map.of(), List.of("metric_a"),
+            10080, null, null, null);
+
+        verify(metricsProvider).queryMetrics(any(MetricsQueryParams.class));
+    }
+
+    @Test
+    @DisplayName("A step that is not positive is rejected")
+    void testQueryMetricsZeroStepThrowsInvalidParams() {
+        McpException ex = assertThrows(McpException.class, () -> metricsQueryService.queryMetrics(
+            List.of(PodTarget.of("ns", "pod")), Map.of(), List.of("metric_a"), 60, null, null, 0));
+
+        assertEquals("stepSeconds must be a positive integer, got: 0", ex.getMessage());
     }
 
     @Test

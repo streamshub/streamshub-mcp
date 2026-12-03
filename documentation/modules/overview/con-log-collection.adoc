@@ -42,7 +42,7 @@ A custom filter that cannot be applied is ignored, and the logs come back unfilt
 
 * A filter longer than 200 characters is ignored by every log provider.
 * With the Kubernetes provider, a filter that is not valid RE2 syntax, is too complex (large nested counted repetitions) or takes longer than about one second to match is ignored too.
-With the Loki provider, Loki rejects such a filter and the log tool fails with a `Bad Request, status code 400` error (see the log collection troubleshooting).
+With the Loki provider, Loki rejects such a filter and the log tool fails with a `Bad Request, status code 400` error that carries Loki's parse error (see the log collection troubleshooting).
 With the OpenSearch provider, the filter is an OpenSearch `regexp` query on single words, which has its own syntax.
 
 NOTE: The OpenSearch provider runs the shortcuts as an OpenSearch `regexp` query on the words (analyzed terms) of the message field, with term patterns that follow the same rule: the word `error` or `fatal` (plus `warn` or `warning` for `warnings`), or a word that ends with `error` or `exception`.
@@ -71,3 +71,12 @@ With `filter` or `keywords`, searches only the last `mcp.log.loki.filter-lookbac
 |Without `filter` or `keywords`, returns the newest `tailLines` lines regardless of age.
 With `filter` or `keywords`, searches only the last `mcp.log.opensearch.filter-lookback` (default 1 hour) and adds a note about it to `warnings`.
 |===
+
+== Pods whose logs cannot be read
+
+When the logs of some pods cannot be read, the log tools return the logs of the other pods, count the failed pods in `failed_pods`, and add a `warnings` entry for each distinct reason.
+A reason that applies to several pods is reported once, with the pods it hit: `Failed to retrieve logs from 3 pods (my-cluster-broker-0, my-cluster-broker-1, my-cluster-broker-2): <reason>`.
+In `logs`, each failed pod keeps its `=== Pod: <name> ===` header with `(logs unavailable: <reason>)`, or `(logs unavailable: same error as pod <name>)` when an earlier pod failed for the same reason.
+
+When no pod could be read, the tool fails with `Failed to retrieve logs from all <n> pods (<pods>): <reason>`.
+For the Loki and OpenSearch providers, the reason includes the backend's own error message from the response body, cut to one line of at most 300 characters, for example `Loki query failed: Bad Request, status code 400: max entries limit per query exceeded, limit > max_entries_limit (5001 > 5000)`.

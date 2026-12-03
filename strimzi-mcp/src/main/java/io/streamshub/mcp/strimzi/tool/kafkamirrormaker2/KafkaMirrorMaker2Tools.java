@@ -46,7 +46,6 @@ import java.util.List;
 @WrapBusinessError(value = Exception.class, unless = {ToolCallException.class, McpException.class})
 public class KafkaMirrorMaker2Tools {
 
-    private static final int SECONDS_PER_MINUTE = 60;
 
     @Inject
     KafkaMirrorMaker2Service mirrorMakerService;
@@ -224,7 +223,7 @@ public class KafkaMirrorMaker2Tools {
         LogCollectionParams options = LogCollectionParams.builder(tailLines != null ? tailLines : defaultTailLines)
             .filter(filter)
             .keywords(keywords)
-            .sinceSeconds(sinceMinutes != null ? sinceMinutes * SECONDS_PER_MINUTE : null)
+            .sinceMinutes(sinceMinutes)
             .startTime(startTime)
             .endTime(endTime)
             .previous(Boolean.TRUE.equals(previous))

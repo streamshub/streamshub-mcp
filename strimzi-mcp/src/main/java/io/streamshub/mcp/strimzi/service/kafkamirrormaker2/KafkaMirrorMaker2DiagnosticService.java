@@ -123,7 +123,7 @@ public class KafkaMirrorMaker2DiagnosticService extends BaseDiagnosticService {
         DiagnosticHelper.checkCancellation(cancellation);
 
         // === Phase 2: Deep investigation (always gather all for MM2) ===
-        Integer sinceSeconds = sinceMinutes != null ? sinceMinutes * 60 : null;
+        Integer sinceSeconds = LogCollectionParams.toSeconds(sinceMinutes);
 
         KafkaMirrorMaker2LogsResponse logs = gatherLogs(
             resolvedNs, name, sinceSeconds, completed, failed);

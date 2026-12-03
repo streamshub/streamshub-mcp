@@ -141,16 +141,17 @@ Do not enable it when your applications log JSON themselves and the collector sh
 
 == Loki query fails with status code 400
 
-*Symptom:* A log tool fails with an error that contains `Loki query failed for pod <namespace>/<pod>: Bad Request, status code 400`.
+*Symptom:* A log tool fails with an error that contains `Loki query failed: Bad Request, status code 400:` followed by Loki's reason.
 
 *Cause:* Loki rejected the query.
-The MCP server does not pass on Loki's reason, so check these causes:
+The reason after the status code is Loki's own message, cut to one line of at most 300 characters.
+Common reasons (Loki's wording may differ between versions):
 
-* The time window is longer than the backend's `max_query_length` limit (Loki default `721h`).
-Loki's own message is `the query time range exceeds the limit (query length: ..., limit: ...)`.
+* `the query time range exceeds the limit (query length: ..., limit: ...)`: the time window is longer than the backend's `max_query_length` limit (Loki default `721h`).
 This happens when `mcp.log.loki.max-lookback` is above the limit, for calls without `filter`, `keywords` or a time range.
 It also happens when a call asks for a longer window with `sinceMinutes` or `startTime`/`endTime`: the server does not shorten a window that the call gives.
-* A custom `filter` regex uses syntax that the RE2 engine of Loki does not support, such as a lookahead `(?=...)` or a backreference.
+* `max entries limit per query exceeded, limit > max_entries_limit (5001 > 5000)`: `tailLines` is at or above Loki's `max_entries_limit_per_query` (default `5000`). The server asks Loki for `tailLines + 1` lines.
+* `parse error ...`: a custom `filter` regex uses syntax that the RE2 engine of Loki does not support, such as a lookahead `(?=...)` or a backreference.
 
 *Solution:*
 
@@ -162,6 +163,7 @@ kubectl -n streamshub-mcp set env deployment/streamshub-mcp-strimzi \
   MCP_LOG_LOKI_MAX_LOOKBACK=168h
 ----
 * Ask for a shorter window, or raise `max_query_length` in the Loki limits configuration.
+* Pass a `tailLines` below `max_entries_limit_per_query`, or raise that limit in the Loki limits configuration.
 * Rewrite the `filter` regex without lookarounds or backreferences.
 
 == Log filter is ignored

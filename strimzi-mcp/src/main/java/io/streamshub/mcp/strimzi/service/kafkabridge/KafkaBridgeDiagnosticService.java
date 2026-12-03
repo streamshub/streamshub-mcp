@@ -135,7 +135,7 @@ public class KafkaBridgeDiagnosticService extends BaseDiagnosticService {
         KafkaBridgeLogsResponse logs = null;
         if (areas.logs) {
             logs = gatherLogs(resolvedNs, name,
-                sinceMinutes != null ? sinceMinutes * 60 : null, completed, failed);
+                LogCollectionParams.toSeconds(sinceMinutes), completed, failed);
             DiagnosticHelper.sendProgress(progress, ++stepIndex, totalSteps,
                 logs != null ? "Collected KafkaBridge logs" : "Failed to collect logs");
             DiagnosticHelper.checkCancellation(cancellation);

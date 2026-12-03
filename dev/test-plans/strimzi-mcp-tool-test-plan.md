@@ -2246,10 +2246,46 @@ Parameters: { "clusterName": "mcp-cluster", "filter": "(INFO)\\1", "tailLines": 
 (The JSON value is `(INFO)\\1`, which is the regex `(INFO)\1`, a backreference.)
 
 **Expected:**
-- [ ] `[OpenShift]` `[kind]` with the Loki provider (both environments' default): a failed tool response that names `Bad Request, status code 400`, no stack trace. Loki rejects the RE2-invalid regex
+- [ ] `[OpenShift]` `[kind]` with the Loki provider (both environments' default): a failed tool response `Failed to retrieve logs from all <n> pods (<pod names>): Loki query failed: Bad Request, status code 400: <Loki's parse error>`, no stack trace, the reason given once (not once per pod). Loki rejects the RE2-invalid regex
 - [ ] With the Kubernetes log provider (`mcp.log.provider` unset): success with unfiltered lines and a `warnings` entry that starts with `Filter ignored: the filter is not a valid RE2 regular expression`
 - [ ] A lookbehind such as `(?<=a)b` behaves the same way
 - [ ] With the Kubernetes log provider, the filter `(?:.{0,400}){0,400}x` returns promptly with unfiltered lines and a `warnings` entry that starts with `Filter ignored: the filter is too complex`
+
+### T16.7 - Loki rejects a query: backend reason, reported once
+
+```
+Tool: get_kafka_cluster_logs
+Parameters: { "clusterName": "mcp-cluster", "namespace": "strimzi-kafka", "tailLines": 5000, "sinceMinutes": 60 }
+```
+
+**Expected:**
+- [ ] `[OpenShift]` `[kind]` with the Loki provider: a failed tool response that starts `Failed to retrieve logs from all <n> pods (<pod names>): Loki query failed: Bad Request, status code 400: ` followed by Loki's reason, such as `max entries limit per query exceeded ...` (Loki's default `max_entries_limit_per_query` is 5000; SKIP if the Loki instance raised it)
+- [ ] The Loki reason appears once in the message, not once per pod; no stack trace or Java class name
+- [ ] With the Kubernetes log provider: success (no Loki limit)
+
+### T16.8 - Metrics range above 11,000 points per series
+
+```
+Tool: get_kafka_metrics
+Parameters: { "clusterName": "mcp-cluster", "namespace": "strimzi-kafka", "category": "resources", "rangeMinutes": 10080, "stepSeconds": 1 }
+```
+
+**Expected:**
+- [ ] JSON-RPC error `-32602`, `error.data.category` `INVALID_PARAMS`, message `stepSeconds=1 gives 604800 points per series over a 10080-minute range; Prometheus allows at most 11000. Use stepSeconds of at least 55, or a shorter range.`
+- [ ] Same with any metrics provider (the check runs before the provider)
+- [ ] Same call with `"stepSeconds": 55` succeeds; with `"stepSeconds": 0` fails with `stepSeconds must be a positive integer, got: 0`
+- [ ] `diagnose_kafka_metrics { "clusterName": "mcp-cluster", "namespace": "strimzi-kafka", "rangeMinutes": 10080, "stepSeconds": 1 }` succeeds and lists every metric category step in `steps_failed` with that message as the reason
+
+### T16.9 - Very large sinceMinutes
+
+```
+Tool: get_kafka_cluster_logs
+Parameters: { "clusterName": "mcp-cluster", "namespace": "strimzi-kafka", "sinceMinutes": 40000000, "tailLines": 5 }
+```
+
+**Expected:**
+- [ ] With the Kubernetes log provider: success with the newest lines (40,000,000 minutes overflowed `int` seconds and became a negative window before; it is now capped at about 68 years)
+- [ ] `[OpenShift]` `[kind]` with the Loki provider: a failed tool response whose reason is Loki's time-range limit message (such as `the query time range exceeds the limit ...`, see the Loki 400 troubleshooting), not a negative-window error
 
 ---
 

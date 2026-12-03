@@ -142,9 +142,45 @@ class LogCollectionServiceTest {
         LogQueryException ex = assertThrows(LogQueryException.class, () ->
             logCollectionService.collectLogs("kafka", List.of(pod1, pod2), options));
 
-        assertTrue(ex.getMessage().contains("Failed to retrieve logs from all 2 pods"));
-        assertTrue(ex.getMessage().contains("pod-1"));
-        assertTrue(ex.getMessage().contains("pod-2"));
+        assertTrue(ex.getMessage().startsWith("Failed to retrieve logs from all 2 pods (pod-1, pod-2): "),
+            ex.getMessage());
+    }
+
+    @Test
+    @DisplayName("testCollectLogsSameFailureOnEveryPodThrowsOneReasonNamingAllPods")
+    void testCollectLogsSameFailureOnEveryPodThrowsOneReasonNamingAllPods() {
+        String reason = "Loki query failed: Bad Request, status code 400: max entries limit per query exceeded";
+        when(kubernetesClient.pods()).thenThrow(new IllegalStateException(reason));
+        List<Pod> pods = List.of(createSimplePod("pod-1"), createSimplePod("pod-2"), createSimplePod("pod-3"));
+
+        LogQueryException ex = assertThrows(LogQueryException.class, () ->
+            logCollectionService.collectLogs("kafka", pods, LogCollectionParams.builder(100).build()));
+
+        assertEquals("Failed to retrieve logs from all 3 pods (pod-1, pod-2, pod-3): " + reason, ex.getMessage());
+    }
+
+    @Test
+    @DisplayName("testCollectLogsSameFailureOnSomePodsReportsOneWarningForThesePods")
+    void testCollectLogsSameFailureOnSomePodsReportsOneWarningForThesePods() {
+        String reason = "OpenSearch query failed: Service Unavailable, status code 503";
+        PodResource healthy = stubPodResource("pod-1");
+        when(healthy.get()).thenReturn(null);
+        PrettyLoggable prettyLoggable = Mockito.mock(PrettyLoggable.class);
+        Mockito.doReturn(prettyLoggable).when(healthy).tailingLines(101);
+        when(prettyLoggable.getLog()).thenReturn("INFO started\n");
+        MixedOperation<Pod, PodList, PodResource> podOp = kubernetesClient.pods();
+        when(podOp.withName("pod-2")).thenThrow(new IllegalStateException(reason));
+        when(podOp.withName("pod-3")).thenThrow(new IllegalStateException(reason));
+
+        PodLogsResult result = logCollectionService.collectLogs("kafka",
+            List.of(createSimplePod("pod-1"), createSimplePod("pod-2"), createSimplePod("pod-3")),
+            LogCollectionParams.builder(100).build());
+
+        assertEquals(2, result.failedPods());
+        assertEquals(List.of("Failed to retrieve logs from 2 pods (pod-2, pod-3): " + reason), result.warnings());
+        assertEquals("=== Pod: pod-1 ===\nINFO started\n"
+            + "=== Pod: pod-2 === (logs unavailable: " + reason + ")\n"
+            + "=== Pod: pod-3 === (logs unavailable: same error as pod pod-2)\n", result.logs());
     }
 
     @Test

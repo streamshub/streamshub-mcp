@@ -11,13 +11,17 @@ import io.streamshub.mcp.metrics.prometheus.dto.PrometheusResponse;
 import io.streamshub.mcp.metrics.prometheus.dto.PrometheusResponse.PrometheusData;
 import io.streamshub.mcp.metrics.prometheus.dto.PrometheusResponse.PrometheusResult;
 import jakarta.enterprise.inject.Instance;
+import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.core.Response;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.lang.reflect.Field;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -219,6 +223,32 @@ class PrometheusMetricsProviderTest {
     }
 
     @Test
+    @DisplayName("A range query Prometheus rejects fails with the error text from the response body")
+    @SuppressWarnings("unchecked")
+    void testQueryMetricsPrometheusRejectsQueryMessageCarriesErrorFromBody() throws Exception {
+        injectMockClient();
+        org.mockito.Mockito.when(prometheusClientInstance.isUnsatisfied()).thenReturn(false);
+        org.mockito.Mockito.when(prometheusClientInstance.get()).thenReturn(prometheusClient);
+        String body = "{\"status\":\"error\",\"errorType\":\"bad_data\",\"error\":\"exceeded maximum"
+            + " resolution of 11,000 points per timeseries. Try decreasing the query resolution (?step=XX)\"}";
+        org.mockito.Mockito.when(prometheusClient.rangeQuery(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString()))
+            .thenThrow(new WebApplicationException("Bad Request, status code 400",
+                Response.status(400).entity(body).build()));
+        Instant end = Instant.parse("2026-12-01T12:00:00Z");
+        MetricsQueryParams params = MetricsQueryParams.range(List.of("test_gauge"), null, null,
+            end.minusSeconds(3600), end, 1, 0);
+
+        MetricsQueryException ex = assertThrows(MetricsQueryException.class,
+            () -> provider.queryMetrics(params));
+
+        assertEquals("Failed to query Prometheus at configured URL: Bad Request, status code 400:"
+            + " exceeded maximum resolution of 11,000 points per timeseries."
+            + " Try decreasing the query resolution (?step=XX)", ex.getMessage());
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void queryMetricsThrowsWhenPrometheusReturnsErrorStatus() throws Exception {
         injectMockClient();
@@ -384,9 +414,10 @@ class PrometheusMetricsProviderTest {
     void rateWindowIsAtLeastFiveMinutesAndTwoSteps() {
         java.time.Instant end = java.time.Instant.parse("2026-01-01T01:00:00Z");
         java.time.Instant start = end.minusSeconds(1800);
-        assertEquals(300, PrometheusMetricsProvider.rateWindowSeconds(
+        assertEquals(300L, PrometheusMetricsProvider.rateWindowSeconds(
             MetricsQueryParams.instant(List.of("c_total"), null, null, 0)));
-        assertEquals(List.of(300, 300, 600, 7200), List.of(1, 60, 300, 3600).stream()
+        assertEquals(List.of(300L, 300L, 600L, 7200L, 4_294_967_294L),
+            List.of(1, 60, 300, 3600, Integer.MAX_VALUE).stream()
             .map(step -> PrometheusMetricsProvider.rateWindowSeconds(
                 MetricsQueryParams.range(List.of("c_total"), null, null, start, end, step, 0)))
             .toList());
