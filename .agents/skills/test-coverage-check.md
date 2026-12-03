@@ -17,7 +17,7 @@ Map source classes to their expected test counterparts:
 | `tool/*Tools.java` | `tool/*ToolsTest.java` |
 | `service/*DiagnosticService.java` | `service/*DiagnosticServiceTest.java` |
 | `prompt/*Prompt.java` | Covered by shared `prompt/PromptTemplateValidationTest.java` (not 1:1) |
-| `resource/template/*Resource.java` | Covered by `tool/McpDiscoveryTest.testResourceTemplateDiscovery()` (not 1:1) |
+| `resource/template/*Resource.java` | Covered by `resource/template/ResourceTemplateReadTest` (`resources/read`, redaction) and `ResourceTemplateEnforcementTest` (not 1:1) |
 | `dto/*Response.java` or `dto/*Report.java` | Serialization test if non-trivial logic |
 | `config/*Constants.java` | Not required unless computed values |
 

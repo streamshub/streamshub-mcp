@@ -52,9 +52,21 @@ Sensitive data is protected by multiple layers:
 * *Credential secrets* are never exposed. The server reads Secrets only for certificate metadata (issuer, expiry) -- never for secret data such as passwords, keys, or tokens.
 * *Environment variable values* are redacted at the source when the variable name names a secret (for example `DB_PASSWORD` or `*_TOKEN`), in every pod `env` section and in the `get_strimzi_operator_config` `config` map. Names, `valueFrom` references and the values of names ending in `_SECRET_NAME`, `_PULL_SECRETS`, `_KEY_NAME`, `_PATH` or `_FILE`, which name a Secret or a file, are kept at the source; in the `config` map, whose keys are the variable names, the log redaction below can still hide such a value.
 * *Operator tools read only operator workloads.* `get_strimzi_operator_pod` describes only Cluster Operator and Entity Operator pods, and `get_strimzi_operator` and `get_strimzi_operator_config` read only Deployments whose pod template carries `strimzi.io/kind=cluster-operator`. Any other pod or Deployment, even one the ServiceAccount can read, is reported as not found.
-* *Log redaction* automatically strips sensitive patterns (tokens, passwords, API keys) and values stored under secret-named keys from tool responses and from the data sent to the client's LLM through Sampling.
+* *Log redaction* automatically strips sensitive patterns (tokens, passwords, API keys) and values stored under secret-named keys from tool responses, from MCP resources (`resources/read`, which do not pass through the tool guardrails), and from the data sent to the client's LLM through Sampling.
 * *Response size limits* truncate large responses to prevent excessive data transfer.
 * *Rate limiting* throttles requests per category to prevent resource exhaustion.
+
+== Prompt injection through cluster data
+
+Logs, Kubernetes events and resource conditions contain text written by workloads and users, so they can contain text that reads like instructions to an LLM.
+Diagnostic tools send this data to the client's LLM through Sampling between `<cluster-data>` and `</cluster-data>` delimiters, and every Sampling system prompt tells the LLM that the delimited text is data and must not be followed as instructions.
+This reduces the risk but cannot rule it out: treat an analysis that recommends an unexpected action with care, and keep the read-only RBAC the server ships with.
+
+== Credentials sent to log and metrics backends
+
+With `auth-mode=sa-token`, the server sends its ServiceAccount token to the configured Loki, OpenSearch or Prometheus URL.
+If that URL uses plain `http`, the server logs a warning on the first request (the request is still sent, because in-cluster `http` backends are common).
+Use an `https` URL wherever the network path is not trusted.
 
 == Production configuration
 

@@ -98,7 +98,8 @@ class OpenShiftBuildDiscoveryTest {
         String message = e.getMessage();
         assertTrue(message.startsWith("Failed to query builds.build.openshift.io by openshift.io/build-config.name="),
             "Unexpected message: " + message);
-        assertTrue(message.endsWith("(403 Forbidden)"), "Unexpected message: " + message);
+        assertTrue(message.endsWith("(403 Forbidden); grant the server's ServiceAccount read access"
+            + " (see the RBAC documentation)"), "Unexpected message: " + message);
         assertFalse(message.contains("system:serviceaccount"), "Service-account name leaked: " + message);
         assertFalse(message.contains("https://"), "Request URL leaked: " + message);
         assertFalse(message.contains("/apis/"), "API path leaked: " + message);

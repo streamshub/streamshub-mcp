@@ -5,7 +5,6 @@
 package io.streamshub.mcp.strimzi.resource.template;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkiverse.mcp.server.CacheScope;
 import io.quarkiverse.mcp.server.Resource;
 import io.quarkiverse.mcp.server.ResourceResponse;
@@ -14,6 +13,7 @@ import io.quarkiverse.mcp.server.ResourceTemplateArg;
 import io.quarkiverse.mcp.server.TextResourceContents;
 import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.dto.kafkatopic.KafkaTopicResponse;
+import io.streamshub.mcp.strimzi.resource.ResourceJson;
 import io.streamshub.mcp.strimzi.service.kafkatopic.KafkaTopicService;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -30,7 +30,7 @@ public class KafkaTopicStatusResource {
     KafkaTopicService topicService;
 
     @Inject
-    ObjectMapper objectMapper;
+    ResourceJson resourceJson;
 
     KafkaTopicStatusResource() {
     }
@@ -49,14 +49,14 @@ public class KafkaTopicStatusResource {
         description = "KafkaTopic status, conditions, and topic"
             + " configuration including partitions and replicas.",
         mimeType = "application/json",
-        cacheControl = @Resource.CacheControl(ttlMs = 30000, cacheScope = CacheScope.PUBLIC)
+        cacheControl = @Resource.CacheControl(ttlMs = 30000, cacheScope = CacheScope.PRIVATE)
     )
     public ResourceResponse getTopicStatus(
         @ResourceTemplateArg(name = "namespace") final String namespace,
         @ResourceTemplateArg(name = "name") final String name
     ) throws JsonProcessingException {
         KafkaTopicResponse topic = topicService.getTopic(namespace, null, name);
-        String json = objectMapper.writeValueAsString(topic);
+        String json = resourceJson.write(topic);
         String uri = StrimziConstants.ResourceUris.topicStatus(namespace, name);
         return new ResourceResponse(TextResourceContents.create(uri, json));
     }

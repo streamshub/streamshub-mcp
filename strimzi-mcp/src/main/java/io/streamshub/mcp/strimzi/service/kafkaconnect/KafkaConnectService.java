@@ -199,7 +199,7 @@ public class KafkaConnectService {
         }
 
         if (connect == null) {
-            throw McpErrors.notFound("KafkaConnect cluster", connectName, namespace);
+            throw McpErrors.notFoundWithListTool("KafkaConnect cluster", connectName, namespace, "list_kafka_connects");
         }
         return connect;
     }

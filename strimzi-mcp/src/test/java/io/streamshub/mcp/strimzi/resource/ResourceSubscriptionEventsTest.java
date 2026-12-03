@@ -10,6 +10,7 @@ import io.fabric8.kubernetes.client.Watcher;
 import io.fabric8.kubernetes.client.WatcherException;
 import io.fabric8.kubernetes.client.dsl.AnyNamespaceOperation;
 import io.fabric8.kubernetes.client.dsl.MixedOperation;
+import io.quarkiverse.mcp.server.CacheScope;
 import io.quarkiverse.mcp.server.ResourceManager;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
@@ -24,13 +25,16 @@ import io.strimzi.api.kafka.model.nodepool.KafkaNodePoolBuilder;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -153,6 +157,10 @@ class ResourceSubscriptionEventsTest {
             assertNotNull(resourceManager.getResource(topologyUri), "topology resource should be registered");
             assertTrue(manager.containsState(statusUri));
             assertTrue(manager.containsState(topologyUri));
+            assertEquals(CacheScope.PRIVATE, resourceManager.getResource(statusUri).cacheControl()
+                .orElseThrow().cacheScope(), "a dynamic resource must not be cached publicly");
+            assertEquals(CacheScope.PRIVATE, resourceManager.getResource(topologyUri).cacheControl()
+                .orElseThrow().cacheScope());
         } finally {
             resourceManager.removeResource(statusUri);
             resourceManager.removeResource(topologyUri);
@@ -295,9 +303,22 @@ class ResourceSubscriptionEventsTest {
     }
 
     @Test
-    void testWatchClosedWithoutErrorKeepsActiveWatches() {
+    @DisplayName("A Kafka watch closed without an error while the server runs is dropped and started again")
+    void testOnCloseWithoutErrorWatchReconnected() {
+        manager.setShuttingDown(false);
+
         kafkaWatcher.getValue().onClose();
 
-        assertEquals(2, manager.watchCount());
+        assertEquals(1, manager.watchCount());
+        await().atMost(Duration.ofSeconds(10)).until(() -> manager.watchCount() == 2);
+        assertEquals(Boolean.TRUE, manager.getWatchHealthState().get("Kafka"));
+    }
+
+    @Test
+    @DisplayName("A watch closed during shutdown is dropped and not started again")
+    void testOnCloseWithoutErrorWhileShuttingDownNotReconnected() {
+        kafkaWatcher.getValue().onClose();
+
+        assertEquals(1, manager.watchCount());
     }
 }

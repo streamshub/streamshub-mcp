@@ -153,7 +153,7 @@ public class KafkaUserService {
         }
 
         if (user == null) {
-            throw McpErrors.notFound("KafkaUser", normalizedName, ns);
+            throw McpErrors.notFoundWithListTool("KafkaUser", normalizedName, ns, "list_kafka_users");
         }
 
         return createUserDetail(user);

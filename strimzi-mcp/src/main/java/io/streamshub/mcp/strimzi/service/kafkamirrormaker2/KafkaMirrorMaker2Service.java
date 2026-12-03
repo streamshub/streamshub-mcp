@@ -197,7 +197,7 @@ public class KafkaMirrorMaker2Service {
         }
 
         if (mm2 == null) {
-            throw McpErrors.notFound("KafkaMirrorMaker2", name, namespace);
+            throw McpErrors.notFoundWithListTool("KafkaMirrorMaker2", name, namespace, "list_kafka_mirror_makers");
         }
         return mm2;
     }

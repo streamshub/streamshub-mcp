@@ -201,7 +201,7 @@ public class OperatorMetricsDiagnosticService extends BaseDiagnosticService {
 
         List<StrimziOperatorResponse> operators = operatorService.listOperators(namespace);
         if (operators.isEmpty()) {
-            throw McpErrors.notFound("Strimzi operator", null, namespace);
+            throw McpErrors.notFoundWithListTool("Strimzi operator", null, namespace, "list_strimzi_operators");
         }
 
         StrimziOperatorResponse result = operators.getFirst();

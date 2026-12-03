@@ -121,6 +121,7 @@ Analyze metrics for mcp-cluster
 
 Runs a multi-step operator metrics diagnostic workflow.
 Analyzes reconciliation, resource, and JVM metrics, correlating with operator logs.
+The operator `status` in the report reflects replica readiness only; JVM pressure such as long garbage collection shows in the JVM metrics and the analysis, not in `status`.
 
 *Parameters:*
 

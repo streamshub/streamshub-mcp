@@ -466,6 +466,9 @@ Shared MCP framework utilities in `common/src/.../service/DiagnosticHelper.java`
 - `putIfNotNull(Map, String, Object)` — conditional map insertion
 - `elicitSelection(Elicitation, message, propertyName, description, options)` — generic single-select Elicitation
 - `extractSamplingText(SamplingResponse)` — safe text extraction from Sampling response
+- Every Sampling request (stateful and MRTR) puts the redacted data between `DATA_START`/`DATA_END`
+  (`<cluster-data>`) and appends `UNTRUSTED_DATA_NOTICE` to the system prompt, so text from logs and events is
+  framed as data, not instructions. Build Sampling requests only through `sendSampling`/`analysisSamplingMrtr`.
 - `MAP_TYPE_REF` — reusable `TypeReference<Map<String, Object>>` for JSON parsing
 
 #### Cancellation Patterns
@@ -636,7 +639,10 @@ public class XxxResource {
 ```
 
 - URI templates use `StrimziConstants.ResourceUris.*` constants — never hardcode URI strings
-- Return serialized JSON strings
+- Serialize the body with `ResourceJson.write(...)` (strimzi `resource/`), never `ObjectMapper` directly: resources
+  bypass the tool guardrails, and `ResourceJson` applies the same `Redactor`. The dynamic resources of
+  `ResourceSubscriptionManager` use it too.
+- Cache hints use `CacheScope.PRIVATE` (`ResourceTemplateEnforcementTest` checks both rules)
 - Resource names use `kebab-case`: `kafka-cluster-status`, `kafka-cluster-topology`
 
 ## MCP Completion Pattern
@@ -682,14 +688,17 @@ public class XxxCompletions {
 - Watches Kafka CRs, KafkaNodePool CRs, KafkaTopic CRs, KafkaUser CRs, and operator Deployments (selected by `OperatorSelector`)
 - De-duplicates by comparing serialized JSON against last known state
 - Started/stopped via `@Observes StartupEvent` / `@Observes ShutdownEvent`
-- Auto-reconnects with exponential backoff when watches close unexpectedly
+- Auto-reconnects with exponential backoff when watches close unexpectedly (error close, or a graceful
+  `onClose()` while not shutting down); every starter's `onClose` overloads delegate to `onWatchClosed`
+- A watch that exhausts its reconnect attempts is unhealthy (`WatchHealthReadinessCheck`) and is retried once
+  per reconciliation (`restartExhaustedWatches`), so readiness recovers without a restart
 - Periodic reconciliation removes orphaned state for deleted resources
 - Can be disabled via `mcp.resource-watches.enabled=false` (used in tests)
 - Configuration:
   - `mcp.watch.reconnect-initial-delay-ms` (default: 1000) — initial reconnect delay
   - `mcp.watch.reconnect-max-delay-ms` (default: 60000) — maximum reconnect delay
-  - `mcp.watch.reconnect-max-attempts` (default: 10) — maximum reconnect attempts before giving up
-  - `mcp.watch.reconcile-interval` (default: 5m) — interval for orphaned state cleanup
+  - `mcp.watch.reconnect-max-attempts` (default: 10) — reconnect attempts before the watch is marked unhealthy
+  - `mcp.watch.reconcile-interval` (default: 5m) — interval for orphaned state cleanup and for retrying exhausted watches
 
 ## Domain Service Pattern
 
@@ -739,13 +748,16 @@ Errors fall into two client-visible shapes:
   `McpErrors` factory (`common/.../util/McpErrors.java`). They propagate unwrapped through `@WrapBusinessError`
   (which excludes `McpException`). Use for:
   - Missing/invalid params: `throw McpErrors.invalidParams("Cluster name is required")` → code `-32602`, category `INVALID_PARAMS`
-  - Resource not found: `throw McpErrors.notFound("Kafka cluster", name, namespace)` → code `-32002`, category `RESOURCE_NOT_FOUND` (pass `namespace = null` for all-namespace searches; `name = null` when there is no single name)
+  - Resource not found: `throw McpErrors.notFound("Kafka cluster", name, namespace)` → code `-32002`, category `RESOURCE_NOT_FOUND` (pass `namespace = null` for all-namespace searches; `name = null` when there is no single name). When a `list_*` tool lists that kind, use `McpErrors.notFoundWithListTool(kind, name, namespace, "list_kafka_topics")`: the message and `error.data.remediation` then name the list tool (and, with a namespace, suggest omitting it)
   - Multiple matches: `throw McpErrors.ambiguous("Kafka cluster", name, candidateNamespaces)` → code `-32602`, category `AMBIGUOUS` (candidates carried in `error.data.candidates`)
 - **Failed tool responses** (`isError: true`, text only) — plain `ToolCallException`. Use for errors the LLM
   should reason over as tool output rather than protocol failures: rate-limit (from the rate-limit guardrails) and cancellation
   (`DiagnosticHelper`). `@WrapBusinessError` also wraps any uncaught infrastructure exception into this shape —
   notably `KubernetesResourceService` wraps Kubernetes failures (including **RBAC/403**) in `KubernetesQueryException`
   with a contextual message, which surfaces as a failed tool response and lets tools do graceful degradation.
+  A 403 message ends with an RBAC hint (`FORBIDDEN_HINT`, or `FORBIDDEN_ALL_NAMESPACES_HINT` = "a query across all namespaces needs
+  cluster-wide list access ..." for queries across all namespaces; it does not tell the caller to pass `namespace`, since
+  internal lookups such as the overview's operator and Connect lookups run across all namespaces even for a call that did), so do not append your own RBAC advice to `KubernetesQueryException.getMessage()`.
 - **Empty list results**: return an empty list (not an error). The exception is four tools (`list_kafka_topics`, `list_kafka_node_pools`, `list_kafka_users` with `clusterName`, `get_kafka_user_acls_matrix`): when their `clusterName` names no Kafka cluster, `McpErrors.notFound("Kafka cluster", ...)` via `KafkaClusterChecks.requireClusterExists` (checked only when the list is empty, best-effort: an unreadable Kafka CR keeps the empty list). Without `namespace`, the same four tools first call `KafkaClusterChecks.requireUniqueCluster`: a `clusterName` that exists in several namespaces throws `McpErrors.ambiguous("Kafka cluster", ...)` instead of merging the children of the same-named clusters (also best-effort when the Kafka CRs are unreadable); topics and users list the namespaces that hold the children as candidates (`KafkaClusterChecks.throwIfAmbiguous`), since the Topic and User Operator can watch another namespace, and node pools use the Kafka namespaces. Node pool lookups by name (`get_kafka_node_pool`, `get_kafka_node_pool_pods`, `diagnose_kafka_node_pool`) throw `AMBIGUOUS` when the pool exists in several namespaces, never taking the first match.
 - Never return error objects; always throw or return typed responses.
 

@@ -15,8 +15,10 @@ import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.server.mock.EnableKubernetesMockClient;
 import io.fabric8.kubernetes.client.server.mock.KubernetesMockServer;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -83,6 +85,10 @@ class KubernetesResourceServiceMockServerTest {
         KubernetesQueryException e = assertThrows(KubernetesQueryException.class,
             () -> k8s.queryResourcesInAnyNamespace(ConfigMap.class));
         assertTrue(e.isForbidden());
+        assertEquals("Failed to query ConfigMap across all namespaces (403 Forbidden); a query across all"
+            + " namespaces needs cluster-wide list access, so grant the server's ServiceAccount read access"
+            + " (see the RBAC documentation)",
+            e.getMessage());
     }
 
     @Test
@@ -93,6 +99,20 @@ class KubernetesResourceServiceMockServerTest {
         KubernetesQueryException e = assertThrows(KubernetesQueryException.class,
             () -> k8s.getResource(Secret.class, "a", "tls"));
         assertTrue(e.isForbidden());
+        assertEquals("Failed to get Secret 'tls' in namespace 'a' (403 Forbidden); grant the server's"
+            + " ServiceAccount read access (see the RBAC documentation)", e.getMessage());
+    }
+
+    @Test
+    @DisplayName("A failure other than 403 carries no RBAC hint")
+    void testGetResourceServerErrorNoRbacHint() {
+        server.expect().get().withPath("/api/v1/namespaces/a/secrets/tls")
+            .andReturn(500, new StatusBuilder().withStatus("Failure").withReason("InternalError").withCode(500)
+                .withMessage("etcd unavailable").build()).always();
+
+        KubernetesQueryException e = assertThrows(KubernetesQueryException.class,
+            () -> k8s.getResource(Secret.class, "a", "tls"));
+        assertEquals("Failed to get Secret 'tls' in namespace 'a' (500 InternalError)", e.getMessage());
     }
 
     private static Status forbiddenStatus() {

@@ -5,7 +5,6 @@
 package io.streamshub.mcp.strimzi.resource.template;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkiverse.mcp.server.CacheScope;
 import io.quarkiverse.mcp.server.Resource;
 import io.quarkiverse.mcp.server.ResourceResponse;
@@ -14,6 +13,7 @@ import io.quarkiverse.mcp.server.ResourceTemplateArg;
 import io.quarkiverse.mcp.server.TextResourceContents;
 import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.dto.kafkanodepool.KafkaNodePoolResponse;
+import io.streamshub.mcp.strimzi.resource.ResourceJson;
 import io.streamshub.mcp.strimzi.service.kafkanodepool.KafkaNodePoolService;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -32,7 +32,7 @@ public class KafkaClusterTopologyResource {
     KafkaNodePoolService nodePoolService;
 
     @Inject
-    ObjectMapper objectMapper;
+    ResourceJson resourceJson;
 
     KafkaClusterTopologyResource() {
     }
@@ -51,14 +51,14 @@ public class KafkaClusterTopologyResource {
         description = "Cluster topology: node pools, roles,"
             + " replica counts, and storage configuration.",
         mimeType = "application/json",
-        cacheControl = @Resource.CacheControl(ttlMs = 30000, cacheScope = CacheScope.PUBLIC)
+        cacheControl = @Resource.CacheControl(ttlMs = 30000, cacheScope = CacheScope.PRIVATE)
     )
     public ResourceResponse getClusterTopology(
         @ResourceTemplateArg(name = "namespace") final String namespace,
         @ResourceTemplateArg(name = "name") final String name
     ) throws JsonProcessingException {
         List<KafkaNodePoolResponse> nodePools = nodePoolService.listNodePools(namespace, name);
-        String json = objectMapper.writeValueAsString(nodePools);
+        String json = resourceJson.write(nodePools);
         String uri = StrimziConstants.ResourceUris.kafkaTopology(namespace, name);
         return new ResourceResponse(TextResourceContents.create(uri, json));
     }

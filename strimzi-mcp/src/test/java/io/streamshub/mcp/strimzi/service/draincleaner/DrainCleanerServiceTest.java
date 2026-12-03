@@ -27,12 +27,25 @@ import io.streamshub.mcp.strimzi.dto.draincleaner.DrainCleanerLogsResponse;
 import io.streamshub.mcp.strimzi.dto.draincleaner.DrainCleanerReadinessResponse;
 import io.streamshub.mcp.strimzi.dto.draincleaner.DrainCleanerResponse;
 import jakarta.inject.Inject;
+import org.bouncycastle.asn1.x500.X500Name;
+import org.bouncycastle.cert.X509CertificateHolder;
+import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
+import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.math.BigInteger;
 import java.net.SocketTimeoutException;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -192,6 +205,55 @@ class DrainCleanerServiceTest {
         assertTrue(result.certificateDaysUntilExpiry() > 30);
         assertTrue(result.overallReady());
         assertNull(result.unverifiedChecks());
+    }
+
+    @Test
+    @DisplayName("A certificate inside the 30-day warning window passes but asks for a renewal")
+    void checkReadiness_certificateExpiresIn10Days_validWithRenewalDetail() throws Exception {
+        givenDeployment(readyDeployment());
+        givenWebhookAndSecret(webhook(), tlsSecret(Map.of("tls.crt", certificateExpiringIn(Duration.ofDays(10)))));
+
+        DrainCleanerReadinessResponse result = service.checkReadiness(NS);
+
+        assertTrue(result.certificateValid());
+        assertEquals(10L, result.certificateDaysUntilExpiry());
+        DrainCleanerReadinessResponse.ReadinessCheck tls = check(result, "TLS certificate");
+        assertTrue(tls.passed());
+        assertEquals("Certificate valid but expires in 10 days; renew it soon.", tls.detail());
+        assertTrue(result.overallReady());
+    }
+
+    @Test
+    @DisplayName("A certificate outside the warning window has the plain valid detail")
+    void checkReadiness_certificateExpiresIn90Days_plainValidDetail() throws Exception {
+        givenDeployment(readyDeployment());
+        givenWebhookAndSecret(webhook(), tlsSecret(Map.of("tls.crt", certificateExpiringIn(Duration.ofDays(90)))));
+
+        DrainCleanerReadinessResponse result = service.checkReadiness(NS);
+
+        assertEquals("Certificate valid, expires in 90 days.", check(result, "TLS certificate").detail());
+        assertTrue(result.overallReady());
+    }
+
+    /**
+     * Self-signed certificate valid from an hour ago until {@code validFor} (plus a minute, so the
+     * whole-day count is stable) from now, as the base64 PEM a Secret holds. Built at run time so the
+     * expiry is relative to the test run.
+     */
+    private static String certificateExpiringIn(final Duration validFor) throws Exception {
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+        generator.initialize(256);
+        KeyPair keyPair = generator.generateKeyPair();
+        Instant now = Instant.now();
+        X500Name subject = new X500Name("CN=strimzi-drain-cleaner");
+        X509CertificateHolder holder = new JcaX509v3CertificateBuilder(subject, BigInteger.valueOf(now.toEpochMilli()),
+            Date.from(now.minus(Duration.ofHours(1))), Date.from(now.plus(validFor).plus(Duration.ofMinutes(1))),
+            subject, keyPair.getPublic())
+            .build(new JcaContentSignerBuilder("SHA256withECDSA").build(keyPair.getPrivate()));
+        String pem = "-----BEGIN CERTIFICATE-----\n"
+            + Base64.getMimeEncoder(64, "\n".getBytes(StandardCharsets.US_ASCII)).encodeToString(holder.getEncoded())
+            + "\n-----END CERTIFICATE-----\n";
+        return Base64.getEncoder().encodeToString(pem.getBytes(StandardCharsets.US_ASCII));
     }
 
     @Test

@@ -154,7 +154,7 @@ public class StrimziOperatorMetricsService {
 
     private void validatePodsFound(final List<Pod> coPods, final List<Pod> eoPods, final String namespace) {
         if (coPods.isEmpty() && eoPods.isEmpty()) {
-            throw McpErrors.notFound("Strimzi operator pods", null, namespace);
+            throw McpErrors.notFoundWithListTool("Strimzi operator pods", null, namespace, "list_strimzi_operators");
         }
     }
 

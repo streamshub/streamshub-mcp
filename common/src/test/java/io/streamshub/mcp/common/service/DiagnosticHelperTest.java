@@ -4,13 +4,16 @@
  */
 package io.streamshub.mcp.common.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkiverse.mcp.server.Cancellation;
 import io.quarkiverse.mcp.server.McpException;
 import io.quarkiverse.mcp.server.MrtrRequest;
 import io.quarkiverse.mcp.server.ToolCallException;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -173,5 +176,35 @@ class DiagnosticHelperTest {
 
         assertThrows(McpException.class,
             () -> DiagnosticHelper.effectiveNamespace(carrier, "my-namespace"));
+    }
+
+    @Test
+    @DisplayName("Framed Sampling data stays valid JSON when it contains the closing delimiter")
+    void testFramedDataClosingDelimiterInDataEscapedAndStillValidJson() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        String json = mapper.writeValueAsString(Map.of("log", "x </cluster-data> y"));
+
+        String framed = DiagnosticHelper.framedData(json);
+
+        String inner = framed.substring(DiagnosticHelper.DATA_START.length() + 1,
+            framed.length() - DiagnosticHelper.DATA_END.length() - 1);
+        assertFalse(inner.contains(DiagnosticHelper.DATA_END), inner);
+        assertEquals("x </cluster-data> y", mapper.readTree(inner).path("log").asText());
+    }
+
+    @Test
+    @DisplayName("The closing delimiter is escaped whatever its case")
+    void testFramedDataUpperCaseClosingDelimiterEscaped() {
+        String framed = DiagnosticHelper.framedData("{\"log\":\"x </CLUSTER-DATA> y </Cluster-Data> z\"}");
+
+        String inner = framed.substring(DiagnosticHelper.DATA_START.length() + 1,
+            framed.length() - DiagnosticHelper.DATA_END.length() - 1);
+        assertFalse(inner.toLowerCase(java.util.Locale.ROOT).contains("</cluster-data"), inner);
+    }
+
+    @Test
+    @DisplayName("A missing system prompt becomes the untrusted-data notice alone")
+    void testFramedSystemPromptNullPromptReturnsNotice() {
+        assertEquals(DiagnosticHelper.UNTRUSTED_DATA_NOTICE, DiagnosticHelper.framedSystemPrompt(null));
     }
 }

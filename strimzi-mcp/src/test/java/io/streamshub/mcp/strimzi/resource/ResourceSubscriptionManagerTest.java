@@ -19,12 +19,16 @@ import io.strimzi.api.kafka.model.topic.KafkaTopic;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -40,6 +44,7 @@ class ResourceSubscriptionManagerTest {
     private static final long DEFAULT_INITIAL_DELAY_MS = 1000;
     private static final long DEFAULT_MAX_DELAY_MS = 60_000;
     private static final int DEFAULT_MAX_ATTEMPTS = 10;
+    private static final Duration AWAIT = Duration.ofSeconds(10);
 
     @InjectMock
     KubernetesClient kubernetesClient;
@@ -152,7 +157,7 @@ class ResourceSubscriptionManagerTest {
     }
 
     @Test
-    void testSuccessfulReconnectDoesNotRetry() throws InterruptedException {
+    void testSuccessfulReconnectDoesNotRetry() {
         AtomicInteger callCount = new AtomicInteger();
 
         manager.scheduleReconnect("Test", () -> {
@@ -160,12 +165,13 @@ class ResourceSubscriptionManagerTest {
             return true;
         }, 1);
 
-        Thread.sleep(2000);
-        assertEquals(1, callCount.get());
+        await().atMost(AWAIT).until(() -> Boolean.TRUE.equals(manager.getWatchHealthState().get("Test")));
+        // The first delay is 1s; a retry would come 2s later.
+        await().during(Duration.ofMillis(2500)).atMost(Duration.ofSeconds(4)).until(() -> callCount.get() == 1);
     }
 
     @Test
-    void testFailedReconnectSchedulesRetry() throws InterruptedException {
+    void testFailedReconnectSchedulesRetry() {
         AtomicInteger callCount = new AtomicInteger();
 
         manager.scheduleReconnect("Test", () -> {
@@ -173,8 +179,7 @@ class ResourceSubscriptionManagerTest {
             return false;
         }, 1);
 
-        Thread.sleep(4000);
-        assertTrue(callCount.get() >= 2, "Expected at least 2 attempts, got " + callCount.get());
+        await().atMost(AWAIT).until(() -> callCount.get() >= 2);
     }
 
     // ---- 2d: Reconciliation ----
@@ -305,16 +310,115 @@ class ResourceSubscriptionManagerTest {
     }
 
     @Test
-    void testHealthStateTracksMultipleWatches() throws InterruptedException {
+    void testHealthStateTracksMultipleWatches() {
         manager.scheduleReconnect("Kafka", () -> true, 1);
         manager.scheduleReconnect("KafkaTopic", () -> false, DEFAULT_MAX_ATTEMPTS + 1);
 
-        Thread.sleep(2000);
+        await().atMost(AWAIT).until(() -> Boolean.TRUE.equals(manager.getWatchHealthState().get("Kafka")));
 
         Map<String, Boolean> state = manager.getWatchHealthState();
         assertEquals(true, state.get("Kafka"));
         assertEquals(false, state.get("KafkaTopic"));
         assertFalse(manager.areWatchesHealthy());
+    }
+
+    // ---- Recovery of exhausted watches ----
+
+    @Test
+    @DisplayName("An exhausted watch is healthy again after a reconciliation whose restart succeeds")
+    void testReconcileStateExhaustedWatchStartsAgainWatchHealthy() {
+        AtomicBoolean apiReachable = new AtomicBoolean(false);
+        manager.scheduleReconnect("TestWatch", apiReachable::get, DEFAULT_MAX_ATTEMPTS + 1);
+        assertFalse(manager.areWatchesHealthy());
+        assertTrue(manager.isExhausted("TestWatch"));
+
+        apiReachable.set(true);
+        manager.reconcileState();
+
+        assertEquals(true, manager.getWatchHealthState().get("TestWatch"));
+        assertFalse(manager.isExhausted("TestWatch"));
+        assertTrue(manager.areWatchesHealthy());
+    }
+
+    @Test
+    @DisplayName("An exhausted watch whose restart fails stays unhealthy and is retried at the next reconciliation")
+    void testReconcileStateExhaustedWatchStillFailsRetriedNextTime() {
+        AtomicInteger starts = new AtomicInteger();
+        manager.scheduleReconnect("TestWatch", () -> starts.incrementAndGet() > 1, DEFAULT_MAX_ATTEMPTS + 1);
+
+        manager.reconcileState();
+
+        assertEquals(1, starts.get());
+        assertFalse(manager.areWatchesHealthy());
+        assertTrue(manager.isExhausted("TestWatch"));
+
+        manager.reconcileState();
+
+        assertEquals(2, starts.get());
+        assertTrue(manager.areWatchesHealthy());
+    }
+
+    @Test
+    @DisplayName("A starter that throws during the restart leaves the watch exhausted")
+    void testReconcileStateRestartThrowsWatchStaysExhausted() {
+        manager.scheduleReconnect("TestWatch", () -> {
+            throw new IllegalStateException("API server unreachable");
+        }, DEFAULT_MAX_ATTEMPTS + 1);
+
+        manager.reconcileState();
+
+        assertTrue(manager.isExhausted("TestWatch"));
+        assertFalse(manager.areWatchesHealthy());
+    }
+
+    @Test
+    @DisplayName("A reconnect chain that is still running is not restarted by the reconciliation")
+    void testReconcileStateWatchStillReconnectingNotRestarted() {
+        AtomicInteger starts = new AtomicInteger();
+        manager.setShuttingDown(true);
+        manager.startWatchWithRetry("TestWatch", () -> {
+            starts.incrementAndGet();
+            return false;
+        });
+        manager.setShuttingDown(false);
+
+        manager.reconcileState();
+
+        assertEquals(1, starts.get());
+        assertFalse(manager.isExhausted("TestWatch"));
+    }
+
+    @Test
+    @DisplayName("A watch closed without an error is reconnected")
+    void testOnWatchClosedGracefulCloseReconnects() {
+        Watch watch = mock(Watch.class);
+        manager.addWatch(watch);
+        AtomicInteger starts = new AtomicInteger();
+
+        manager.onWatchClosed("TestWatch", watch, () -> {
+            starts.incrementAndGet();
+            return true;
+        }, "closed without an error");
+
+        assertEquals(0, manager.watchCount());
+        await().atMost(AWAIT).until(() -> starts.get() == 1);
+    }
+
+    @Test
+    @DisplayName("A watch closed during shutdown is not reconnected")
+    void testOnWatchClosedShuttingDownNoReconnect() {
+        Watch watch = mock(Watch.class);
+        manager.addWatch(watch);
+        manager.setShuttingDown(true);
+        AtomicInteger starts = new AtomicInteger();
+
+        manager.onWatchClosed("TestWatch", watch, () -> {
+            starts.incrementAndGet();
+            return true;
+        }, "closed without an error");
+
+        assertEquals(0, manager.watchCount());
+        await().during(Duration.ofMillis(1500)).atMost(Duration.ofSeconds(3)).until(() -> starts.get() == 0);
     }
 
     // ---- MJ1: start-failure visibility ----
@@ -353,7 +457,7 @@ class ResourceSubscriptionManagerTest {
     }
 
     @Test
-    void testStartWatchWithRetryRecoversAfterTransientStartFailure() throws InterruptedException {
+    void testStartWatchWithRetryRecoversAfterTransientStartFailure() {
         // Full composition: a start that fails once is recorded unhealthy synchronously, then the
         // scheduled reconnect (shuttingDown=false) retries, succeeds, and flips the watch to healthy.
         AtomicInteger attempts = new AtomicInteger();
@@ -362,9 +466,7 @@ class ResourceSubscriptionManagerTest {
 
         assertEquals(false, manager.getWatchHealthState().get("TestWatch"));
 
-        Thread.sleep(2000);
-
-        assertEquals(true, manager.getWatchHealthState().get("TestWatch"));
+        await().atMost(AWAIT).until(() -> Boolean.TRUE.equals(manager.getWatchHealthState().get("TestWatch")));
         assertTrue(manager.areWatchesHealthy());
         assertTrue(attempts.get() >= 2, "Expected at least 2 start attempts, got " + attempts.get());
     }

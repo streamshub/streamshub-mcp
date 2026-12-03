@@ -114,7 +114,7 @@ public class StrimziEventsService {
             ? Instant.now().minusSeconds((long) sinceMinutes * SECONDS_PER_MINUTE)
             : null;
 
-        return switch (kind) {
+        StrimziEventsResponse response = switch (kind) {
             case StrimziConstants.KindValues.KAFKA ->
                 collectKafkaEvents(ns, name, sinceTime);
             case StrimziConstants.KindValues.STRIMZI_OPERATOR ->
@@ -130,6 +130,7 @@ public class StrimziEventsService {
             default ->
                 collectStrimziCREvents(ns, name, kind, sinceTime);
         };
+        return response.withWindow(sinceMinutes);
     }
 
     /**
@@ -165,7 +166,7 @@ public class StrimziEventsService {
                     ResourceLabels.STRIMZI_CLUSTER_LABEL, clusterName),
                 results, sinceTime);
         }
-        return buildResponse(topicResourceName, topicNamespace, results);
+        return buildResponse(topicResourceName, topicNamespace, results).withWindow(sinceMinutes);
     }
 
     /**

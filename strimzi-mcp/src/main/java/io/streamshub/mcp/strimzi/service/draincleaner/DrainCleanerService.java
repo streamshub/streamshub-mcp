@@ -111,7 +111,7 @@ public class DrainCleanerService {
         }
 
         if (deployment == null) {
-            throw McpErrors.notFound("Strimzi Drain Cleaner", name, ns);
+            throw McpErrors.notFoundWithListTool("Strimzi Drain Cleaner", name, ns, "list_drain_cleaners");
         }
 
         ValidatingWebhookConfiguration webhook = k8sService.getClusterScopedResource(
@@ -475,6 +475,12 @@ public class DrainCleanerService {
                 "Certificate expired " + Math.abs(daysUntilExpiry) + " days ago.");
         }
 
+        // A certificate inside the warning window still works, so the check passes; the detail
+        // asks for a renewal before the webhook starts rejecting connections.
+        if (daysUntilExpiry <= CERT_EXPIRY_WARNING_DAYS) {
+            return new CertificateInfo(true, daysUntilExpiry,
+                "Certificate valid but expires in " + daysUntilExpiry + " days; renew it soon.");
+        }
         return new CertificateInfo(true, daysUntilExpiry,
             "Certificate valid, expires in " + daysUntilExpiry + " days.");
     }

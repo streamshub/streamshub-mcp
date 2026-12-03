@@ -12,14 +12,18 @@ import io.streamshub.mcp.strimzi.config.StrimziToolsPrompts;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -135,6 +139,25 @@ class McpDiscoveryTest {
                 }
             })
             .thenAssertResults();
+    }
+
+    @Test
+    @DisplayName("Server instructions name the cluster entry points, and every tool they name exists")
+    void testInitializeInstructionsRouteToExistingEntryPoints() {
+        String instructions = client.initResult().instructions();
+
+        assertNotNull(instructions);
+        for (String entryPoint : List.of("get_kafka_cluster", "get_strimzi_kafka_cluster_overview",
+            "get_kafka_fleet_overview", "diagnose_kafka_cluster", "diagnose-cluster-issue", "get_kafka_cluster_logs")) {
+            assertTrue(instructions.contains(entryPoint), "instructions should mention " + entryPoint);
+        }
+        Set<String> toolNames = new HashSet<>();
+        client.when().toolsList(page -> page.tools().forEach(tool -> toolNames.add(tool.name()))).thenAssertResults();
+        Matcher names = Pattern.compile("\\b(?:get|list|diagnose|assess|audit|check|compare)_[a-z_]*[a-z]\\b")
+            .matcher(instructions);
+        while (names.find()) {
+            assertTrue(toolNames.contains(names.group()), "instructions name an unknown tool: " + names.group());
+        }
     }
 
     /**

@@ -168,6 +168,15 @@ Phase 14+ are cross-cutting.
 
 ## Phase 1: Fleet Overview and Discovery
 
+### T1.0 - Server instructions and diagnostic descriptions
+
+Both environments. Read the `initialize` result (MCP Inspector shows it, or raw JSON-RPC `initialize`) and `tools/list`.
+
+**Expected:**
+- [ ] `instructions` name `get_kafka_cluster`, `get_strimzi_kafka_cluster_overview`, `get_kafka_fleet_overview`, `diagnose_*` with examples, the `diagnose-cluster-issue` prompt and `get_kafka_cluster_logs`
+- [ ] No `diagnose_*`, `assess_upgrade_readiness`, `audit_kafka_security` or `compare_kafka_clusters` description mentions Sampling or Elicitation
+- [ ] Manual, LLM client: "Tell me about Kafka cluster mcp-cluster" leads to `get_kafka_cluster` or `get_strimzi_kafka_cluster_overview` as the first tool call; note which (client-dependent, not a pass/fail check)
+
 ### T1.1 - Fleet Overview (all namespaces)
 
 ```
@@ -208,7 +217,7 @@ Parameters: {}
 - [ ] If `--mirror-maker` deployed: also contains `mcp-cluster-mirror` (namespace: `strimzi-kafka-mirror`)
 - [ ] Each object has: name, namespace, `readiness`, `kafka_version` (`4.3.1`), listeners
 - [ ] Each entry includes: `running_kafka_version`, `kafka_metadata_version`, `operator_last_successful_version`, `cluster_id`
-- [ ] Each entry includes: `cluster_security` (encryption, authentication)
+- [ ] Each entry includes: `cluster_security` (encryption, authentication); the values describe the internal cluster communication (`strimzi-tls`/`strimzi-mtls`) even though `mcp-cluster` has a plain client listener
 - [ ] `auto_rebalance` is absent (Strimzi only sets `status.autoRebalance` when `spec.cruiseControl.autoRebalance` is configured, which the dev cluster does not do)
 - [ ] Each entry includes: `reconciliation` (generation, observed_generation, up_to_date)
 
@@ -300,7 +309,8 @@ Parameters: { "clusterName": "nonexistent-cluster-xyz" }
 ```
 
 **Expected:**
-- [ ] Returns descriptive error indicating cluster not found
+- [ ] Returns descriptive error indicating cluster not found: `-32002`, message `Kafka cluster 'nonexistent-cluster-xyz' not found in any namespace. Call list_kafka_clusters to see the available names.`, the same sentence (without the period) in `error.data.remediation`
+- [ ] With `"namespace": "strimzi-kafka"` the message and remediation add `, or omit namespace to search all namespaces`
 - [ ] No stack trace in response
 
 ### T2.4 - Get Kafka Cluster (wrong namespace)
@@ -1266,6 +1276,7 @@ Parameters: {
 **Expected:**
 - [ ] Only events from the last 60 minutes
 - [ ] Scheduler `Scheduled`/`FailedScheduling` events older than the window are absent
+- [ ] With `"sinceMinutes": 1` on a quiet cluster, `total_events` is 0 and `message` is `No events found for resource 'mcp-cluster' in the last 1 minute`
 
 ### T7.3 - Get Events for Operator
 
@@ -1394,6 +1405,7 @@ Parameters: {}
 - [ ] Deployment: healthy
 - [ ] Webhook: configured
 - [ ] Certificates: valid (`certificate_valid` true, no `unverified_checks`)
+- [ ] The `TLS certificate` check detail matches `certificate_days_until_expiry` (n): `Certificate valid, expires in <n> days.` when n > 30, `Certificate valid but expires in <n> days; renew it soon.` when n is 30 or less (the check still passes)
 - [ ] Overall verdict: ready
 - [ ] *(Only without the sensitive Role bound)* See T9.3b
 - [ ] *(Only with `valueFrom`/`envFrom` env, SKIP on the dev manifests)* When `STRIMZI_DENY_EVICTION` comes from `valueFrom` or a matching `envFrom` source, the Operating mode check fails with a recommendation naming the source; the `envFrom` case also notes that an unset variable means the default (standard mode)
@@ -2467,6 +2479,56 @@ Parameters: { "clusterName": "mcp-cluster", "namespace": "strimzi-kafka", "categ
 **Expected:**
 - [ ] `message` contains `No samples from 1 of <n> pods (strimzi-kafka/<that pod>)`, and the time series cover the other brokers
 
+### T16.13 - Resource watch recovers after its reconnect attempts run out
+
+Covered by unit tests (`ResourceSubscriptionManagerTest`). A live check needs the server to lose the API server for longer
+than the reconnect backoff, which the dev environment does not set up. When it can be arranged (both environments; on kind
+the CNI must enforce NetworkPolicies, on OpenShift it does), enable watches with short timings and block egress:
+
+```
+kubectl -n streamshub-mcp set env deploy/streamshub-mcp-strimzi MCP_RESOURCE_WATCHES_ENABLED=true \
+  MCP_WATCH_RECONNECT_MAX_ATTEMPTS=2 MCP_WATCH_RECONNECT_MAX_DELAY_MS=2000 MCP_WATCH_RECONCILE_INTERVAL=1m
+kubectl -n streamshub-mcp rollout status deploy/streamshub-mcp-strimzi --timeout=300s
+# deny all egress of the server pod for about 2 minutes, then delete the policy
+```
+
+**Expected:**
+- [ ] While egress is denied, the log shows `watch reconnection failed after 2 attempts; retrying at the next reconciliation` and the pod becomes NotReady
+- [ ] Within one reconcile interval after the policy is deleted, the log shows `watch restarted after exhausting its reconnect attempts` and the pod is Ready again without a restart
+- [ ] Restore: remove the four env vars (`MCP_...-`) and wait for the rollout
+
+### T16.14 - Resources are redacted and cached privately
+
+Both environments. Use an MCP client that can read resources (MCP Inspector, or raw JSON-RPC `resources/read`).
+
+```
+resources/read  uri: strimzi://kafka.strimzi.io/namespaces/strimzi-kafka/kafkas/mcp-cluster/status
+resources/read  uri: strimzi://kafka.strimzi.io/namespaces/strimzi-kafka/kafkatopics/<a topic of mcp-cluster>/status
+resources/templates/list
+```
+
+**Expected:**
+- [ ] Both reads return one JSON text content whose `name` matches the URI; no `[REDACTED]` is expected on the dev resources, and no secret value appears
+- [ ] Each `resources/read` result carries `"cacheScope": "private"` and `"ttlMs": 30000` (raw JSON-RPC)
+- [ ] `resources/templates/list` returns 6 templates
+
+### T16.15 - ServiceAccount token over plain http
+
+kind only (the dev Prometheus there is `http://prometheus-operated.monitoring.svc:9090` without authentication, which ignores the header; on OpenShift the dev Prometheus URL is `https`, so no warning is expected there).
+
+```
+kubectl -n streamshub-mcp set env deploy/streamshub-mcp-strimzi MCP_METRICS_PROMETHEUS_AUTH_MODE=sa-token
+kubectl -n streamshub-mcp rollout status deploy/streamshub-mcp-strimzi --timeout=300s
+Tool: get_kafka_metrics
+Parameters: { "clusterName": "mcp-cluster", "namespace": "strimzi-kafka", "category": "replication" }   (call it twice)
+kubectl -n streamshub-mcp logs deploy/streamshub-mcp-strimzi | grep "sends the server's ServiceAccount token"
+```
+
+**Expected:**
+- [ ] Both calls succeed
+- [ ] The log has exactly one WARN: `Prometheus auth-mode=sa-token sends the server's ServiceAccount token over plain http to prometheus-operated.monitoring.svc:9090; use an https URL so the token is not readable on the network`
+- [ ] Restore: `kubectl -n streamshub-mcp set env deploy/streamshub-mcp-strimzi MCP_METRICS_PROMETHEUS_AUTH_MODE-` and wait for the rollout
+
 ---
 
 ## Phase 17: End-to-End Scenarios
@@ -2602,7 +2664,7 @@ This phase tests all three server-side error handling patterns under RBAC restri
 ### T18.2 — list_kafka_clusters (inaccessible namespace)
 - **Tool:** `list_kafka_clusters`
 - **Args:** `namespace: strimzi-kafka-2`
-- **Expected:** `isError=true`, message contains "403 Forbidden"
+- **Expected:** `isError=true`, message contains "403 Forbidden" and ends with `; grant the server's ServiceAccount read access (see the RBAC documentation)`
 
 ### T18.3 — list_kafka_clusters (cluster-wide, no namespace)
 - **Tool:** `list_kafka_clusters`
@@ -2622,7 +2684,7 @@ This phase tests all three server-side error handling patterns under RBAC restri
 ### T18.6 — get_kafka_cluster (auto-discover, no namespace)
 - **Tool:** `get_kafka_cluster`
 - **Args:** `clusterName: mcp-cluster`
-- **Expected:** `isError=true` (auto-discover uses `.inAnyNamespace()`)
+- **Expected:** `isError=true` (auto-discover uses `.inAnyNamespace()`); the message contains `across all namespaces (403 Forbidden); pass namespace to query one namespace, or grant the server's ServiceAccount read access`
 
 ### T18.7 — get_kafka_fleet_overview (accessible namespace)
 - **Tool:** `get_kafka_fleet_overview`
@@ -2662,7 +2724,7 @@ This phase tests all three server-side error handling patterns under RBAC restri
 ### T18.13 — get_kafka_cluster_certificates (no sensitive RBAC)
 - **Tool:** `get_kafka_cluster_certificates`
 - **Args:** `clusterName: mcp-cluster, namespace: strimzi-kafka`
-- **Expected:** success (`isError=false`) with `certificates: []` and one 403 entry per CA Secret in `errors` (cluster CA and clients CA), as in the sensitive RBAC prerequisite. The `message` ("Found 0 certificates and N listeners") does not mention the 403s
+- **Expected:** success (`isError=false`) with `certificates: []` and one 403 entry per CA Secret in `errors` (cluster CA and clients CA), as in the sensitive RBAC prerequisite. The `message` ends with `; 2 certificate Secret(s) could not be read (see errors)`
 
 ### T18.14 — get_kafka_cluster_certificates (with sensitive RBAC)
 - **Tool:** `get_kafka_cluster_certificates`

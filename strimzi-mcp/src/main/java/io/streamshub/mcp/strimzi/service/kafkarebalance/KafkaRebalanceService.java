@@ -123,7 +123,7 @@ public class KafkaRebalanceService {
         }
 
         if (rebalance == null) {
-            throw McpErrors.notFound("KafkaRebalance", normalizedName, ns);
+            throw McpErrors.notFoundWithListTool("KafkaRebalance", normalizedName, ns, "list_kafka_rebalances");
         }
 
         return createRebalanceDetail(rebalance);

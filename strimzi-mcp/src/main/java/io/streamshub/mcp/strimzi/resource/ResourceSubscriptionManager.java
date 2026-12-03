@@ -5,7 +5,6 @@
 package io.streamshub.mcp.strimzi.resource;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.Watch;
@@ -103,7 +102,7 @@ public class ResourceSubscriptionManager implements Closeable {
     OperatorSelector operatorSelector;
 
     @Inject
-    ObjectMapper objectMapper;
+    ResourceJson resourceJson;
 
     @ConfigProperty(name = "mcp.resource-watches.enabled", defaultValue = "false")
     boolean watchesEnabled;
@@ -111,6 +110,8 @@ public class ResourceSubscriptionManager implements Closeable {
     private final List<Watch> activeWatches = new CopyOnWriteArrayList<>();
     private final Map<String, String> lastKnownState = new ConcurrentHashMap<>();
     private final Map<String, Boolean> watchHealthState = new ConcurrentHashMap<>();
+    /** Watches that used up their reconnect attempts, with the starter that re-creates them. */
+    private final Map<String, Supplier<Boolean>> exhaustedWatches = new ConcurrentHashMap<>();
     private volatile boolean shuttingDown;
 
     void addWatch(final Watch watch) {
@@ -148,7 +149,8 @@ public class ResourceSubscriptionManager implements Closeable {
 
     /**
      * Returns whether all resource watches are healthy.
-     * A watch is unhealthy if it exhausted all reconnection attempts.
+     * A watch is unhealthy if it exhausted all reconnection attempts; the periodic
+     * reconciliation retries it once per {@code mcp.watch.reconcile-interval}.
      * Returns {@code true} if watches are disabled or no watch has failed.
      *
      * @return {@code true} if all watches are healthy or watches are disabled
@@ -171,6 +173,11 @@ public class ResourceSubscriptionManager implements Closeable {
 
     void clearHealthState() {
         watchHealthState.clear();
+        exhaustedWatches.clear();
+    }
+
+    boolean isExhausted(final String watchName) {
+        return exhaustedWatches.containsKey(watchName);
     }
 
     void setShuttingDown(final boolean shuttingDown) {
@@ -277,13 +284,20 @@ public class ResourceSubscriptionManager implements Closeable {
                     }
 
                     @Override
-                    public void onClose(final WatcherException cause) {
-                        if (cause != null) {
-                            LOG.warnf("Kafka watch closed unexpectedly: %s", cause.getMessage());
-                            activeWatches.remove(watchRef.get());
-                            scheduleReconnect("Kafka",
-                                () -> startKafkaWatch(), 1);
+                    public void onClose() {
+                        // fabric8 also calls this from inside watch() when the handshake fails;
+                        // the starter handles that failure, so reconnect only an established watch
+                        if (watchRef.get() == null) {
+                            return;
                         }
+                        onWatchClosed("Kafka", watchRef.get(), ResourceSubscriptionManager.this::startKafkaWatch,
+                            "closed without an error");
+                    }
+
+                    @Override
+                    public void onClose(final WatcherException cause) {
+                        onWatchClosed("Kafka", watchRef.get(), ResourceSubscriptionManager.this::startKafkaWatch,
+                            cause != null ? cause.getMessage() : "closed with an error");
                     }
                 }));
             activeWatches.add(watchRef.get());
@@ -313,13 +327,20 @@ public class ResourceSubscriptionManager implements Closeable {
                     }
 
                     @Override
-                    public void onClose(final WatcherException cause) {
-                        if (cause != null) {
-                            LOG.warnf("KafkaNodePool watch closed unexpectedly: %s", cause.getMessage());
-                            activeWatches.remove(watchRef.get());
-                            scheduleReconnect("KafkaNodePool",
-                                () -> startKafkaNodePoolWatch(), 1);
+                    public void onClose() {
+                        // fabric8 also calls this from inside watch() when the handshake fails;
+                        // the starter handles that failure, so reconnect only an established watch
+                        if (watchRef.get() == null) {
+                            return;
                         }
+                        onWatchClosed("KafkaNodePool", watchRef.get(), ResourceSubscriptionManager.this::startKafkaNodePoolWatch,
+                            "closed without an error");
+                    }
+
+                    @Override
+                    public void onClose(final WatcherException cause) {
+                        onWatchClosed("KafkaNodePool", watchRef.get(), ResourceSubscriptionManager.this::startKafkaNodePoolWatch,
+                            cause != null ? cause.getMessage() : "closed with an error");
                     }
                 }));
             activeWatches.add(watchRef.get());
@@ -349,13 +370,20 @@ public class ResourceSubscriptionManager implements Closeable {
                     }
 
                     @Override
-                    public void onClose(final WatcherException cause) {
-                        if (cause != null) {
-                            LOG.warnf("KafkaTopic watch closed unexpectedly: %s", cause.getMessage());
-                            activeWatches.remove(watchRef.get());
-                            scheduleReconnect("KafkaTopic",
-                                () -> startKafkaTopicWatch(), 1);
+                    public void onClose() {
+                        // fabric8 also calls this from inside watch() when the handshake fails;
+                        // the starter handles that failure, so reconnect only an established watch
+                        if (watchRef.get() == null) {
+                            return;
                         }
+                        onWatchClosed("KafkaTopic", watchRef.get(), ResourceSubscriptionManager.this::startKafkaTopicWatch,
+                            "closed without an error");
+                    }
+
+                    @Override
+                    public void onClose(final WatcherException cause) {
+                        onWatchClosed("KafkaTopic", watchRef.get(), ResourceSubscriptionManager.this::startKafkaTopicWatch,
+                            cause != null ? cause.getMessage() : "closed with an error");
                     }
                 }));
             activeWatches.add(watchRef.get());
@@ -385,13 +413,20 @@ public class ResourceSubscriptionManager implements Closeable {
                     }
 
                     @Override
-                    public void onClose(final WatcherException cause) {
-                        if (cause != null) {
-                            LOG.warnf("KafkaUser watch closed unexpectedly: %s", cause.getMessage());
-                            activeWatches.remove(watchRef.get());
-                            scheduleReconnect("KafkaUser",
-                                () -> startKafkaUserWatch(), 1);
+                    public void onClose() {
+                        // fabric8 also calls this from inside watch() when the handshake fails;
+                        // the starter handles that failure, so reconnect only an established watch
+                        if (watchRef.get() == null) {
+                            return;
                         }
+                        onWatchClosed("KafkaUser", watchRef.get(), ResourceSubscriptionManager.this::startKafkaUserWatch,
+                            "closed without an error");
+                    }
+
+                    @Override
+                    public void onClose(final WatcherException cause) {
+                        onWatchClosed("KafkaUser", watchRef.get(), ResourceSubscriptionManager.this::startKafkaUserWatch,
+                            cause != null ? cause.getMessage() : "closed with an error");
                     }
                 }));
             activeWatches.add(watchRef.get());
@@ -422,13 +457,20 @@ public class ResourceSubscriptionManager implements Closeable {
                     }
 
                     @Override
-                    public void onClose(final WatcherException cause) {
-                        if (cause != null) {
-                            LOG.warnf("Operator watch closed unexpectedly: %s", cause.getMessage());
-                            activeWatches.remove(watchRef.get());
-                            scheduleReconnect("Operator",
-                                () -> startOperatorWatch(), 1);
+                    public void onClose() {
+                        // fabric8 also calls this from inside watch() when the handshake fails;
+                        // the starter handles that failure, so reconnect only an established watch
+                        if (watchRef.get() == null) {
+                            return;
                         }
+                        onWatchClosed("Operator", watchRef.get(), ResourceSubscriptionManager.this::startOperatorWatch,
+                            "closed without an error");
+                    }
+
+                    @Override
+                    public void onClose(final WatcherException cause) {
+                        onWatchClosed("Operator", watchRef.get(), ResourceSubscriptionManager.this::startOperatorWatch,
+                            cause != null ? cause.getMessage() : "closed with an error");
                     }
                 }));
             activeWatches.add(watchRef.get());
@@ -443,14 +485,37 @@ public class ResourceSubscriptionManager implements Closeable {
 
     // ---- Reconnection ----
 
+    /**
+     * Handle a closed watch: drop it from the active list and, unless the server is shutting
+     * down, reconnect it. fabric8 reconnects dropped connections itself and calls
+     * {@code onClose(WatcherException)} when it gives up; the no-error {@code onClose()} comes from a
+     * client-side close (for example a closed client during fabric8's own reconnect). Both are
+     * reconnected while the server is running.
+     *
+     * @param watchName the watch name used as the health-state key
+     * @param watch     the closed watch
+     * @param starter   the watch starter, returning {@code true} on success
+     * @param reason    why the watch closed, for the log
+     */
+    void onWatchClosed(final String watchName, final Watch watch, final Supplier<Boolean> starter,
+                       final String reason) {
+        activeWatches.remove(watch);
+        if (shuttingDown) {
+            return;
+        }
+        LOG.warnf("%s watch closed unexpectedly: %s", watchName, reason);
+        scheduleReconnect(watchName, starter, 1);
+    }
+
     void scheduleReconnect(final String watchName, final Supplier<Boolean> starter, final int attempt) {
         if (shuttingDown) {
             return;
         }
         if (attempt > reconnectMaxAttempts) {
-            LOG.errorf("%s watch reconnection failed after %d attempts",
-                watchName, reconnectMaxAttempts);
+            LOG.errorf("%s watch reconnection failed after %d attempts; retrying at the next"
+                + " reconciliation (mcp.watch.reconcile-interval)", watchName, reconnectMaxAttempts);
             watchHealthState.put(watchName, false);
+            exhaustedWatches.put(watchName, starter);
             return;
         }
         long delay = Math.min(
@@ -478,6 +543,7 @@ public class ResourceSubscriptionManager implements Closeable {
         if (!watchesEnabled || shuttingDown) {
             return;
         }
+        restartExhaustedWatches();
         LOG.debug("Running periodic lastKnownState reconciliation");
         int removed = 0;
         for (String uri : lastKnownState.keySet()) {
@@ -497,6 +563,34 @@ public class ResourceSubscriptionManager implements Closeable {
         }
         if (removed > 0) {
             LOG.infof("Reconciliation complete: removed %d orphaned entries", removed);
+        }
+    }
+
+    /**
+     * Try once to start every watch that used up its reconnect attempts. A watch that starts is
+     * healthy again (the readiness check recovers); one that still fails stays unhealthy and is
+     * retried at the next reconciliation.
+     */
+    void restartExhaustedWatches() {
+        for (Map.Entry<String, Supplier<Boolean>> entry : exhaustedWatches.entrySet()) {
+            if (shuttingDown) {
+                return;
+            }
+            String watchName = entry.getKey();
+            boolean started;
+            try {
+                started = entry.getValue().get();
+            } catch (Exception e) {
+                LOG.warnf("Could not restart %s watch: %s", watchName, e.getMessage());
+                started = false;
+            }
+            if (started) {
+                exhaustedWatches.remove(watchName);
+                watchHealthState.put(watchName, true);
+                LOG.infof("%s watch restarted after exhausting its reconnect attempts", watchName);
+            } else {
+                LOG.warnf("%s watch is still down; retrying at the next reconciliation", watchName);
+            }
         }
     }
 
@@ -633,7 +727,7 @@ public class ResourceSubscriptionManager implements Closeable {
     private void notifyClusterStatus(final String uri, final String namespace, final String name) {
         try {
             KafkaClusterResponse cluster = kafkaService.getCluster(namespace, name);
-            String json = objectMapper.writeValueAsString(cluster);
+            String json = resourceJson.write(cluster);
             registerAndNotify(uri, "Kafka cluster " + namespace + "/" + name + " status", json);
         } catch (JsonProcessingException e) {
             LOG.warnf("Failed to serialize cluster status for %s/%s: %s", namespace, name, e.getMessage());
@@ -645,7 +739,7 @@ public class ResourceSubscriptionManager implements Closeable {
     private void notifyClusterTopology(final String uri, final String namespace, final String clusterName) {
         try {
             List<KafkaNodePoolResponse> nodePools = nodePoolService.listNodePools(namespace, clusterName);
-            String json = objectMapper.writeValueAsString(nodePools);
+            String json = resourceJson.write(nodePools);
             registerAndNotify(uri, "Kafka cluster " + namespace + "/" + clusterName + " topology", json);
         } catch (JsonProcessingException e) {
             LOG.warnf("Failed to serialize topology for %s/%s: %s", namespace, clusterName, e.getMessage());
@@ -657,7 +751,7 @@ public class ResourceSubscriptionManager implements Closeable {
     private void notifyNodePoolStatus(final String uri, final String namespace, final String name) {
         try {
             KafkaNodePoolResponse nodePool = nodePoolService.getNodePool(namespace, null, name);
-            String json = objectMapper.writeValueAsString(nodePool);
+            String json = resourceJson.write(nodePool);
             registerAndNotify(uri, "KafkaNodePool " + namespace + "/" + name + " status", json);
         } catch (JsonProcessingException e) {
             LOG.warnf("Failed to serialize node pool status for %s/%s: %s", namespace, name, e.getMessage());
@@ -669,7 +763,7 @@ public class ResourceSubscriptionManager implements Closeable {
     private void notifyTopicStatus(final String uri, final String namespace, final String name) {
         try {
             KafkaTopicResponse topic = topicService.getTopic(namespace, null, name);
-            String json = objectMapper.writeValueAsString(topic);
+            String json = resourceJson.write(topic);
             registerAndNotify(uri, "KafkaTopic " + namespace + "/" + name + " status", json);
         } catch (JsonProcessingException e) {
             LOG.warnf("Failed to serialize topic status for %s/%s: %s", namespace, name, e.getMessage());
@@ -681,7 +775,7 @@ public class ResourceSubscriptionManager implements Closeable {
     private void notifyUserStatus(final String uri, final String namespace, final String name) {
         try {
             KafkaUserResponse user = userService.getUser(namespace, name);
-            String json = objectMapper.writeValueAsString(user);
+            String json = resourceJson.write(user);
             registerAndNotify(uri, "KafkaUser " + namespace + "/" + name + " status", json);
         } catch (JsonProcessingException e) {
             LOG.warnf("Failed to serialize KafkaUser status for %s/%s: %s", namespace, name, e.getMessage());
@@ -693,7 +787,7 @@ public class ResourceSubscriptionManager implements Closeable {
     private void notifyOperatorStatus(final String uri, final String namespace, final String name) {
         try {
             StrimziOperatorResponse operator = operatorService.getOperator(namespace, name);
-            String json = objectMapper.writeValueAsString(operator);
+            String json = resourceJson.write(operator);
             registerAndNotify(uri, "Strimzi operator " + namespace + "/" + name + " status", json);
         } catch (JsonProcessingException e) {
             LOG.warnf("Failed to serialize operator status for %s: %s", namespace, e.getMessage());
@@ -730,6 +824,7 @@ public class ResourceSubscriptionManager implements Closeable {
                 .setDescription(description)
                 .setUri(uri)
                 .setMimeType("application/json")
+                .setCacheControl(ResourceJson.DYNAMIC_RESOURCE_CACHE)
                 .setHandler(args ->
                     new ResourceResponse(
                         TextResourceContents.create(uri,

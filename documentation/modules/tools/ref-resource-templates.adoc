@@ -5,6 +5,7 @@
 = Resource templates
 
 Resource templates expose Strimzi data as structured JSON that clients can attach to conversations.
+Resource content is redacted like tool responses (`mcp.guardrail.log-redaction.*`) and carries a private 30-second cache hint.
 
 == Kafka cluster status
 

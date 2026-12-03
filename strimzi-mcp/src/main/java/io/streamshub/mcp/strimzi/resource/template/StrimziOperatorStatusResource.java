@@ -5,7 +5,6 @@
 package io.streamshub.mcp.strimzi.resource.template;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkiverse.mcp.server.CacheScope;
 import io.quarkiverse.mcp.server.Resource;
 import io.quarkiverse.mcp.server.ResourceResponse;
@@ -14,6 +13,7 @@ import io.quarkiverse.mcp.server.ResourceTemplateArg;
 import io.quarkiverse.mcp.server.TextResourceContents;
 import io.streamshub.mcp.strimzi.config.StrimziConstants;
 import io.streamshub.mcp.strimzi.dto.operator.StrimziOperatorResponse;
+import io.streamshub.mcp.strimzi.resource.ResourceJson;
 import io.streamshub.mcp.strimzi.service.operator.StrimziOperatorService;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -30,7 +30,7 @@ public class StrimziOperatorStatusResource {
     StrimziOperatorService operatorService;
 
     @Inject
-    ObjectMapper objectMapper;
+    ResourceJson resourceJson;
 
     StrimziOperatorStatusResource() {
     }
@@ -49,14 +49,14 @@ public class StrimziOperatorStatusResource {
         description = "Strimzi operator deployment status,"
             + " version, readiness, and uptime.",
         mimeType = "application/json",
-        cacheControl = @Resource.CacheControl(ttlMs = 30000, cacheScope = CacheScope.PUBLIC)
+        cacheControl = @Resource.CacheControl(ttlMs = 30000, cacheScope = CacheScope.PRIVATE)
     )
     public ResourceResponse getOperatorStatus(
         @ResourceTemplateArg(name = "namespace") final String namespace,
         @ResourceTemplateArg(name = "name") final String name
     ) throws JsonProcessingException {
         StrimziOperatorResponse operator = operatorService.getOperator(namespace, name);
-        String json = objectMapper.writeValueAsString(operator);
+        String json = resourceJson.write(operator);
         String uri = StrimziConstants.ResourceUris.operatorStatus(namespace, name);
         return new ResourceResponse(TextResourceContents.create(uri, json));
     }

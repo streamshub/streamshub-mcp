@@ -8,6 +8,15 @@ The {StrimziMcp} provides {ToolCount} tools, {PromptCount} prompts, and {Resourc
 
 If you are new, read xref:ref-kafka-cluster-tools-{context}[Kafka cluster tools] first to understand the basic tools, then xref:ref-diagnostic-tools-{context}[diagnostic tools] to see how automated workflows build on them.
 
+.Where to start
+The server sends this routing to MCP clients in its `instructions` at initialization:
+
+* The state of one Kafka cluster -- `get_kafka_cluster`
+* Everything attached to one cluster (node pools, topics, users, Connect, Bridge, MirrorMaker 2, operator) -- `get_strimzi_kafka_cluster_overview`
+* All clusters at once -- `get_kafka_fleet_overview`
+* Something is wrong -- the matching `diagnose_*` tool, or the matching prompt (for example `diagnose-cluster-issue`) when the client should run the steps itself
+* Logs -- the `get_*_logs` tool of the component, for example `get_kafka_cluster_logs`
+
 .Resource status values
 The `status` or `readiness` of Kafka, KafkaTopic, KafkaUser, KafkaConnect, KafkaConnector, KafkaBridge, and KafkaMirrorMaker2 resources is one of `Ready`, `NotReady`, `Error`, `Unknown`, `Paused`, or `Reconciling`. `Paused` means reconciliation is paused (annotation `strimzi.io/pause-reconciliation=true` or a `ReconciliationPaused` condition), and `Reconciling` means `metadata.generation` is ahead of `status.observedGeneration`, so the operator has not yet processed the latest spec and the `Ready` condition may be stale. Both take precedence over the condition-derived value, `Paused` over `Reconciling`.
 

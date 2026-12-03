@@ -5,9 +5,11 @@
 package io.streamshub.mcp.common.util;
 
 import io.quarkiverse.mcp.server.McpException;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -80,5 +82,33 @@ class TimeRangeValidatorTest {
     @Test
     void testAcceptsAllNull() {
         assertDoesNotThrow(() -> TimeRangeValidator.validateTimeRangeParameters(null, null, null));
+    }
+
+    @Test
+    @DisplayName("The relative-range error names the argument the log tools take (sinceMinutes)")
+    void testValidateTimeRangeParametersSinceMinutesWithAbsoluteRangeMessageNamesSinceMinutes() {
+        McpException e = assertThrows(McpException.class, () -> TimeRangeValidator.validateTimeRangeParameters(
+            "sinceMinutes", 30, "2026-01-01T00:00:00Z", "2026-01-01T01:00:00Z"));
+
+        assertEquals("Cannot specify both sinceMinutes and absolute time range (startTime/endTime). Use sinceMinutes"
+            + " for relative ranges or startTime/endTime for absolute ranges.", e.getMessage());
+    }
+
+    @Test
+    @DisplayName("A non-positive sinceMinutes is reported under its own name")
+    void testValidateTimeRangeParametersZeroSinceMinutesMessageNamesSinceMinutes() {
+        McpException e = assertThrows(McpException.class,
+            () -> TimeRangeValidator.validateTimeRangeParameters("sinceMinutes", 0, null, null));
+
+        assertEquals("sinceMinutes must be a positive integer, got: 0", e.getMessage());
+    }
+
+    @Test
+    @DisplayName("The three-argument form keeps naming rangeMinutes (metrics tools)")
+    void testValidateTimeRangeParametersDefaultNameMessageNamesRangeMinutes() {
+        McpException e = assertThrows(McpException.class,
+            () -> TimeRangeValidator.validateTimeRangeParameters(-5, null, null));
+
+        assertEquals("rangeMinutes must be a positive integer, got: -5", e.getMessage());
     }
 }
