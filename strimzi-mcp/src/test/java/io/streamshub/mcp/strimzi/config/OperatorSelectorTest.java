@@ -32,7 +32,7 @@ class OperatorSelectorTest {
 
     @Test
     @DisplayName("Default configuration selects app=strimzi")
-    void labels_defaultConfiguration_appStrimzi() {
+    void testDefaultConfigurationSelectsAppStrimzi() {
         Map<String, String> labels = operatorSelector.labels();
 
         assertEquals(Map.of("app", "strimzi"), labels);
@@ -41,7 +41,7 @@ class OperatorSelectorTest {
 
     @Test
     @DisplayName("Multiple requirements, == and spaces are parsed in order")
-    void parse_multipleRequirements_orderedMap() {
+    void testParseMultipleRequirementsKeepsOrder() {
         Map<String, String> labels = OperatorSelector.parse(
             " app.kubernetes.io/name = my-strimzi ,team==kafka,tier=");
 
@@ -53,12 +53,35 @@ class OperatorSelectorTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "  ", "app!=strimzi", "app in (strimzi)", "app", "!app", "app=strimzi,",
-        "app=strimzi,app=other", "app=bad value", "-app=strimzi", "app=strimzi,env notin (dev)"})
+        "app=strimzi,app=other", "app=bad value", "-app=strimzi", "app=strimzi,env notin (dev)",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=x",
+        "app=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"})
     @DisplayName("Empty, set-based, inequality and malformed selectors are rejected")
-    void parse_invalidSelector_throwsWithPropertyName(final String selector) {
+    void testParseInvalidSelectorThrowsWithPropertyName(final String selector) {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
             () -> OperatorSelector.parse(selector));
 
         assertTrue(e.getMessage().contains(OperatorSelector.PROPERTY), e.getMessage());
+    }
+
+    @Test
+    @DisplayName("Label name, prefix and value at the length limits are accepted")
+    void testParseAcceptsLabelsAtLengthLimits() {
+        String name = "a".repeat(63);
+        String prefix = ("a".repeat(61) + ".").repeat(4) + "aa";
+        String key = prefix + "/" + name;
+
+        assertEquals(63, name.length());
+        assertTrue(prefix.length() <= 253);
+        assertEquals(name, OperatorSelector.parse(key + "=" + name).get(key));
+    }
+
+    @Test
+    @DisplayName("A label key prefix longer than 253 characters is rejected")
+    void testParseRejectsTooLongPrefix() {
+        String prefix = ("a".repeat(63) + ".").repeat(4) + "aa";
+
+        assertTrue(prefix.length() > 253);
+        assertThrows(IllegalArgumentException.class, () -> OperatorSelector.parse(prefix + "/name=x"));
     }
 }

@@ -156,10 +156,11 @@ class SensitiveKeysTest {
 
     @Test
     @DisplayName("Env names that look secret are sensitive, reference-style names are not")
-    void isSensitiveEnvName_secretAndReferenceNames_classifiedByName() {
+    void testEnvNamesClassifiedByName() {
         for (String name : new String[] {
             "DB_PASSWORD", "STRIMZI_WEBHOOK_TOKEN", "STRIMZI_TLS_KEY", "STRIMZI_CLIENT_SECRET",
-            "AWS_SECRET_ACCESS_KEY", "SASL_JAAS_CONFIG", "db_password"}) {
+            "AWS_SECRET_ACCESS_KEY", "SASL_JAAS_CONFIG", "db_password", "PGPASSWORD", "GITHUB_PAT",
+            "APP_SECRETS", "JWT_SECRETS"}) {
             assertTrue(SensitiveKeys.isSensitiveEnvName(name), name);
         }
         for (String name : new String[] {
@@ -173,7 +174,7 @@ class SensitiveKeysTest {
 
     @Test
     @DisplayName("Env values are redacted by name; references, empty values and safe names are kept")
-    void redactEnvValue_byName_redactsOnlySecretLiterals() {
+    void testRedactEnvValueRedactsOnlySecretLiterals() {
         String secret = "hunter" + 2;
 
         assertEquals(SensitiveKeys.REDACTED, SensitiveKeys.redactEnvValue("DB_PASSWORD", secret));

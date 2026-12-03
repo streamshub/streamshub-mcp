@@ -74,7 +74,9 @@ public class StrimziOperatorService {
     }
 
     /**
-     * List Strimzi cluster operators, optionally filtered by namespace.
+     * List Strimzi Cluster Operators, optionally filtered by namespace. Selector matches whose pod template
+     * does not carry {@code strimzi.io/kind=cluster-operator}, such as the standalone Topic and User Operators,
+     * are skipped so that listing agrees with {@link #getOperator(String, String)}.
      *
      * @param namespace the namespace, or null for all namespaces
      * @return list of operator responses
@@ -95,6 +97,7 @@ public class StrimziOperatorService {
         }
 
         return operators.stream()
+            .filter(StrimziOperatorService::isClusterOperatorDeployment)
             .map(this::createOperatorResponse)
             .toList();
     }
@@ -337,8 +340,11 @@ public class StrimziOperatorService {
     /**
      * Whether a Deployment runs the Strimzi Cluster Operator: its pod template carries
      * {@code strimzi.io/kind=cluster-operator}, which Strimzi sets regardless of the install method.
+     *
+     * @param deployment the Deployment to check
+     * @return true when the Deployment runs the Cluster Operator
      */
-    private static boolean isClusterOperatorDeployment(final Deployment deployment) {
+    public static boolean isClusterOperatorDeployment(final Deployment deployment) {
         boolean match = deployment.getSpec() != null && deployment.getSpec().getTemplate() != null
             && deployment.getSpec().getTemplate().getMetadata() != null
             && deployment.getSpec().getTemplate().getMetadata().getLabels() != null

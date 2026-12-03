@@ -1223,6 +1223,7 @@ Parameters: {}
 - [ ] The startup log reads `Discovering Strimzi Cluster Operator Deployments with label selector 'mcp-test/selector=custom'`
 - [ ] `list_strimzi_operators` returns `strimzi-cluster-operator`, and `get_strimzi_operator_config` without arguments auto-discovers it
 - [ ] With `MCP_STRIMZI_OPERATOR_SELECTOR=mcp-test/selector=other`, `list_strimzi_operators` returns an empty list
+- [ ] A Deployment that matches the selector but whose pod template has no `strimzi.io/kind=cluster-operator` label (such as a standalone Topic Operator) is not listed by `list_strimzi_operators`, and `get_strimzi_operator` for it returns `-32002`
 - [ ] With `MCP_STRIMZI_OPERATOR_SELECTOR=app!=strimzi` the server does not start; the log names `mcp.strimzi.operator.selector` and says `!=` is not supported
 
 Cleanup:

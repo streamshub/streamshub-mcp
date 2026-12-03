@@ -9,6 +9,7 @@ import io.quarkiverse.mcp.server.CompleteContext;
 import io.streamshub.mcp.common.service.CompletionCache;
 import io.streamshub.mcp.common.service.CompletionHelper;
 import io.streamshub.mcp.strimzi.config.OperatorSelector;
+import io.streamshub.mcp.strimzi.service.operator.StrimziOperatorService;
 import io.strimzi.api.kafka.model.bridge.KafkaBridge;
 import io.strimzi.api.kafka.model.connect.KafkaConnect;
 import io.strimzi.api.kafka.model.connector.KafkaConnector;
@@ -296,6 +297,7 @@ public class CompletionService {
                 .list()
                 .getItems()
                 .stream()
+                .filter(StrimziOperatorService::isClusterOperatorDeployment)
                 .map(d -> d.getMetadata().getName())
                 .distinct()
                 .toList()

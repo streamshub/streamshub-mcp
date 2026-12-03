@@ -79,7 +79,8 @@ class StrimziOperatorCustomSelectorTest {
         List<Deployment> deployments = List.of(
             deployment("custom-operator", CUSTOM_LABELS),
             deployment("default-labelled", Map.of("app", "strimzi")),
-            deployment("half-match", Map.of("app.kubernetes.io/name", "my-strimzi")));
+            deployment("half-match", Map.of("app.kubernetes.io/name", "my-strimzi")),
+            standaloneDeployment("standalone-topic-operator", CUSTOM_LABELS));
         KubernetesMockHelper.setupResourceQuery(kubernetesClient, Deployment.class, deployments);
         KubernetesMockHelper.setupEmptyResourceQuery(kubernetesClient, Pod.class);
         mockAppsDeployments(deployments);
@@ -87,13 +88,13 @@ class StrimziOperatorCustomSelectorTest {
 
     @Test
     @DisplayName("Selector bean exposes the configured labels")
-    void labels_customProperty_parsedLabels() {
+    void testCustomPropertyIsParsedIntoLabels() {
         assertEquals(CUSTOM_LABELS, operatorSelector.labels());
     }
 
     @Test
-    @DisplayName("Only Deployments carrying every custom label are listed")
-    void listOperators_customSelector_listsOnlyMatchingDeployments() {
+    @DisplayName("Only Cluster Operator Deployments carrying every custom label are listed")
+    void testListOperatorsWithCustomSelectorListsOnlyMatchingDeployments() {
         List<StrimziOperatorResponse> inNamespace = operatorService.listOperators("strimzi");
         List<StrimziOperatorResponse> allNamespaces = operatorService.listOperators(null);
 
@@ -102,8 +103,8 @@ class StrimziOperatorCustomSelectorTest {
     }
 
     @Test
-    @DisplayName("Operator name completions use the custom selector")
-    void completeOperatorArgs_name_usesCustomSelector() {
+    @DisplayName("Operator name completions use the custom selector and skip standalone operators")
+    void testCompleteOperatorNameUsesCustomSelector() {
         CompleteContext context = Mockito.mock(CompleteContext.class);
         Mockito.when(context.arguments()).thenReturn(Map.of("name", ""));
 
@@ -131,6 +132,12 @@ class StrimziOperatorCustomSelectorTest {
             Mockito.when(filtered.list()).thenReturn(list);
             return filtered;
         });
+    }
+
+    private static Deployment standaloneDeployment(final String name, final Map<String, String> labels) {
+        Deployment deployment = deployment(name, labels);
+        deployment.getSpec().getTemplate().getMetadata().setLabels(Map.of("name", name));
+        return deployment;
     }
 
     private static Deployment deployment(final String name, final Map<String, String> labels) {

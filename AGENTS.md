@@ -94,7 +94,7 @@ Generic, domain-agnostic building blocks shared by every module.
 - `guardrail/` — the tool guardrails (see [Guardrails](#guardrails)) and their helpers: `Redactor` (pattern and key-name
   redaction, also used on the diagnostic Sampling path), `SensitiveKeys` (word-based secret key matcher, applied at
   source to Kafka/Connector/Bridge/Topic configs, and by env var name via `redactEnvValue` to every pod `env` section
-  and the operator config; names ending in `_SECRET_NAME`, `_SECRETS`, `_KEY_NAME`, `_PATH`, `_FILE` keep their value),
+  and the operator config; names ending in `_SECRET_NAME`, `_PULL_SECRETS`, `_KEY_NAME`, `_PATH`, `_FILE` keep their value),
   `TextTruncator`, `FairShare`, `JsonNodeSanitizer`, `GuardedResponses`.
 - `observability/` — `MeasuredTool`, `ToolMetricsInterceptor`, `ToolCallMetricsRecorder`, `ToolCallOutcome`, `McpTrafficLogger`.
 - `readiness/` — `KubernetesConnectionReadinessCheck`.

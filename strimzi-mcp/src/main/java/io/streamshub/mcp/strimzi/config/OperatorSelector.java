@@ -36,6 +36,9 @@ public class OperatorSelector {
 
     private static final Logger LOG = Logger.getLogger(OperatorSelector.class);
 
+    private static final int MAX_NAME_LENGTH = 63;
+    private static final int MAX_PREFIX_LENGTH = 253;
+
     private static final Pattern LABEL_KEY = Pattern.compile(
         "([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?"
             + "[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?");
@@ -102,10 +105,10 @@ public class OperatorSelector {
             }
             String key = req.substring(0, eq).trim();
             String value = req.substring(req.startsWith("==", eq) ? eq + 2 : eq + 1).trim();
-            if (!LABEL_KEY.matcher(key).matches()) {
+            if (!LABEL_KEY.matcher(key).matches() || !keyLengthsValid(key)) {
                 throw invalid(selector, "'" + key + "' is not a valid label key");
             }
-            if (!LABEL_VALUE.matcher(value).matches()) {
+            if (!LABEL_VALUE.matcher(value).matches() || value.length() > MAX_NAME_LENGTH) {
                 throw invalid(selector, "'" + value + "' is not a valid label value");
             }
             if (result.putIfAbsent(key, value) != null) {
@@ -113,6 +116,12 @@ public class OperatorSelector {
             }
         }
         return Collections.unmodifiableMap(result);
+    }
+
+    private static boolean keyLengthsValid(final String key) {
+        int slash = key.indexOf('/');
+        String name = key.substring(slash + 1);
+        return name.length() <= MAX_NAME_LENGTH && (slash < 0 || slash <= MAX_PREFIX_LENGTH);
     }
 
     private static IllegalArgumentException invalid(final String selector, final String reason) {

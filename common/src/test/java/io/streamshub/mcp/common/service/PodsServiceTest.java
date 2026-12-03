@@ -140,7 +140,7 @@ class PodsServiceTest {
 
     @Test
     @DisplayName("parseSections normalizes case, spaces and empty parts; blank means summary only")
-    void parseSections_variousInputs_normalizedSet() {
+    void testParseSectionsNormalizesInputs() {
         assertEquals(Set.of(), PodsService.parseSections(null));
         assertEquals(Set.of(), PodsService.parseSections("  "));
         assertEquals(Set.of("env", "volumes"), PodsService.parseSections(" ENV, volumes ,,"));
@@ -149,7 +149,7 @@ class PodsServiceTest {
 
     @Test
     @DisplayName("env section redacts secret-named literal values and keeps reference-style names and valueFrom")
-    void extractPodDescribeResult_envSection_redactsSecretNamedValues() {
+    void testExtractPodDescribeResultRedactsSecretNamedEnvValues() {
         Pod pod = podWithEnv(
             new EnvVarBuilder().withName("DB_PASSWORD").withValue("hunter" + 2).build(),
             new EnvVarBuilder().withName("LOG_LEVEL").withValue("INFO").build(),
@@ -172,7 +172,7 @@ class PodsServiceTest {
 
     @Test
     @DisplayName("Only the requested sections are returned")
-    void extractPodDescribeResult_sections_onlyRequestedSectionsIncluded() {
+    void testExtractPodDescribeResultIncludesOnlyRequestedSections() {
         Pod pod = podWithEnv(new EnvVarBuilder().withName("LOG_LEVEL").withValue("INFO").build());
 
         PodSummaryResponse.PodInfo summary = podsService.extractPodDescribeResult(

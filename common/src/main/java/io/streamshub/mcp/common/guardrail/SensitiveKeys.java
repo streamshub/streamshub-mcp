@@ -91,7 +91,10 @@ public final class SensitiveKeys {
      * {@code CLUSTER_CA_SECRET_NAME}. Compared case-insensitively.
      */
     private static final List<String> ENV_REFERENCE_SUFFIXES = List.of(
-        "_SECRET_NAME", "_SECRETS", "_KEY_NAME", "_PATH", "_FILE");
+        "_SECRET_NAME", "_PULL_SECRETS", "_KEY_NAME", "_PATH", "_FILE");
+
+    /** Word endings that mark an environment variable word such as {@code PGPASSWORD} as a secret. */
+    private static final List<String> GLUED_SECRET_ENDINGS = List.of("password", "passwd", "secret", "token");
 
     private SensitiveKeys() {
     }
@@ -122,8 +125,9 @@ public final class SensitiveKeys {
     /**
      * Check whether a container environment variable name names a secret value. Uses the
      * configuration-key rules of {@link #isSensitiveConfigKey(String)}, except that names ending in
-     * {@code _SECRET_NAME}, {@code _SECRETS}, {@code _KEY_NAME}, {@code _PATH} or {@code _FILE}
-     * are never sensitive: their value names a Secret or a file, not a secret.
+     * {@code _SECRET_NAME}, {@code _PULL_SECRETS}, {@code _KEY_NAME}, {@code _PATH} or {@code _FILE}
+     * are never sensitive: their value names a Secret or a file, not a secret. A word that ends in a
+     * secret word ({@code PGPASSWORD}) or is the abbreviation {@code PAT} ({@code GITHUB_PAT}) also counts.
      *
      * @param name the environment variable name (may be null)
      * @return true when the variable's literal value should be redacted
@@ -136,7 +140,22 @@ public final class SensitiveKeys {
         if (ENV_REFERENCE_SUFFIXES.stream().anyMatch(upper::endsWith)) {
             return false;
         }
-        return isSensitiveConfigKey(name);
+        return isSensitiveConfigKey(name) || hasGluedSecretWord(upper);
+    }
+
+    /**
+     * Environment variable names often glue the secret word to a prefix ({@code PGPASSWORD}) or use an
+     * abbreviation ({@code GITHUB_PAT}), which the word-by-word matching misses. Only checked for env names.
+     */
+    private static boolean hasGluedSecretWord(final String upperName) {
+        List<String> words = Arrays.stream(WORD_SEPARATOR.split(upperName.toLowerCase(Locale.ROOT)))
+            .filter(w -> !w.isEmpty())
+            .toList();
+        if (words.isEmpty() || NON_SECRET_SUFFIXES.contains(words.getLast())) {
+            return false;
+        }
+        return words.stream().anyMatch(w -> "pat".equals(w)
+            || GLUED_SECRET_ENDINGS.stream().anyMatch(e -> w.length() > e.length() && w.endsWith(e)));
     }
 
     /**

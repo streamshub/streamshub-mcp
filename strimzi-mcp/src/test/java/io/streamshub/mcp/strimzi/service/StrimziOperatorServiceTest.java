@@ -144,7 +144,7 @@ class StrimziOperatorServiceTest {
 
     @Test
     @DisplayName("Literal values of secret-named env vars are redacted, reference-style names are kept")
-    void getOperatorConfig_secretNamedEnv_valuesRedactedByName() {
+    void testGetOperatorConfigRedactsSecretNamedEnvValues() {
         KubernetesMockHelper.setupResourceQuery(kubernetesClient, Deployment.class,
             List.of(operatorDeployment()));
 
@@ -162,7 +162,7 @@ class StrimziOperatorServiceTest {
 
     @Test
     @DisplayName("A Deployment without the cluster-operator pod template label is not an operator")
-    void getOperator_deploymentWithoutOperatorLabel_notFound() {
+    void testGetOperatorRejectsDeploymentWithoutOperatorLabel() {
         Deployment other = operatorDeployment();
         other.getSpec().getTemplate().getMetadata().setLabels(Map.of("app", "my-app"));
         KubernetesMockHelper.setupResourceQuery(kubernetesClient, Deployment.class, List.of(other));
@@ -178,7 +178,7 @@ class StrimziOperatorServiceTest {
 
     @Test
     @DisplayName("Auto-discovery skips selector matches that do not run the Cluster Operator")
-    void getOperatorConfig_selectorMatchWithoutOperatorLabel_ignoredInDiscovery() {
+    void testGetOperatorConfigDiscoverySkipsNonOperatorMatches() {
         Deployment operator = operatorDeployment();
         operator.getMetadata().setLabels(Map.of("app", "strimzi"));
         Deployment other = operatorDeployment();
@@ -195,8 +195,29 @@ class StrimziOperatorServiceTest {
     }
 
     @Test
+    @DisplayName("Listing skips selector matches without the cluster-operator pod template label")
+    void testListOperatorsSkipsStandaloneOperators() {
+        Deployment operator = operatorDeployment();
+        operator.getMetadata().setLabels(Map.of("app", "strimzi"));
+        Deployment standalone = operatorDeployment();
+        standalone.getMetadata().setName("strimzi-topic-operator");
+        standalone.getMetadata().setLabels(Map.of("app", "strimzi"));
+        standalone.getSpec().getTemplate().getMetadata().setLabels(Map.of("name", "strimzi-topic-operator"));
+        KubernetesMockHelper.setupResourceQuery(kubernetesClient, Deployment.class,
+            List.of(standalone, operator));
+
+        List<String> inNamespace = operatorService.listOperators("kafka-system").stream()
+            .map(StrimziOperatorResponse::name).toList();
+        List<String> anyNamespace = operatorService.listOperators(null).stream()
+            .map(StrimziOperatorResponse::name).toList();
+
+        assertEquals(List.of("strimzi-cluster-operator"), inNamespace);
+        assertEquals(List.of("strimzi-cluster-operator"), anyNamespace);
+    }
+
+    @Test
     @DisplayName("A Deployment with the cluster-operator pod template label is returned")
-    void getOperator_clusterOperatorDeployment_returned() {
+    void testGetOperatorReturnsClusterOperatorDeployment() {
         KubernetesMockHelper.setupResourceQuery(kubernetesClient, Deployment.class,
             List.of(operatorDeployment()));
 
@@ -207,7 +228,7 @@ class StrimziOperatorServiceTest {
 
     @Test
     @DisplayName("Cluster Operator and Entity Operator pods are described")
-    void getOperatorPod_operatorPods_described() {
+    void testGetOperatorPodDescribesOperatorPods() {
         KubernetesMockHelper.setupResourceQuery(kubernetesClient, Pod.class, List.of(
             pod("strimzi-cluster-operator-abc", Map.of("strimzi.io/kind", "cluster-operator")),
             pod("my-cluster-entity-operator-xyz", Map.of("strimzi.io/component-type", "entity-operator"))));
@@ -222,7 +243,7 @@ class StrimziOperatorServiceTest {
 
     @Test
     @DisplayName("Kafka, Drain Cleaner and missing pods are all reported as not found")
-    void getOperatorPod_nonOperatorOrMissingPod_notFound() {
+    void testGetOperatorPodRejectsNonOperatorOrMissingPod() {
         KubernetesMockHelper.setupResourceQuery(kubernetesClient, Pod.class, List.of(
             pod("my-cluster-broker-0", Map.of("strimzi.io/kind", "Kafka", "strimzi.io/component-type", "kafka")),
             pod("strimzi-drain-cleaner-abc", Map.of("app", "strimzi-drain-cleaner"))));
@@ -239,7 +260,7 @@ class StrimziOperatorServiceTest {
 
     @Test
     @DisplayName("Missing namespace or pod name is an invalid-params error")
-    void getOperatorPod_missingArguments_invalidParams() {
+    void testGetOperatorPodRejectsMissingArguments() {
         McpException noNs = assertThrows(McpException.class,
             () -> operatorService.getOperatorPod(" ", "strimzi-cluster-operator-abc", null));
         McpException noPod = assertThrows(McpException.class,

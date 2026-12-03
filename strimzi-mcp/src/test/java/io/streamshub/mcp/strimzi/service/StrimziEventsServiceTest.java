@@ -13,6 +13,7 @@ import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.PodBuilder;
 import io.fabric8.kubernetes.api.model.PodList;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
+import io.fabric8.kubernetes.api.model.apps.DeploymentBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.dsl.FilterWatchListDeletable;
 import io.fabric8.kubernetes.client.dsl.MixedOperation;
@@ -46,6 +47,7 @@ import org.mockito.Mockito;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -283,6 +285,42 @@ class StrimziEventsServiceTest {
 
         assertEquals("strimzi-kafka", result.namespace());
         Mockito.verify(fieldEventOp).withField("involvedObject.kind", "KafkaMirrorMaker2");
+    }
+
+    @Test
+    void testOperatorEventsWithoutNamespaceAutoDiscovers() {
+        KubernetesMockHelper.setupResourceQuery(kubernetesClient, Deployment.class,
+            List.of(new DeploymentBuilder().withNewMetadata().withName("strimzi-cluster-operator")
+                .withNamespace("strimzi-system").withLabels(Map.of("app", "strimzi")).endMetadata().build()));
+        setupEventsResponse(List.of());
+
+        StrimziEventsResponse result = eventsService.getEvents(
+            null, "strimzi-cluster-operator", "StrimziOperator", null);
+
+        assertEquals("strimzi-system", result.namespace());
+    }
+
+    @Test
+    void testDrainCleanerEventsWithoutNamespaceAutoDiscovers() {
+        KubernetesMockHelper.setupResourceQuery(kubernetesClient, Deployment.class,
+            List.of(new DeploymentBuilder().withNewMetadata().withName("strimzi-drain-cleaner")
+                .withNamespace("drain-ns").withLabels(Map.of("app", "strimzi-drain-cleaner")).endMetadata().build()));
+        setupEventsResponse(List.of());
+
+        StrimziEventsResponse result = eventsService.getEvents(
+            null, "strimzi-drain-cleaner", "DrainCleaner", null);
+
+        assertEquals("drain-ns", result.namespace());
+    }
+
+    @Test
+    void testOperatorEventsWithoutNamespaceNotDiscoveredThrowsInvalidParams() {
+        KubernetesMockHelper.setupResourceQuery(kubernetesClient, Deployment.class, List.of());
+
+        McpException ex = assertThrows(McpException.class, () ->
+            eventsService.getEvents(null, "strimzi-cluster-operator", "StrimziOperator", null));
+
+        assertEquals(McpErrorCategory.INVALID_PARAMS, ((McpErrorData) ex.getData()).category());
     }
 
     @Test
