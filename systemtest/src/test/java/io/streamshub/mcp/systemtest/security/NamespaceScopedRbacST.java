@@ -404,9 +404,14 @@ class NamespaceScopedRbacST extends AbstractST {
                 assertEquals(Constants.KAFKA_CLUSTER_NAME, root.path("cluster").path("name").asText());
                 assertTrue(root.path("drain_cleaner").isMissingNode());
                 assertTrue(root.path("operator").isMissingNode());
-                String warnings = root.path("warnings").toString();
-                assertTrue(warnings.contains("operator: lookup failed"), warnings);
-                assertTrue(warnings.contains("drain_cleaner: lookup failed"), warnings);
+                boolean operatorWarned = false;
+                boolean drainCleanerWarned = false;
+                for (JsonNode warning : root.path("warnings")) {
+                    operatorWarned |= warning.asText().startsWith("operator: lookup failed");
+                    drainCleanerWarned |= warning.asText().startsWith("drain_cleaner: lookup failed");
+                }
+                assertTrue(operatorWarned, "warnings should contain the operator lookup failure");
+                assertTrue(drainCleanerWarned, "warnings should contain the drain_cleaner lookup failure");
             })
             .thenAssertResults();
     }

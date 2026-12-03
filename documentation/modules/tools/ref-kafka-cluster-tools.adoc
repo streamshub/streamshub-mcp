@@ -103,7 +103,7 @@ Service names are compared whole, so same-named clusters in different namespaces
 * *Drain Cleaner* -- name, namespace, readiness, and replica count
 * *Warnings* -- `warnings`, present only when a section could not be read
 
-A section for a resource that does not exist is left out. A section whose lookup failed, for example with a `403 Forbidden` under namespace-scoped RBAC, is also left out, and `warnings` names it as `"<section>: lookup failed: <reason>"` (`operator`, `node_pools`, `topics`, `users`, `rebalances`, `kafka_connects`, `kafka_mirror_makers`, `kafka_bridges`, `drain_cleaner`).
+A section for a resource that does not exist is left out. A section whose lookup failed, for example with a `403 Forbidden` under namespace-scoped RBAC, is also left out, and `warnings` names it as `"<section>: lookup failed: <reason>"` (`operator`, `node_pools`, `topics`, `users`, `rebalances`, `kafka_connects`, `kafka_mirror_makers`, `kafka_bridges`, `drain_cleaner`). Problems reading the cluster itself, such as the Kafka pods that provide `ready_brokers` and `ready_controllers`, are listed as `"cluster: <reason>"`.
 When the connectors of a KafkaConnect cannot be listed, its `connector_count` is left out and `warnings` has a `kafka_connectors(<connect-name>)` entry, instead of reporting `0`.
 
 .Example

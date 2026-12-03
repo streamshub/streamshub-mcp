@@ -33,7 +33,7 @@ class UpgradeReadinessNodePoolsAndPodsStepTest {
 
     @Test
     @DisplayName("recordNodePoolsAndPodsStep_bothGathered_recordsCompleted")
-    void recordNodePoolsAndPodsStep_bothGathered_recordsCompleted() {
+    void testRecordNodePoolsAndPodsStepBothGatheredRecordsCompleted() {
         List<String> completed = new ArrayList<>();
         List<String> degraded = new ArrayList<>();
         List<String> failed = new ArrayList<>();
@@ -48,7 +48,7 @@ class UpgradeReadinessNodePoolsAndPodsStepTest {
 
     @Test
     @DisplayName("recordNodePoolsAndPodsStep_podsMissing_recordsDegradedWithReason")
-    void recordNodePoolsAndPodsStep_podsMissing_recordsDegradedWithReason() {
+    void testRecordNodePoolsAndPodsStepPodsMissingRecordsDegradedWithReason() {
         List<String> completed = new ArrayList<>();
         List<String> degraded = new ArrayList<>();
         List<String> failed = new ArrayList<>();
@@ -63,7 +63,7 @@ class UpgradeReadinessNodePoolsAndPodsStepTest {
 
     @Test
     @DisplayName("recordNodePoolsAndPodsStep_neitherGathered_recordsFailedWithBothReasons")
-    void recordNodePoolsAndPodsStep_neitherGathered_recordsFailedWithBothReasons() {
+    void testRecordNodePoolsAndPodsStepNeitherGatheredRecordsFailedWithBothReasons() {
         List<String> completed = new ArrayList<>();
         List<String> degraded = new ArrayList<>();
         List<String> failed = new ArrayList<>();
@@ -78,7 +78,7 @@ class UpgradeReadinessNodePoolsAndPodsStepTest {
 
     @Test
     @DisplayName("gatherNodePoolsData_lookupFails_returnsNullAndReportsReason")
-    void gatherNodePoolsData_lookupFails_returnsNullAndReportsReason() {
+    void testGatherNodePoolsDataLookupFailsReturnsNullAndReportsReason() {
         KafkaNodePoolService nodePoolService = mock(KafkaNodePoolService.class);
         when(nodePoolService.listNodePools(anyString(), anyString())).thenThrow(new RuntimeException("403 Forbidden"));
         service.nodePoolService = nodePoolService;

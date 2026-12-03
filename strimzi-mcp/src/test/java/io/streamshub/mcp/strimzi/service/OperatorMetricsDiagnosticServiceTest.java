@@ -26,8 +26,8 @@ import org.mockito.Mockito;
 import java.util.List;
 import java.util.Map;
 
+import static io.streamshub.mcp.strimzi.testutil.DiagnosticStepAssertions.assertStepFailed;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -178,13 +178,5 @@ class OperatorMetricsDiagnosticServiceTest {
         Resource deploymentResource = Mockito.mock(Resource.class);
         when(nsOp.withName(name)).thenReturn(deploymentResource);
         when(deploymentResource.get()).thenReturn(deployment);
-    }
-
-    private static void assertStepFailed(final java.util.List<String> failed, final java.util.List<String> completed,
-                                         final String step) {
-        assertNotNull(failed, "A failing step must be reported in steps_failed");
-        assertTrue(failed.stream().anyMatch(f -> f.startsWith(step + ": ")),
-            "Expected a failed '" + step + "' step with its reason, got: " + failed);
-        assertFalse(completed.contains(step), "A failed step must not be reported as completed");
     }
 }

@@ -124,10 +124,10 @@ class UpgradeReadinessDiagnosticServiceTest {
 
     @Test
     @DisplayName("diagnose_podLookupForbidden_recordsNodePoolsAndPodsStepAsDegraded")
-    void diagnose_podLookupForbidden_recordsNodePoolsAndPodsStepAsDegraded() {
+    void testDiagnosePodLookupForbiddenRecordsNodePoolsAndPodsStepAsDegraded() {
         setupKafkaCluster("my-cluster", "kafka");
         when(kubernetesClient.resources(Pod.class))
-            .thenThrow(new KubernetesClientException("Forbidden: pods is forbidden (403)"));
+            .thenThrow(new KubernetesClientException("Forbidden: pods is forbidden", 403, null));
 
         UpgradeReadinessReport report = upgradeReadinessDiagnosticService.diagnose(
             "kafka", "my-cluster", null,

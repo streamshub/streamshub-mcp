@@ -4,6 +4,7 @@
  */
 package io.streamshub.mcp.strimzi.service.kafka;
 
+import io.fabric8.kubernetes.client.KubernetesClientException;
 import io.streamshub.mcp.common.config.KubernetesConstants;
 import io.streamshub.mcp.common.service.KubernetesQueryException;
 import io.streamshub.mcp.common.service.KubernetesResourceService;
@@ -122,6 +123,9 @@ public class KafkaClusterOverviewService {
         BootstrapMatcher matcher = BootstrapMatcher.forCluster(cluster);
 
         List<String> warnings = new ArrayList<>();
+        if (cluster.warnings() != null) {
+            cluster.warnings().forEach(w -> warnings.add("cluster: " + w));
+        }
         return new KafkaClusterOverviewResponse(
             buildClusterSummary(cluster),
             gatherOperator(null, warnings),
@@ -330,12 +334,19 @@ public class KafkaClusterOverviewService {
      * Builds a {@code "section: lookup failed: reason"} warning. The reason is the message of the first
      * {@link KubernetesQueryException} in the cause chain (for example {@code Failed to query Deployment
      * by app=strimzi across all namespaces (403 Forbidden)}), not the raw Kubernetes client message with
-     * the API server URL and the full status object.
+     * the API server URL and the full status object. When the message carries no status suffix (timeout,
+     * connection error), the root cause message is appended.
      */
     private static String warning(final String section, final Exception e) {
         for (Throwable t = e; t != null; t = t.getCause()) {
             if (t instanceof KubernetesQueryException kqe && kqe.getMessage() != null) {
-                return section + ": lookup failed: " + kqe.getMessage();
+                String message = kqe.getMessage();
+                // A timeout or connection error has no status code, hence no "(403 Forbidden)" suffix
+                boolean hasStatus = kqe.getCause() instanceof KubernetesClientException kce && kce.getCode() > 0;
+                if (!hasStatus && kqe.getCause() != null) {
+                    message += ": " + ExceptionUtils.rootCauseMessage(kqe.getCause());
+                }
+                return section + ": lookup failed: " + message;
             }
         }
         return section + ": lookup failed: " + ExceptionUtils.rootCauseMessage(e);

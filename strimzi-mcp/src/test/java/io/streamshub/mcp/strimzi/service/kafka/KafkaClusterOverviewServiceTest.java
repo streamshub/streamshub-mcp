@@ -238,7 +238,7 @@ class KafkaClusterOverviewServiceTest {
     @ValueSource(strings = {"operator", "node_pools", "topics", "users", "rebalances",
         "kafka_connects", "kafka_mirror_makers", "kafka_bridges", "drain_cleaner"})
     @DisplayName("getOverview_sectionLookupFails_omitsSectionAndWarns")
-    void getOverview_sectionLookupFails_omitsSectionAndWarns(final String section) {
+    void testGetOverviewSectionLookupFailsOmitsSectionAndWarns(final String section) {
         RuntimeException forbidden = new RuntimeException("403 Forbidden");
         switch (section) {
             case "operator" -> when(operatorService.listOperators(any())).thenThrow(forbidden);
@@ -273,7 +273,7 @@ class KafkaClusterOverviewServiceTest {
 
     @Test
     @DisplayName("getOverview_kubernetesQueryFails_warnsWithQueryMessageNotRawClientMessage")
-    void getOverview_kubernetesQueryFails_warnsWithQueryMessageNotRawClientMessage() {
+    void testGetOverviewKubernetesQueryFailsWarnsWithQueryMessageNotRawClientMessage() {
         KubernetesClientException raw = new KubernetesClientException(
             "Failure executing: GET at: https://10.96.0.1:443/apis/apps/v1/deployments?labelSelector=app%3Dstrimzi."
                 + " Message: deployments.apps is forbidden. Received status: Status(apiVersion=v1, code=403, ...)",
@@ -289,7 +289,7 @@ class KafkaClusterOverviewServiceTest {
 
     @Test
     @DisplayName("getOverview_nothingFound_omitsSectionsWithoutWarnings")
-    void getOverview_nothingFound_omitsSectionsWithoutWarnings() {
+    void testGetOverviewNothingFoundOmitsSectionsWithoutWarnings() {
         KafkaClusterOverviewResponse response = overviewService.getOverview(NS, CLUSTER);
 
         assertNull(response.operator());
@@ -300,7 +300,7 @@ class KafkaClusterOverviewServiceTest {
 
     @Test
     @DisplayName("getOverview_connectorLookupFails_omitsConnectorCountAndWarns")
-    void getOverview_connectorLookupFails_omitsConnectorCountAndWarns() {
+    void testGetOverviewConnectorLookupFailsOmitsConnectorCountAndWarns() {
         KafkaConnectResponse connect = KafkaConnectResponse.of(
             "my-connect", NS, "Ready", ReplicasInfo.of(1, 1), "4.2.0",
             CLUSTER + "-kafka-bootstrap:9092", null, null, List.of(), List.of(),
@@ -314,6 +314,35 @@ class KafkaClusterOverviewServiceTest {
         assertNull(response.kafkaConnects().getFirst().connectorCount(),
             "A connector count that could not be read is not 0");
         assertEquals(List.of("kafka_connectors(my-connect): lookup failed: 403 Forbidden"), response.warnings());
+    }
+
+    @Test
+    @DisplayName("getOverview_queryFailsWithoutStatusCode_appendsRootCause")
+    void testGetOverviewQueryFailsWithoutStatusCodeAppendsRootCause() {
+        when(operatorService.listOperators(any())).thenThrow(new KubernetesQueryException(
+            "Failed to query Deployment by app=strimzi across all namespaces",
+            new KubernetesClientException("Operation timed out")));
+
+        KafkaClusterOverviewResponse response = overviewService.getOverview(NS, CLUSTER);
+
+        assertEquals(List.of("operator: lookup failed: Failed to query Deployment by app=strimzi"
+            + " across all namespaces: Operation timed out"), response.warnings());
+    }
+
+    @Test
+    @DisplayName("getOverview_clusterWarnings_copiedWithClusterPrefix")
+    void testGetOverviewClusterWarningsCopiedWithClusterPrefix() {
+        KafkaClusterResponse withWarnings = KafkaClusterResponse.of(
+            CLUSTER, NS, "Kafka", "4.2.0", null,
+            null, null, null, "Ready",
+            null, null, RoleReplicasInfo.of(3, 0, null, null), null,
+            null, null, null, null, null, 1000L, null, null, null, null,
+            List.of("Could not determine ready replicas: boom"));
+        when(kafkaService.getCluster(any(), anyString())).thenReturn(withWarnings);
+
+        KafkaClusterOverviewResponse response = overviewService.getOverview(NS, CLUSTER);
+
+        assertEquals(List.of("cluster: Could not determine ready replicas: boom"), response.warnings());
     }
 
     @Test

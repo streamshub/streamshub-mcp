@@ -2351,7 +2351,7 @@ This phase tests all three server-side error handling patterns under RBAC restri
 ### T18.10b — get_strimzi_kafka_cluster_overview (accessible namespace)
 - **Tool:** `get_strimzi_kafka_cluster_overview`
 - **Args:** `clusterName: mcp-cluster, namespace: strimzi-kafka`
-- **Expected:** Success. The cluster summary, `node_pools`, `topics`, `users` and `rebalances` are present. `operator` and `drain_cleaner` are absent, and `warnings` lists `operator: lookup failed: ...` and `drain_cleaner: lookup failed: ...` with a 403 reason (cluster-wide lookups). With `--connect`, `--bridge` or MirrorMaker 2 deployed, `kafka_connects`, `kafka_bridges` and `kafka_mirror_makers` are absent with matching warnings too. No section reports "not deployed" or a `connector_count` of 0 for a failed lookup. On a cluster-wide installation (T1.5) `warnings` is absent
+- **Expected:** Success. The cluster summary, `node_pools`, `topics`, `users` and `rebalances` are present. `operator` and `drain_cleaner` are absent, and `warnings` lists `operator: lookup failed: ...` and `drain_cleaner: lookup failed: ...` with a 403 reason (cluster-wide lookups). `kafka_connects`, `kafka_bridges` and `kafka_mirror_makers` are absent with matching warnings whether or not those components are deployed, because their lookups always span all namespaces. No section reports "not deployed" or a `connector_count` of 0 for a failed lookup. On a cluster-wide installation (T1.5) `warnings` is absent
 
 ### T18.11 — diagnose_kafka_cluster (inaccessible namespace)
 - **Tool:** `diagnose_kafka_cluster`

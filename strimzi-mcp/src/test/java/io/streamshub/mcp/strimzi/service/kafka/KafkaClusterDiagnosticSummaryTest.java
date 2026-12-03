@@ -46,7 +46,7 @@ class KafkaClusterDiagnosticSummaryTest {
 
     @Test
     @DisplayName("buildPhase1Summary_lookupsFailed_omitsDrainCleanerAndNodePoolKeys")
-    void buildPhase1Summary_lookupsFailed_omitsDrainCleanerAndNodePoolKeys() {
+    void testBuildPhase1SummaryLookupsFailedOmitsDrainCleanerAndNodePoolKeys() {
         Map<String, Object> summary = service.buildPhase1Summary(CLUSTER, null, null, null, null);
 
         assertFalse(summary.containsKey("drain_cleaner_deployed"));
@@ -61,5 +61,15 @@ class KafkaClusterDiagnosticSummaryTest {
 
         assertEquals(true, summary.get("drain_cleaner_ready"));
         assertFalse(summary.containsKey("drain_cleaner_unverified_checks"));
+    }
+
+    @Test
+    @DisplayName("buildPhase1Summary_drainCleanerAbsent_reportsDeployedFalse")
+    void testBuildPhase1SummaryDrainCleanerAbsentReportsDeployedFalse() {
+        Map<String, Object> summary = service.buildPhase1Summary(CLUSTER, List.of(), null,
+            DrainCleanerReadinessResponse.notDeployed(), null);
+
+        assertEquals(false, summary.get("drain_cleaner_deployed"));
+        assertFalse(summary.containsKey("drain_cleaner_ready"));
     }
 }

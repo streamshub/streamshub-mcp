@@ -137,5 +137,5 @@ Secret access for TLS certificate checking requires the optional xref:proc-confi
 
 Drain Cleaner status is automatically included in cluster diagnostics:
 
-* xref:ref-diagnostic-tools-{context}[`diagnose_kafka_cluster`] -- Gathers Drain Cleaner readiness in Phase 1 and logs in Phase 2. If the drain cleaner is not deployed, the report flags this as a finding.
+* xref:ref-diagnostic-tools-{context}[`diagnose_kafka_cluster`] -- Gathers Drain Cleaner readiness in Phase 1 and logs in Phase 2. The report omits the `drain_cleaner` section when no Drain Cleaner exists (the triage and analysis still see `drain_cleaner_deployed: false`) and when the lookup fails (the step is then listed in `steps_failed`).
 * xref:ref-prompt-templates-{context}[`diagnose-cluster-issue` prompt] -- Includes a dedicated drain cleaner diagnostic step that guides the LLM to check readiness, webhook configuration, and logs.

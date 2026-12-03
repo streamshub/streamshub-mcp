@@ -373,10 +373,15 @@ public class UpgradeReadinessDiagnosticService extends BaseDiagnosticService {
 
     private static String describeNodePoolsAndPods(final List<KafkaNodePoolResponse> nodePools,
                                                    final KafkaClusterPodsResponse pods) {
-        String poolText = nodePools != null
-            ? String.format("Gathered %d node pool(s)", nodePools.size())
-            : "Failed to gather node pools";
-        return poolText + (pods != null ? " and cluster pod health" : "; failed to gather cluster pod health");
+        if (nodePools != null && pods != null) {
+            return String.format("Gathered %d node pool(s) and cluster pod health", nodePools.size());
+        }
+        if (nodePools != null) {
+            return String.format("Gathered %d node pool(s); failed to gather cluster pod health", nodePools.size());
+        }
+        return pods != null
+            ? "Failed to gather node pools; gathered cluster pod health"
+            : "Failed to gather node pools and cluster pod health";
     }
 
     private static List<String> unavailableData(final List<String> degraded, final List<String> failed) {

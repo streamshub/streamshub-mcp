@@ -30,8 +30,8 @@ import org.mockito.Mockito;
 
 import java.util.List;
 
+import static io.streamshub.mcp.strimzi.testutil.DiagnosticStepAssertions.assertStepFailed;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -221,13 +221,5 @@ class KafkaConnectivityDiagnosticServiceTest {
         Resource kafkaResource = Mockito.mock(Resource.class);
         when(nsKafkaOp.withName(name)).thenReturn(kafkaResource);
         when(kafkaResource.get()).thenReturn(kafka);
-    }
-
-    private static void assertStepFailed(final java.util.List<String> failed, final java.util.List<String> completed,
-                                         final String step) {
-        assertNotNull(failed, "A failing step must be reported in steps_failed");
-        assertTrue(failed.stream().anyMatch(f -> f.startsWith(step + ": ")),
-            "Expected a failed '" + step + "' step with its reason, got: " + failed);
-        assertFalse(completed.contains(step), "A failed step must not be reported as completed");
     }
 }

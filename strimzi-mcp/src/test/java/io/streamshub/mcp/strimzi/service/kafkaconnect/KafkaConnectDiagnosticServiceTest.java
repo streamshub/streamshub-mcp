@@ -31,8 +31,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import static io.streamshub.mcp.strimzi.testutil.DiagnosticStepAssertions.assertStepFailed;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -198,13 +198,5 @@ class KafkaConnectDiagnosticServiceTest {
         assertNotNull(report.connectCluster());
         assertNotNull(report.connectCluster().build());
         assertEquals("my.registry/connect:latest", report.connectCluster().build().outputImage());
-    }
-
-    private static void assertStepFailed(final java.util.List<String> failed, final java.util.List<String> completed,
-                                         final String step) {
-        assertNotNull(failed, "A failing step must be reported in steps_failed");
-        assertTrue(failed.stream().anyMatch(f -> f.startsWith(step + ": ")),
-            "Expected a failed '" + step + "' step with its reason, got: " + failed);
-        assertFalse(completed.contains(step), "A failed step must not be reported as completed");
     }
 }

@@ -189,7 +189,7 @@ public class KafkaClusterDiagnosticService extends BaseDiagnosticService {
         DrainCleanerReadinessResponse drainCleaner = gatherDrainCleanerStatus(
             completed, failed);
         DiagnosticHelper.sendProgress(progress, ++stepIndex, maxSteps,
-            describeDrainCleaner(drainCleaner, completed));
+            describeDrainCleaner(drainCleaner));
         DiagnosticHelper.checkCancellation(cancellation);
 
         // === Phase 2: Deep investigation ===
@@ -266,7 +266,8 @@ public class KafkaClusterDiagnosticService extends BaseDiagnosticService {
         DiagnosticHelper.checkAsyncCancellation(cancelled);
 
         return KafkaClusterDiagnosticReport.of(cluster, nodePools, pods, operator,
-            operatorLogs, clusterLogs, events, users, metrics, drainCleaner, drainCleanerLogs,
+            operatorLogs, clusterLogs, events, users, metrics,
+            reportedDrainCleaner(drainCleaner), drainCleanerLogs,
             analysis, completed, failed.isEmpty() ? null : failed);
     }
 
@@ -330,8 +331,7 @@ public class KafkaClusterDiagnosticService extends BaseDiagnosticService {
         try {
             DrainCleanerReadinessResponse result = drainCleanerService.checkReadiness(null);
             completed.add(STEP_DRAIN_CLEANER);
-            // The lookup succeeded and found nothing: omit the section, as for any absent optional resource
-            return result.deployed() ? result : null;
+            return result;
         } catch (Exception e) {
             LOG.warnf("Failed to gather Drain Cleaner status: %s", e.getMessage());
             failed.add(STEP_DRAIN_CLEANER + ": " + e.getMessage());
@@ -339,14 +339,21 @@ public class KafkaClusterDiagnosticService extends BaseDiagnosticService {
         }
     }
 
-    private static String describeDrainCleaner(final DrainCleanerReadinessResponse drainCleaner,
-                                                final List<String> completed) {
-        if (drainCleaner != null) {
-            return "Checked Strimzi Drain Cleaner readiness: " + drainCleaner.readinessLabel();
+    /** The report section: omitted when no Drain Cleaner exists (the step still counts as completed). */
+    private static DrainCleanerReadinessResponse reportedDrainCleaner(final DrainCleanerReadinessResponse result) {
+        if (result == null || !result.deployed()) {
+            return null;
         }
-        return completed.contains(STEP_DRAIN_CLEANER)
-            ? "No Strimzi Drain Cleaner found"
-            : "Could not check Strimzi Drain Cleaner readiness";
+        return result;
+    }
+
+    private static String describeDrainCleaner(final DrainCleanerReadinessResponse drainCleaner) {
+        if (drainCleaner == null) {
+            return "Could not check Strimzi Drain Cleaner readiness";
+        }
+        return drainCleaner.deployed()
+            ? "Checked Strimzi Drain Cleaner readiness: " + drainCleaner.readinessLabel()
+            : "No Strimzi Drain Cleaner found";
     }
 
     // ---- Phase 2: Deep investigation ----
@@ -768,8 +775,11 @@ public class KafkaClusterDiagnosticService extends BaseDiagnosticService {
         }
         if (drainCleaner != null) {
             summary.put("drain_cleaner_deployed", drainCleaner.deployed());
-            summary.put("drain_cleaner_ready", drainCleaner.overallReady());
-            DiagnosticHelper.putIfNotNull(summary, "drain_cleaner_unverified_checks", drainCleaner.unverifiedChecks());
+            if (drainCleaner.deployed()) {
+                summary.put("drain_cleaner_ready", drainCleaner.overallReady());
+                DiagnosticHelper.putIfNotNull(summary, "drain_cleaner_unverified_checks",
+                    drainCleaner.unverifiedChecks());
+            }
         }
         summary.put("current_time_utc", Instant.now().toString());
         return summary;
@@ -801,7 +811,11 @@ public class KafkaClusterDiagnosticService extends BaseDiagnosticService {
         DiagnosticHelper.putIfNotNull(data, STEP_EVENTS, events);
         DiagnosticHelper.putIfNotNull(data, STEP_USERS, users);
         DiagnosticHelper.putIfNotNull(data, STEP_METRICS, metrics);
-        DiagnosticHelper.putIfNotNull(data, STEP_DRAIN_CLEANER, drainCleaner);
+        if (drainCleaner != null && !drainCleaner.deployed()) {
+            data.put("drain_cleaner_deployed", false);
+        } else {
+            DiagnosticHelper.putIfNotNull(data, STEP_DRAIN_CLEANER, drainCleaner);
+        }
         DiagnosticHelper.putIfNotNull(data, STEP_DRAIN_CLEANER_LOGS, drainCleanerLogs);
         return data;
     }

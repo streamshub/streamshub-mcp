@@ -38,6 +38,7 @@ import org.mockito.Mockito;
 
 import java.util.List;
 
+import static io.streamshub.mcp.strimzi.testutil.DiagnosticStepAssertions.assertStepFailed;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -141,12 +142,12 @@ class KafkaClusterDiagnosticServiceTest {
 
     @Test
     @DisplayName("diagnose_drainCleanerLookupForbidden_omitsSectionAndRecordsStepFailed")
-    void diagnose_drainCleanerLookupForbidden_omitsSectionAndRecordsStepFailed() {
+    void testDiagnoseDrainCleanerLookupForbiddenOmitsSectionAndRecordsStepFailed() {
         setupKafkaCluster("my-cluster", "kafka", true);
         setupNodePools("kafka");
         // Namespace-scoped RBAC: the cluster-wide Deployment lookup is forbidden
         when(kubernetesClient.resources(Deployment.class))
-            .thenThrow(new KubernetesClientException("Forbidden: deployments.apps is forbidden (403)"));
+            .thenThrow(new KubernetesClientException("Forbidden: deployments.apps is forbidden", 403, null));
 
         KafkaClusterDiagnosticReport report = diagnosticService.diagnose(
             "kafka", "my-cluster", null, null,
@@ -162,7 +163,7 @@ class KafkaClusterDiagnosticServiceTest {
 
     @Test
     @DisplayName("diagnose_drainCleanerAbsent_omitsSectionAndKeepsStepCompleted")
-    void diagnose_drainCleanerAbsent_omitsSectionAndKeepsStepCompleted() {
+    void testDiagnoseDrainCleanerAbsentOmitsSectionAndKeepsStepCompleted() {
         setupKafkaCluster("my-cluster", "kafka", true);
         setupNodePools("kafka");
 
@@ -178,10 +179,10 @@ class KafkaClusterDiagnosticServiceTest {
 
     @Test
     @DisplayName("diagnose_nodePoolListFails_reportsNullNotEmptyAndRecordsStepFailed")
-    void diagnose_nodePoolListFails_reportsNullNotEmptyAndRecordsStepFailed() {
+    void testDiagnoseNodePoolListFailsReportsNullNotEmptyAndRecordsStepFailed() {
         setupKafkaCluster("my-cluster", "kafka", true);
         when(kubernetesClient.resources(KafkaNodePool.class))
-            .thenThrow(new KubernetesClientException("Forbidden: kafkanodepools is forbidden (403)"));
+            .thenThrow(new KubernetesClientException("Forbidden: kafkanodepools is forbidden", 403, null));
 
         KafkaClusterDiagnosticReport report = diagnosticService.diagnose(
             "kafka", "my-cluster", null, null,
@@ -278,13 +279,5 @@ class KafkaClusterDiagnosticServiceTest {
         EventList emptyEventList = new EventList();
         emptyEventList.setItems(List.of());
         Mockito.lenient().when(fieldEventOp.list()).thenReturn(emptyEventList);
-    }
-
-    private static void assertStepFailed(final java.util.List<String> failed, final java.util.List<String> completed,
-                                         final String step) {
-        assertNotNull(failed, "A failing step must be reported in steps_failed");
-        assertTrue(failed.stream().anyMatch(f -> f.startsWith(step + ": ")),
-            "Expected a failed '" + step + "' step with its reason, got: " + failed);
-        assertFalse(completed.contains(step), "A failed step must not be reported as completed");
     }
 }
