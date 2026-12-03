@@ -26,7 +26,7 @@ Filters are applied across all matching topics before pagination, so `total` and
 
 When the cluster has no topics and no Kafka cluster named `clusterName` exists (in `namespace`, or in any namespace when it is omitted), the call fails with a `RESOURCE_NOT_FOUND` error instead of returning an empty list. A cluster that exists but has no topics, or whose topics all miss the filters, returns an empty list.
 
-When `namespace` is omitted and Kafka clusters named `clusterName` exist in several namespaces, the call fails with an `AMBIGUOUS` error (`-32602`, candidates in `error.data.candidates`) instead of merging their results; pass `namespace` to choose one.
+When `namespace` is omitted and Kafka clusters named `clusterName` exist in several namespaces, the call fails with an `AMBIGUOUS` error (`-32602`, candidates in `error.data.candidates`) instead of merging their results; pass `namespace` to choose one. For topics the candidates are the namespaces that hold the cluster's KafkaTopics (the Topic Operator can watch another namespace), or the Kafka namespaces when there are none.
 
 *Returns:* Paginated list of topics with name, configuration, partitions, replicas, status, a `managed` flag (`false` when annotated `strimzi.io/managed=false`), and pagination metadata
 

@@ -2510,7 +2510,7 @@ This phase tests all three server-side error handling patterns under RBAC restri
 ### T20.10 — list tools (ambiguous cluster name, no namespace)
 - **Tools:** `list_kafka_node_pools`, `list_kafka_topics`, `list_kafka_users`, `get_kafka_user_acls_matrix` (one call each)
 - **Args:** `clusterName: mcp-cluster`
-- **Expected:** each fails with `-32602`, `error.data.category = "AMBIGUOUS"`, `error.data.candidates` lists `strimzi-kafka` and `strimzi-kafka-2`; no merged list is returned
+- **Expected:** each fails with `-32602`, `error.data.category = "AMBIGUOUS"`, `error.data.candidates` lists `strimzi-kafka` and `strimzi-kafka-2` (for `list_kafka_topics`, `list_kafka_users` and `get_kafka_user_acls_matrix`: the namespaces that hold the cluster's KafkaTopics/KafkaUsers, the Kafka namespaces when there are none); no merged list is returned. Passing a listed candidate as `namespace` returns that namespace's resources
 
 ### T20.11 — list_kafka_node_pools (resolved via namespace)
 - **Tool:** `list_kafka_node_pools`
@@ -2531,7 +2531,7 @@ This phase tests all three server-side error handling patterns under RBAC restri
 
 ### T20.14 — invalid names
 - **Tools:** `get_kafka_node_pool_pods`, `get_kafka_connect_pods`, `get_kafka_connect_logs`, `get_strimzi_operator_pod`
-- **Args:** a name or namespace with an uppercase letter or underscore (for example `Bad_Name`)
+- **Args:** a name or namespace with an underscore (for example `bad_name`); uppercase letters are lowercased first and do not trigger the error
 - **Expected:** `-32602`, `error.data.category = "INVALID_PARAMS"`, no Kubernetes call
 
 ---

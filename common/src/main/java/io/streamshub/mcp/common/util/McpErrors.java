@@ -83,9 +83,24 @@ public final class McpErrors {
      */
     public static McpException ambiguous(final String resourceKind, final String resourceName,
                                          final List<String> candidates) {
+        return ambiguous(resourceKind, resourceName, candidates, null);
+    }
+
+    /**
+     * Build an ambiguous-resource error with a hint appended to the message.
+     *
+     * @param resourceKind the resource kind (e.g. {@code Kafka cluster})
+     * @param resourceName the resource name
+     * @param candidates   the candidate namespaces
+     * @param hint         a sentence appended to the message, or {@code null} for none
+     * @return an McpException with the INVALID_PARAMS code and structured data
+     */
+    public static McpException ambiguous(final String resourceKind, final String resourceName,
+                                         final List<String> candidates, final String hint) {
         String named = resourceName != null ? " resources named '" + resourceName + "'" : " resources";
         String message = "Multiple " + resourceKind + named
-            + " found in namespaces: " + String.join(", ", candidates) + ". Please specify namespace.";
+            + " found in namespaces: " + String.join(", ", candidates) + ". Please specify namespace."
+            + (hint != null ? " " + hint : "");
         McpErrorData data = new McpErrorData(
             McpErrorCategory.AMBIGUOUS, resourceKind, resourceName, null, List.copyOf(candidates), null);
         return new McpException(message, JsonRpcErrorCodes.INVALID_PARAMS, data);

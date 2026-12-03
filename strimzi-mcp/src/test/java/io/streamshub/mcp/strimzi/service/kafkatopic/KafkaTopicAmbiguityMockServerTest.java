@@ -54,7 +54,7 @@ class KafkaTopicAmbiguityMockServerTest {
 
     @Test
     @DisplayName("listTopics_sameNamedClustersInTwoNamespaces_throwsAmbiguousWithBothCandidates")
-    void listTopics_sameNamedClustersInTwoNamespaces_throwsAmbiguousWithBothCandidates() {
+    void testListTopicsSameNamedClustersInTwoNamespacesThrowsAmbiguousWithBothCandidates() {
         createCluster(NS_A);
         createCluster(NS_B);
         createTopic(NS_A, "orders");
@@ -70,7 +70,7 @@ class KafkaTopicAmbiguityMockServerTest {
 
     @Test
     @DisplayName("listTopics_sameNamedClustersWithNamespace_returnsOnlyThatClustersTopics")
-    void listTopics_sameNamedClustersWithNamespace_returnsOnlyThatClustersTopics() {
+    void testListTopicsSameNamedClustersWithNamespaceReturnsOnlyThatClustersTopics() {
         createCluster(NS_A);
         createCluster(NS_B);
         createTopic(NS_A, "orders");
@@ -84,7 +84,7 @@ class KafkaTopicAmbiguityMockServerTest {
 
     @Test
     @DisplayName("listTopics_singleCluster_listsAcrossNamespaces")
-    void listTopics_singleCluster_listsAcrossNamespaces() {
+    void testListTopicsSingleClusterListsAcrossNamespaces() {
         createCluster(NS_A);
         createTopic(NS_A, "orders");
 
@@ -92,6 +92,35 @@ class KafkaTopicAmbiguityMockServerTest {
 
         assertEquals(1, result.items().size());
         assertEquals(NS_A, result.items().getFirst().namespace());
+    }
+
+    @Test
+    @DisplayName("listTopics_topicsInWatchedNamespace_candidatesAreTheTopicNamespaces")
+    void testListTopicsTopicsInWatchedNamespaceCandidatesAreTheTopicNamespaces() {
+        createCluster(NS_A);
+        createCluster(NS_B);
+        createTopic("topics-a", "orders");
+
+        McpException ex = assertThrows(McpException.class,
+            () -> service.listTopics(null, CLUSTER, null, null, null, null));
+
+        McpErrorData data = (McpErrorData) ex.getData();
+        assertEquals(McpErrorCategory.AMBIGUOUS, data.category());
+        assertEquals(List.of("topics-a"), data.candidates());
+        assertTrue(ex.getMessage().contains("Topic Operator"), ex.getMessage());
+        assertEquals(1, service.listTopics("topics-a", CLUSTER, null, null, null, null).items().size());
+    }
+
+    @Test
+    @DisplayName("listTopics_noTopics_candidatesFallBackToTheKafkaNamespaces")
+    void testListTopicsNoTopicsCandidatesFallBackToTheKafkaNamespaces() {
+        createCluster(NS_A);
+        createCluster(NS_B);
+
+        McpException ex = assertThrows(McpException.class,
+            () -> service.listTopics(null, CLUSTER, null, null, null, null));
+
+        assertEquals(List.of(NS_A, NS_B), ((McpErrorData) ex.getData()).candidates());
     }
 
     private void createCluster(final String namespace) {

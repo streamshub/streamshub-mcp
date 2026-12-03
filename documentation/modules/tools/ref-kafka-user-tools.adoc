@@ -19,7 +19,7 @@ List KafkaUsers with authentication type, authorization, ACL count, and readines
 
 When `clusterName` is set, no users match, and no Kafka cluster with that name exists, the call fails with a `RESOURCE_NOT_FOUND` error instead of returning an empty list.
 
-When `clusterName` is set, `namespace` is omitted and Kafka clusters with that name exist in several namespaces, the call fails with an `AMBIGUOUS` error (`-32602`, candidates in `error.data.candidates`) instead of merging their users; pass `namespace` to choose one.
+When `clusterName` is set, `namespace` is omitted and Kafka clusters with that name exist in several namespaces, the call fails with an `AMBIGUOUS` error (`-32602`, candidates in `error.data.candidates`) instead of merging their users; pass `namespace` to choose one. The candidates are the namespaces that hold the cluster's KafkaUsers (the User Operator can watch another namespace), or the Kafka namespaces when there are none.
 
 *Returns:* List of users with name, cluster, authentication type, authorization type, ACL count, readiness, and Kafka principal name
 
@@ -56,7 +56,7 @@ Build an ACL matrix (resource to principal to operations) aggregated across all 
 
 When the cluster has no KafkaUsers and no Kafka cluster named `clusterName` exists, the call fails with a `RESOURCE_NOT_FOUND` error instead of returning an empty matrix.
 
-When `namespace` is omitted and Kafka clusters named `clusterName` exist in several namespaces, the call fails with an `AMBIGUOUS` error (`-32602`, candidates in `error.data.candidates`) instead of merging their users; pass `namespace` to choose one.
+When `namespace` is omitted and Kafka clusters named `clusterName` exist in several namespaces, the call fails with an `AMBIGUOUS` error (`-32602`, candidates in `error.data.candidates`) instead of merging their users; pass `namespace` to choose one. The candidates are the namespaces that hold the cluster's KafkaUsers (the User Operator can watch another namespace), or the Kafka namespaces when there are none.
 
 *Returns:* `matrix` (resource name to principal to sorted operations for allow rules), `denied` (same shape for deny rules, omitted when there are none), `principals` (sorted list of principals in `matrix`), `resource_count`, `principal_count`, `broad_grants` (principal, resource, operations, and a reason such as `"wildcard resource"`, `"All operations"`, or `"cluster-level access"` for an allow rule on the cluster resource with `Alter`, `AlterConfigs`, `ClusterAction`, `Create`, or `All`; reasons are comma-joined when several apply), and a summary `message`
 

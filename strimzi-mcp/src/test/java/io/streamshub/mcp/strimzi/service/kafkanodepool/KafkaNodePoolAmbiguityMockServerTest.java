@@ -57,7 +57,7 @@ class KafkaNodePoolAmbiguityMockServerTest {
 
     @Test
     @DisplayName("listNodePools_sameNamedClustersInTwoNamespaces_throwsAmbiguousWithBothCandidates")
-    void listNodePools_sameNamedClustersInTwoNamespaces_throwsAmbiguousWithBothCandidates() {
+    void testListNodePoolsSameNamedClustersInTwoNamespacesThrowsAmbiguousWithBothCandidates() {
         createCluster(NS_A);
         createCluster(NS_B);
         createPool(NS_A, POOL, CLUSTER);
@@ -70,7 +70,7 @@ class KafkaNodePoolAmbiguityMockServerTest {
 
     @Test
     @DisplayName("listNodePools_sameNamedClustersWithNamespace_returnsOnlyThatClustersPools")
-    void listNodePools_sameNamedClustersWithNamespace_returnsOnlyThatClustersPools() {
+    void testListNodePoolsSameNamedClustersWithNamespaceReturnsOnlyThatClustersPools() {
         createCluster(NS_A);
         createCluster(NS_B);
         createPool(NS_A, POOL, CLUSTER);
@@ -85,7 +85,7 @@ class KafkaNodePoolAmbiguityMockServerTest {
 
     @Test
     @DisplayName("listNodePools_singleCluster_listsAcrossNamespaces")
-    void listNodePools_singleCluster_listsAcrossNamespaces() {
+    void testListNodePoolsSingleClusterListsAcrossNamespaces() {
         createCluster(NS_A);
         createPool(NS_A, POOL, CLUSTER);
 
@@ -97,7 +97,7 @@ class KafkaNodePoolAmbiguityMockServerTest {
 
     @Test
     @DisplayName("listNodePools_unknownCluster_throwsNotFound")
-    void listNodePools_unknownCluster_throwsNotFound() {
+    void testListNodePoolsUnknownClusterThrowsNotFound() {
         McpException ex = assertThrows(McpException.class, () -> service.listNodePools(null, "missing"));
 
         assertEquals(McpErrorCategory.RESOURCE_NOT_FOUND, ((McpErrorData) ex.getData()).category());
@@ -105,7 +105,7 @@ class KafkaNodePoolAmbiguityMockServerTest {
 
     @Test
     @DisplayName("getNodePool_sameNamePoolInTwoNamespaces_throwsAmbiguousWithBothCandidates")
-    void getNodePool_sameNamePoolInTwoNamespaces_throwsAmbiguousWithBothCandidates() {
+    void testGetNodePoolSameNamePoolInTwoNamespacesThrowsAmbiguousWithBothCandidates() {
         createPool(NS_A, POOL, CLUSTER);
         createPool(NS_B, POOL, CLUSTER);
 
@@ -118,7 +118,7 @@ class KafkaNodePoolAmbiguityMockServerTest {
 
     @Test
     @DisplayName("getNodePool_sameNamePoolDifferentClusters_clusterNameDisambiguates")
-    void getNodePool_sameNamePoolDifferentClusters_clusterNameDisambiguates() {
+    void testGetNodePoolSameNamePoolDifferentClustersClusterNameDisambiguates() {
         createPool(NS_A, POOL, CLUSTER);
         createPool(NS_B, POOL, "other-cluster");
 
@@ -129,7 +129,7 @@ class KafkaNodePoolAmbiguityMockServerTest {
 
     @Test
     @DisplayName("getNodePool_sameNamePoolInTwoNamespacesWithNamespace_returnsThatPool")
-    void getNodePool_sameNamePoolInTwoNamespacesWithNamespace_returnsThatPool() {
+    void testGetNodePoolSameNamePoolInTwoNamespacesWithNamespaceReturnsThatPool() {
         createPool(NS_A, POOL, CLUSTER);
         createPool(NS_B, POOL, CLUSTER);
 
@@ -140,7 +140,7 @@ class KafkaNodePoolAmbiguityMockServerTest {
 
     @Test
     @DisplayName("getNodePool_singlePool_resolvesWithoutNamespace")
-    void getNodePool_singlePool_resolvesWithoutNamespace() {
+    void testGetNodePoolSinglePoolResolvesWithoutNamespace() {
         createPool(NS_A, POOL, CLUSTER);
 
         KafkaNodePoolResponse pool = service.getNodePool(null, null, POOL);
@@ -150,7 +150,7 @@ class KafkaNodePoolAmbiguityMockServerTest {
 
     @Test
     @DisplayName("getNodePoolPods_sameNamePoolInTwoNamespaces_throwsAmbiguousWithBothCandidates")
-    void getNodePoolPods_sameNamePoolInTwoNamespaces_throwsAmbiguousWithBothCandidates() {
+    void testGetNodePoolPodsSameNamePoolInTwoNamespacesThrowsAmbiguousWithBothCandidates() {
         createPool(NS_A, POOL, CLUSTER);
         createPool(NS_B, POOL, CLUSTER);
 
@@ -161,7 +161,7 @@ class KafkaNodePoolAmbiguityMockServerTest {
 
     @Test
     @DisplayName("getNodePoolPods_sameNamePoolInTwoNamespacesWithNamespace_returnsThatNamespacesPods")
-    void getNodePoolPods_sameNamePoolInTwoNamespacesWithNamespace_returnsThatNamespacesPods() {
+    void testGetNodePoolPodsSameNamePoolInTwoNamespacesWithNamespaceReturnsThatNamespacesPods() {
         createPool(NS_A, POOL, CLUSTER);
         createPool(NS_B, POOL, CLUSTER);
         createPod(NS_A, POOL + "-0");
@@ -175,7 +175,7 @@ class KafkaNodePoolAmbiguityMockServerTest {
 
     @Test
     @DisplayName("getNodePoolPods_invalidNodePoolName_throwsInvalidParams")
-    void getNodePoolPods_invalidNodePoolName_throwsInvalidParams() {
+    void testGetNodePoolPodsInvalidNodePoolNameThrowsInvalidParams() {
         McpException ex = assertThrows(McpException.class, () -> service.getNodePoolPods(null, null, "Bad_Name"));
 
         assertEquals(McpErrorCategory.INVALID_PARAMS, ((McpErrorData) ex.getData()).category());

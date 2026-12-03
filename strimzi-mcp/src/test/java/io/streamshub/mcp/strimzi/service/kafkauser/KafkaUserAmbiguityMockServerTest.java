@@ -51,7 +51,7 @@ class KafkaUserAmbiguityMockServerTest {
 
     @Test
     @DisplayName("listUsers_sameNamedClustersInTwoNamespaces_throwsAmbiguousWithBothCandidates")
-    void listUsers_sameNamedClustersInTwoNamespaces_throwsAmbiguousWithBothCandidates() {
+    void testListUsersSameNamedClustersInTwoNamespacesThrowsAmbiguousWithBothCandidates() {
         createCluster(NS_A);
         createCluster(NS_B);
         createUser(NS_A, "alice");
@@ -64,7 +64,7 @@ class KafkaUserAmbiguityMockServerTest {
 
     @Test
     @DisplayName("listUsers_sameNamedClustersWithNamespace_returnsOnlyThatClustersUsers")
-    void listUsers_sameNamedClustersWithNamespace_returnsOnlyThatClustersUsers() {
+    void testListUsersSameNamedClustersWithNamespaceReturnsOnlyThatClustersUsers() {
         createCluster(NS_A);
         createCluster(NS_B);
         createUser(NS_A, "alice");
@@ -78,7 +78,7 @@ class KafkaUserAmbiguityMockServerTest {
 
     @Test
     @DisplayName("listUsers_singleCluster_listsAcrossNamespaces")
-    void listUsers_singleCluster_listsAcrossNamespaces() {
+    void testListUsersSingleClusterListsAcrossNamespaces() {
         createCluster(NS_A);
         createUser(NS_A, "alice");
         createUser(NS_B, "bob");
@@ -90,7 +90,7 @@ class KafkaUserAmbiguityMockServerTest {
 
     @Test
     @DisplayName("listUsers_noClusterName_listsAllWithoutAmbiguityCheck")
-    void listUsers_noClusterName_listsAllWithoutAmbiguityCheck() {
+    void testListUsersNoClusterNameListsAllWithoutAmbiguityCheck() {
         createCluster(NS_A);
         createCluster(NS_B);
         createUser(NS_A, "alice");
@@ -101,10 +101,11 @@ class KafkaUserAmbiguityMockServerTest {
 
     @Test
     @DisplayName("getAclMatrix_sameNamedClustersInTwoNamespaces_throwsAmbiguousWithBothCandidates")
-    void getAclMatrix_sameNamedClustersInTwoNamespaces_throwsAmbiguousWithBothCandidates() {
+    void testGetAclMatrixSameNamedClustersInTwoNamespacesThrowsAmbiguousWithBothCandidates() {
         createCluster(NS_A);
         createCluster(NS_B);
         createUser(NS_A, "alice");
+        createUser(NS_B, "bob");
 
         McpException ex = assertThrows(McpException.class, () -> service.getAclMatrix(null, CLUSTER, "topic"));
 
@@ -113,12 +114,28 @@ class KafkaUserAmbiguityMockServerTest {
 
     @Test
     @DisplayName("getAclMatrix_sameNamedClustersWithNamespace_succeeds")
-    void getAclMatrix_sameNamedClustersWithNamespace_succeeds() {
+    void testGetAclMatrixSameNamedClustersWithNamespaceSucceeds() {
         createCluster(NS_A);
         createCluster(NS_B);
         createUser(NS_A, "alice");
 
         assertEquals(CLUSTER, service.getAclMatrix(NS_A, CLUSTER, "topic").cluster());
+    }
+
+    @Test
+    @DisplayName("listUsers_usersInWatchedNamespace_candidatesAreTheUserNamespaces")
+    void testListUsersUsersInWatchedNamespaceCandidatesAreTheUserNamespaces() {
+        createCluster(NS_A);
+        createCluster(NS_B);
+        createUser("users-a", "alice");
+
+        McpException ex = assertThrows(McpException.class, () -> service.listUsers(null, CLUSTER));
+
+        McpErrorData data = (McpErrorData) ex.getData();
+        assertEquals(McpErrorCategory.AMBIGUOUS, data.category());
+        assertEquals(List.of("users-a"), data.candidates());
+        assertTrue(ex.getMessage().contains("User Operator"), ex.getMessage());
+        assertEquals(1, service.listUsers("users-a", CLUSTER).size());
     }
 
     private static void assertAmbiguous(final McpException ex) {

@@ -46,6 +46,9 @@ public class KafkaTopicService {
     private static final int MAX_HINT_CANDIDATES = 2000;
     private static final String WATCHED_NAMESPACE_HINT =
         "KafkaTopics can live in the Topic Operator's watched namespace; omit namespace to search all namespaces.";
+    private static final String AMBIGUOUS_HINT =
+        "KafkaTopics can live in the Topic Operator's watched namespace, so the namespaces listed are those"
+            + " of the cluster's KafkaTopics when it has any.";
     /** Clusters listed in the other-cluster not-found hint before an "and N more" tail. */
     private static final int MAX_LISTED_OWNERS = 5;
 
@@ -89,17 +92,20 @@ public class KafkaTopicService {
             normalizedClusterName, ns != null ? ns : "all");
 
         List<KafkaTopic> topics;
+        List<String> clusterNamespaces = null;
         if (ns != null) {
             topics = k8sService.queryResourcesByLabel(
                 KafkaTopic.class, ns, ResourceLabels.STRIMZI_CLUSTER_LABEL, normalizedClusterName);
         } else {
-            KafkaClusterChecks.requireUniqueCluster(k8sService, normalizedClusterName);
+            clusterNamespaces = KafkaClusterChecks.findClusterNamespaces(k8sService, normalizedClusterName);
             topics = k8sService.queryResourcesByLabelInAnyNamespace(
                 KafkaTopic.class, ResourceLabels.STRIMZI_CLUSTER_LABEL, normalizedClusterName);
+            KafkaClusterChecks.throwIfAmbiguous(clusterNamespaces, normalizedClusterName, topics,
+                AMBIGUOUS_HINT);
         }
         if (topics.isEmpty()) {
             KafkaClusterChecks.requireClusterExists(k8sService, ns, normalizedClusterName,
-                ns != null ? WATCHED_NAMESPACE_HINT : null);
+                ns != null ? WATCHED_NAMESPACE_HINT : null, clusterNamespaces);
         }
 
         List<KafkaTopicResponse> allResponses = topics.stream()

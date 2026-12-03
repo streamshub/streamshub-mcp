@@ -187,8 +187,14 @@ class CrossNamespaceAdminST extends AbstractST {
                 .withArguments(Map.of("clusterName", Constants.KAFKA_CLUSTER_NAME))
                 .withErrorAssert(error -> {
                     LOGGER.info("{} disambiguation error: {}", tool, error.message());
-                    assertToolProtocolError(error, -32602, "AMBIGUOUS", "multiple",
-                        Constants.KAFKA_NAMESPACE, Constants.KAFKA_NAMESPACE_2, "Please specify namespace");
+                    // Topics and users: the candidates are the namespaces of the children found, which can
+                    // differ from the Kafka namespaces, so only the node pools assert both namespaces.
+                    if ("list_kafka_node_pools".equals(tool)) {
+                        assertToolProtocolError(error, -32602, "AMBIGUOUS", "multiple",
+                            Constants.KAFKA_NAMESPACE, Constants.KAFKA_NAMESPACE_2, "Please specify namespace");
+                    } else {
+                        assertToolProtocolError(error, -32602, "AMBIGUOUS", "multiple", "Please specify namespace");
+                    }
                 })
                 .send()
                 .thenAssertResults();

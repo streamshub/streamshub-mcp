@@ -65,16 +65,17 @@ public class KafkaNodePoolService {
         LOG.infof("Listing node pools for cluster=%s (namespace=%s)", normalizedClusterName, ns != null ? ns : "all");
 
         List<KafkaNodePool> nodePools;
+        List<String> clusterNamespaces = null;
         if (ns != null) {
             nodePools = k8sService.queryResourcesByLabel(
                 KafkaNodePool.class, ns, ResourceLabels.STRIMZI_CLUSTER_LABEL, normalizedClusterName);
         } else {
-            KafkaClusterChecks.requireUniqueCluster(k8sService, normalizedClusterName);
+            clusterNamespaces = KafkaClusterChecks.requireUniqueCluster(k8sService, normalizedClusterName);
             nodePools = k8sService.queryResourcesByLabelInAnyNamespace(
                 KafkaNodePool.class, ResourceLabels.STRIMZI_CLUSTER_LABEL, normalizedClusterName);
         }
         if (nodePools.isEmpty()) {
-            KafkaClusterChecks.requireClusterExists(k8sService, ns, normalizedClusterName);
+            KafkaClusterChecks.requireClusterExists(k8sService, ns, normalizedClusterName, null, clusterNamespaces);
         }
 
         return nodePools.stream()
@@ -140,23 +141,24 @@ public class KafkaNodePoolService {
     public List<PodSummaryResponse.PodInfo> getNodePoolPods(final String namespace, final String clusterName,
                                                             final String nodePoolName) {
         String ns = InputUtils.normalizeInput(namespace);
+        String normalizedPoolName = InputUtils.normalizeInput(nodePoolName);
 
-        if (nodePoolName == null) {
+        if (normalizedPoolName == null) {
             throw McpErrors.invalidParams("NodePool name is required");
         }
-        InputUtils.validateK8sName(nodePoolName, "node pool name");
+        InputUtils.validateK8sName(normalizedPoolName, "node pool name");
         InputUtils.validateK8sName(ns, "namespace");
 
         LOG.infof("Getting pods for node pool=%s cluster=%s in namespace=%s",
-            nodePoolName, clusterName, ns != null ? ns : "auto");
+            normalizedPoolName, clusterName, ns != null ? ns : "auto");
 
         if (ns == null) {
-            ns = discoverNodePoolNamespace(nodePoolName, clusterName);
+            ns = discoverNodePoolNamespace(normalizedPoolName, clusterName);
         }
 
         final String finalNamespace = ns;
         List<Pod> pods = k8sService.queryResourcesByLabel(
-            Pod.class, finalNamespace, StrimziConstants.Labels.POOL_NAME, nodePoolName);
+            Pod.class, finalNamespace, StrimziConstants.Labels.POOL_NAME, normalizedPoolName);
 
         return pods.stream()
             .map(pod -> podsService.extractPodSummary(finalNamespace, pod))

@@ -153,8 +153,10 @@ public class KafkaTopicDiagnosticService extends BaseDiagnosticService {
 
         String resolvedCluster = cluster != null ? cluster : topic.cluster();
 
+        // The topic's own namespace scopes the list: without it, a cluster name that exists in several
+        // namespaces would make the related-topics lookup AMBIGUOUS although the topic is resolved.
         PaginatedResponse<KafkaTopicResponse> relatedTopics = gatherRelatedTopics(
-            ns, resolvedCluster, completed, failed);
+            topic.namespace() != null ? topic.namespace() : ns, resolvedCluster, completed, failed);
         DiagnosticHelper.sendProgress(progress, ++stepIndex, maxSteps,
             relatedTopics != null ? String.format("Found %d related topics for cluster '%s'", relatedTopics.total(), resolvedCluster) : "Failed to gather related topics");
         DiagnosticHelper.checkCancellation(cancellation);
